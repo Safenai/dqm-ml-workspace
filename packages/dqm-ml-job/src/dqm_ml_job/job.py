@@ -5,15 +5,21 @@ pipeline: data loading, metric computation, and result persistence.
 """
 
 from collections.abc import Sequence
+import difflib
 import fnmatch
+from io import TextIOWrapper
 import itertools
 import logging
+from pathlib import Path
+import sys
 from typing import Any
 
 from dqm_ml_core.api.features_processor import FeaturesProcessor
 from dqm_ml_core.api.gap_processor import GapProcessor
 from dqm_ml_core.api.metrics_processor import MetricsProcessor
 from dqm_ml_core.api.processor import Processor
+from dqm_ml_core.models.dataloaders import PairsConfig
+from dqm_ml_core.models.global_ import ComputeConfig
 from dqm_ml_core.utils.matching import has_pattern, resolve_include_exclude
 import numpy as np
 import pyarrow as pa
@@ -21,13 +27,32 @@ from tqdm import tqdm
 
 from dqm_ml_job.dataloaders import DataLoader, DataSelection
 from dqm_ml_job.outputwriter import OutputWriter
+from dqm_ml_job.pairs import resolve_pairs
+from dqm_ml_job.threads import ThreadPools
 
 logger = logging.getLogger(__name__)
 
 
-class DatasetJob:
+def _tqdm_file() -> TextIOWrapper | None:
+    """File object for tqdm bars that writes to the controlling terminal.
+
+    When the process is attached to an interactive terminal, tqdm draws to
+    ``/dev/tty`` so the bars never enter a redirected/piped stderr and
+    therefore never pollute pipeline log files. When there is no controlling
+    terminal (CI, redirect, no pty), returns None and bars fall back to
+    ``sys.stderr`` (previous behaviour).
     """
-    Orchestrates the end-to-end data quality assessment process.
+    try:
+        return Path("/dev/tty").open("w")
+    except OSError:
+        return None
+
+
+_TQDM_FILE = _tqdm_file()
+
+
+class DatasetJob:
+    """Orchestrates the end-to-end data quality assessment process.
 
     The job handles:
     1. Plugin discovery and component initialization.
@@ -46,14 +71,15 @@ class DatasetJob:
         gap_processors: dict[str, GapProcessor] | None = None,
         features_output: OutputWriter | None = None,
         progress_bar: bool = True,
-        threads: int = 4,
+        threads: int | None = None,
         errors_by_interface: dict[str, Any] | None = None,
         compute_seed: int | None = None,
-        compute_device: str = "auto",
+        compute_device: str = "cpu",
         compute_max_memory: str | None = None,
+        pairs: PairsConfig | None = None,
+        compute_by_interface: dict[str, ComputeConfig] | None = None,
     ) -> None:
-        """
-        Initialize the pipeline components.
+        """Initialize the pipeline components.
 
         Args:
             dataloaders: Map of initialized DataLoader instances.
@@ -62,13 +88,17 @@ class DatasetJob:
             gap_processors: Map of domain gap processors.
             features_output: Optional writer for persisting per-sample features.
             progress_bar: Whether to display execution progress in the terminal.
-            threads: Number of threads for parallel processing.
+            threads: Root ``compute.threads``: the CPU cap while the loaders read (None: no cap).
             errors_by_interface: Per-interface error configuration.
-            compute_seed: Seed for reproducible RNG in processors.
-            compute_device: Device hint ("auto", "cpu", "cuda") for processors.
+            compute_seed: Seed of the processors when ``compute_by_interface`` is not given.
+            compute_device: Device of the processors when ``compute_by_interface`` is not given.
             compute_max_memory: Optional max memory string (e.g. "2GB") for features flushing.
+            pairs: The selection pairs the gap processors compare (None: every pair).
+            compute_by_interface: The resolved compute settings of each interface
+                (``features``, ``metrics``, ``gap``): seed, device and threads of
+                its processors.
         """
-        # We initialize loaded pluging elements
+        # We initialize loaded plugin elements
         self.dataloaders = dataloaders
         self.features_processors = features_processors or {}
         self.metrics_processors = metrics_processors or {}
@@ -78,15 +108,23 @@ class DatasetJob:
         self.threads = threads
         self.errors_by_interface = errors_by_interface or {}
         self.compute_max_memory = compute_max_memory
+        self.pairs = pairs
 
         self._resolve_output_columns()
+        self._check_id_columns()
         self._analyze_processor_columns()
+        self._check_unique_processor_names()
+        self._check_unique_generated_columns()
 
         # Inject per-interface errors into processors
         self._inject_per_interface_errors()
 
         # Inject compute config into processors
-        self._inject_per_interface_compute(compute_seed, compute_device)
+        seed = compute_seed if compute_seed is not None else 42
+        default = ComputeConfig().model_copy(update={"seed": seed, "device": compute_device, "threads": threads})
+        self._inject_per_interface_compute(compute_by_interface or {}, default)
+        uses_threads = threads is not None or any(c.threads for c in (compute_by_interface or {}).values())
+        self._pools = ThreadPools() if uses_threads else None
 
         logger.info(
             f"DQM job pipeline initialized will process "
@@ -113,6 +151,31 @@ class DatasetJob:
         self.features_output_include = self.features_output.columns or None
         self.features_output_exclude = getattr(self.features_output, "exclude", None)
 
+    def _check_id_columns(self) -> None:
+        """Refuse an output ``exclude`` matching an id column; record the loader → id column map.
+
+        Raises:
+            ValueError: If ``features.outputs.exclude`` matches a loader's ``id_column``.
+        """
+        self.id_columns = {
+            name: str(loader.id_column)
+            for name, loader in self.dataloaders.items()
+            if getattr(loader, "id_column", None)
+        }
+        self._selection_id_column: str | None = None
+        if not self.features_output:
+            return
+        for name, column in self.id_columns.items():
+            if self.features_output_exclude and not resolve_include_exclude(
+                None, self.features_output_exclude, [column]
+            ):
+                raise ValueError(
+                    f"features.outputs.exclude matches the id_column '{column}' of loader '{name}': the id column "
+                    "is always written to the features output; remove it from exclude"
+                )
+        if hasattr(self.features_output, "id_columns"):
+            self.features_output.id_columns = dict(self.id_columns)
+
     def _analyze_processor_columns(self) -> None:
         """Collect needed input columns, generated features, and generated metrics from all processors."""
         self.needed_input_columns = []
@@ -136,7 +199,9 @@ class DatasetJob:
         self.generated_metrics = list(dict.fromkeys(self.generated_metrics))
 
         if self._has_wildcard_columns:
+            # An empty list reads every column: adding the output columns would project to them.
             self.needed_input_columns = []
+            return
 
         if not self.features_output_include:
             return
@@ -146,6 +211,50 @@ class DatasetJob:
             if col not in self.generated_features:
                 logger.info(f"Adding required output column '{col}' to input columns")
                 self.needed_input_columns.insert(0, col)
+
+    def _check_unique_processor_names(self) -> None:
+        """Fail at config time when a processor name is reused across sections.
+
+        Processor names key the per-processor metric accumulation and the
+        ordered processor list; a duplicate would silently drop one
+        processor and overwrite another's statistics.
+
+        Raises:
+            ValueError: If a name appears in two of the
+                features/metrics/gap sections.
+        """
+        seen: dict[str, str] = {}
+        for section in ("features", "metrics", "gap"):
+            for name in getattr(self, f"{section}_processors"):
+                if name in seen:
+                    raise ValueError(
+                        f"processor name '{name}' is used in both the "
+                        f"'{seen[name]}' and '{section}' sections; processor "
+                        f"names must be unique across features/metrics/gap"
+                    )
+                seen[name] = section
+
+    def _check_unique_generated_columns(self) -> None:
+        """Fail at config time when two features processors emit one column.
+
+        Two processors writing the same column into ``batch_features``
+        would silently overwrite each other (last writer wins); raise a
+        clear error naming both processors and the column instead.
+
+        Raises:
+            ValueError: If two features processors generate the same
+                output column name.
+        """
+        owners: dict[str, str] = {}
+        for name, proc in self.features_processors.items():
+            for col in proc.generated_columns():
+                if col in owners:
+                    raise ValueError(
+                        f"features processors '{owners[col]}' and '{name}' both "
+                        f"generate the column '{col}'; features processors must "
+                        f"emit unique output column names"
+                    )
+                owners[col] = name
 
     @staticmethod
     def _get_interface_for_processor(processor: Processor) -> str | None:
@@ -172,16 +281,26 @@ class DatasetJob:
             if interface and interface in self.errors_by_interface:
                 proc.errors_config = self.errors_by_interface[interface]
 
-    def _inject_per_interface_compute(self, compute_seed: int | None, compute_device: str) -> None:
-        """Inject compute config into processors for device and seed."""
+    def _inject_per_interface_compute(self, by_interface: dict[str, ComputeConfig], default: ComputeConfig) -> None:
+        """Give each processor the device, seed and threads of its interface, and the largest loader batch size."""
+        self._threads_by_processor: dict[int, int | None] = {}
+        sizes = [getattr(loader, "batch_size", None) for loader in self.dataloaders.values()]
+        batch_size = max((int(size) for size in sizes if isinstance(size, int)), default=None)
         for proc in self.all_processors.values():
-            proc.compute_device = compute_device
-            if compute_seed is not None:
-                proc.compute_seed = compute_seed
+            proc.compute_batch_size = batch_size
+            compute = by_interface.get(self._get_interface_for_processor(proc) or "", default)
+            proc.compute_device = compute.device
+            proc.compute_threads = compute.threads
+            proc.compute_seed = compute.seed
+            self._threads_by_processor[id(proc)] = compute.threads
+
+    def _use_threads(self, proc: Processor | None = None) -> None:
+        """Size the thread pools for ``proc``'s interface, or for the loaders (root) when None."""
+        if self._pools is not None:
+            self._pools.use(self.threads if proc is None else self._threads_by_processor.get(id(proc), self.threads))
 
     def get_ordered_processors(self) -> list[Processor]:
-        """
-        Return the list of all processors in dependency order.
+        """Return the list of all processors in dependency order.
 
         Processors that generate columns (via ``generated_features()`` or
         ``generated_columns()``) are placed before processors that depend on
@@ -190,27 +309,27 @@ class DatasetJob:
         column runs before a ``domain_gap`` processor that consumes it,
         regardless of the order in which they appear in the YAML config.
         """
-        procs = list(self.all_processors.values())
-        if len(procs) <= 1:
-            return procs
+        processors = list(self.all_processors.values())
+        if len(processors) <= 1:
+            return processors
 
-        dep_on = self._build_dependency_graph(procs)
-        return self._topological_sort(procs, dep_on)
+        dep_on = self._build_dependency_graph(processors)
+        return self._topological_sort(processors, dep_on)
 
     @staticmethod
     def _register_generated_columns(
-        procs: list[Processor],
+        processors: list[Processor],
     ) -> dict[str, set[int]]:
         """Build a mapping from column names to the processor indices that generate them.
 
         Args:
-            procs: List of metric processors.
+            processors: List of metric processors.
 
         Returns:
             Dict mapping column names to sets of processor indices.
         """
         generated_by: dict[str, set[int]] = {}
-        for i, p in enumerate(procs):
+        for i, p in enumerate(processors):
             if hasattr(p, "generated_features"):
                 for col in p.generated_features():
                     generated_by.setdefault(col, set()).add(i)
@@ -246,44 +365,44 @@ class DatasetJob:
         return deps
 
     @staticmethod
-    def _build_dependency_graph(procs: list[Processor]) -> list[set[int]]:
+    def _build_dependency_graph(processors: list[Processor]) -> list[set[int]]:
         """Build a dependency graph from a list of processors.
 
         Args:
-            procs: List of processors.
+            processors: List of processors.
 
         Returns:
             List of sets where dep_on[i] contains indices of processors
             that processor i depends on.
         """
-        generated_by = DatasetJob._register_generated_columns(procs)
+        generated_by = DatasetJob._register_generated_columns(processors)
         generated_names = list(generated_by.keys())
-        dep_on: list[set[int]] = [set() for _ in procs]
-        for i, p in enumerate(procs):
+        dep_on: list[set[int]] = [set() for _ in processors]
+        for i, p in enumerate(processors):
             for col in p.needed_columns():
                 dep_on[i] |= DatasetJob._resolve_dependency_col(col, generated_names, generated_by, i)
 
         return dep_on
 
     @staticmethod
-    def _topological_sort(procs: list[Processor], dep_on: list[set[int]]) -> list[Processor]:
+    def _topological_sort(processors: list[Processor], dep_on: list[set[int]]) -> list[Processor]:
         """Topological sort of processors using Kahn's algorithm.
 
         Args:
-            procs: List of processors.
+            processors: List of processors.
             dep_on: Dependency graph as produced by _build_dependency_graph.
 
         Returns:
             Processors in dependency order.
         """
         ordered: list[Processor] = []
-        remaining = set(range(len(procs)))
+        remaining = set(range(len(processors)))
         while remaining:
             ready = {i for i in remaining if not (dep_on[i] & remaining)}
             if not ready:
                 ready = {min(remaining)}
             for i in sorted(ready):
-                ordered.append(procs[i])
+                ordered.append(processors[i])
                 remaining.remove(i)
         return ordered
 
@@ -308,11 +427,73 @@ class DatasetJob:
 
         Returns:
             List of DataSelection instances.
+
+        Raises:
+            ValueError: If two selections have the same name.
         """
         all_selections: list[DataSelection] = []
-        for loader in self.dataloaders.values():
-            all_selections.extend(loader.get_selections())
+        loaders_of: dict[str, list[str]] = {}
+        for loader_name, loader in self.dataloaders.items():
+            for selection in loader.get_selections():
+                all_selections.append(selection)
+                loaders_of.setdefault(selection.name, []).append(loader_name)
+        for name, loaders in loaders_of.items():
+            if len(loaders) > 1:
+                raise ValueError(
+                    f"selection name '{name}' is given by loaders {loaders}: "
+                    "selection names must be unique, rename a loader"
+                )
         return all_selections
+
+    def _produced_columns(self, available: list[str]) -> dict[str, str]:
+        """Map each column the features processors produce to the processor producing it.
+
+        Input patterns are matched against ``available``, as they are matched
+        against the batch columns at run time.
+
+        Args:
+            available: The columns of the loaders' data.
+
+        Returns:
+            Column name → processor name.
+        """
+        produced: dict[str, str] = {}
+        for name, proc in self.features_processors.items():
+            for col in [*proc.generated_features(), *proc.generated_columns_in(available)]:
+                produced.setdefault(col, name)
+        return produced
+
+    def _check_input_columns_exist(self) -> None:
+        """Stop when a named input column of a features or gap processor exists nowhere.
+
+        A column written by name in ``columns.input`` (not a pattern) must be
+        in the data of at least one loader or produced by another features
+        processor. A column present in some loaders only is checked per batch
+        (the selections lacking it warn and skip it). No check when a loader
+        does not report its columns.
+
+        Raises:
+            ValueError: Naming the processor and the column, with the
+                available columns and the closest name.
+        """
+        per_loader: list[list[str] | None] = [
+            getattr(loader, "data_columns", None) for loader in self.dataloaders.values()
+        ]
+        if not per_loader or any(columns is None for columns in per_loader):
+            return
+        available = list(dict.fromkeys(col for columns in per_loader for col in columns or []))
+        produced = self._produced_columns(available)
+        for name, proc in {**self.features_processors, **self.gap_processors}.items():
+            known = [*available, *(col for col, owner in produced.items() if owner != name)]
+            for column in proc.input_columns or []:
+                if has_pattern(column) or column in known:
+                    continue
+                close = difflib.get_close_matches(column, known, n=1)
+                hint = f" (did you mean '{close[0]}'?)" if close else ""
+                raise ValueError(
+                    f"[{name}] input column '{column}' is in no loader's data and no features processor "
+                    f"produces it{hint}; available columns: {', '.join(known)}"
+                )
 
     def _compute_selection_metrics(
         self,
@@ -324,29 +505,31 @@ class DatasetJob:
 
         Args:
             selection_name: Name of the selection.
-            batches_metrics_array: Accumulated batch metrics.
+            batches_metrics_array: Accumulated batch metrics, namespaced
+                per processor ({processor name: {metric: array}}).
             metrics_processors: List of processors.
 
         Returns:
-            Dictionary of computed dataset metrics.
+            Dictionary of per-processor namespaced dataset metrics.
         """
         dataset_metrics: dict[str, Any] = {}
         metrics_iter = (
-            tqdm(metrics_processors, desc="metrics", position=1, leave=False)
+            tqdm(metrics_processors, desc="metrics", position=1, leave=False, file=_TQDM_FILE or sys.stderr)
             if self.progress_bar
             else metrics_processors
         )
         for metric in metrics_iter:
             if logging.getLogger().level == logging.DEBUG:
                 logger.debug(f"Metric computation {metric.__class__.__name__} for dataselection {selection_name}")
-            dataset_metrics.update(metric.compute(batch_metrics=batches_metrics_array))
+            subtree = batches_metrics_array.get(metric.name, {})
+            self._use_threads(metric)
+            dataset_metrics[metric.name] = metric.compute(batch_metrics=subtree)
             if logging.getLogger().level == logging.DEBUG:
                 logger.debug(f"Available metrics  {list(dataset_metrics.keys())}")
         return dataset_metrics
 
     def run(self) -> tuple[dict[Any, dict[str, Any]], pa.Table | None]:
-        """
-        Execute the job on all discovered data selections.
+        """Execute the job on all discovered data selections.
 
         This is the main entry point for execution. It iterates through every
         selection found by the loaders, computes statistics, and finally
@@ -354,21 +537,34 @@ class DatasetJob:
 
         Returns:
             A tuple containing:
-                - Mapping of selection names to their final metric dictionaries.
+                - Mapping of selection names to their per-processor
+                  metric dictionaries ({processor name: {metric: value}}).
                 - pyarrow Table containing all computed deltas.
         """
         ordered_processors = self.get_ordered_processors()
         all_selections = self._discover_selections()
+        if all_selections:
+            self._check_input_columns_exist()
+        selection_pairs = resolve_pairs(self.pairs, [selection.name for selection in all_selections])
 
         self.describe(all_selections)
 
         dataselection_metrics_list: dict[Any, dict[str, Any]] = {}
-        job_iter = tqdm(all_selections, desc="selection", position=0) if self.progress_bar else all_selections
+        job_iter = (
+            tqdm(all_selections, desc="selection", position=0, file=_TQDM_FILE or sys.stderr)
+            if self.progress_bar
+            else all_selections
+        )
 
         for selection in job_iter:
             selection_name = selection.name
             logger.info(f"Processing selection '{selection_name}'")
 
+            self._selection_id_column = getattr(selection, "id_column", None)
+            selection_decoders = getattr(selection, "decoders", {})
+            for proc in ordered_processors:
+                proc.use_id_column(self._selection_id_column)
+                proc.use_decoders(selection_decoders)
             selection.bootstrap(self.needed_input_columns)
             batches_metrics_array = self._compute_batches_metrics(selection_name, selection, ordered_processors)
 
@@ -386,7 +582,7 @@ class DatasetJob:
                 proc.reset()
 
         gap_list = list(self.gap_processors.values())
-        delta_metrics_table = self._compute_delta_metrics(gap_list, dataselection_metrics_list)
+        delta_metrics_table = self._compute_delta_metrics(gap_list, dataselection_metrics_list, selection_pairs)
 
         if self.features_output and hasattr(self.features_output, "flush"):
             self.features_output.flush()
@@ -423,6 +619,7 @@ class DatasetJob:
         self,
         metrics_processors: Sequence[GapProcessor],
         dataselection_metrics_list: dict[str, dict[str, Any]],
+        selection_pairs: list[tuple[str, str]] | None = None,
     ) -> pa.Table | None:
         """Compute comparison metrics between every unique pair of data selections.
 
@@ -433,36 +630,112 @@ class DatasetJob:
         Args:
             metrics_processors: List of processors capable of computing deltas.
             dataselection_metrics_list: Map of selection names to their metrics.
+            selection_pairs: The (source, target) pairs to compare (None: every pair).
 
         Returns:
             A pyarrow Table with one row per (pair, metric) combination.
         """
-
-        selection_combinations = itertools.combinations(dataselection_metrics_list, 2)
-
-        tables: list[pa.Table] = []
-        for combination in selection_combinations:
-            src_metrics = dataselection_metrics_list[combination[0]]
-            target_metrics = dataselection_metrics_list[combination[1]]
-
-            for metric in metrics_processors:
-                delta_metrics = metric.compute_delta(src_metrics, target_metrics)
-
-                if len(delta_metrics) == 0:
-                    continue
-
-                row = {key: self._to_pa_array(value, key) for key, value in delta_metrics.items()}
-                row["selection_source"] = pa.array([combination[0]])
-                row["selection_target"] = pa.array([combination[1]])
-                tables.append(pa.table(row))
+        selection_combinations = (
+            list(itertools.combinations(dataselection_metrics_list, 2)) if selection_pairs is None else selection_pairs
+        )
+        tables = self._build_delta_tables(selection_combinations, dataselection_metrics_list, metrics_processors)
 
         if not tables:
             return None
 
         return pa.concat_tables(tables, promote_options="default")
 
-    @staticmethod
+    def _build_delta_tables(
+        self,
+        selection_combinations: list[tuple[str, str]],
+        dataselection_metrics_list: dict[str, dict[str, Any]],
+        metrics_processors: Sequence[GapProcessor],
+    ) -> list[pa.Table]:
+        """Build one table per selection pair and metric processor.
+
+        Args:
+            selection_combinations: Selection pairs to compare.
+            dataselection_metrics_list: Map of selection names to their metrics.
+            metrics_processors: Processors capable of computing deltas.
+
+        Returns:
+            Delta tables, one row per pair and processor.
+        """
+        tables: list[pa.Table] = []
+        for source, target in selection_combinations:
+            tables.extend(
+                self._build_pair_tables(
+                    source,
+                    target,
+                    dataselection_metrics_list[source],
+                    dataselection_metrics_list[target],
+                    metrics_processors,
+                )
+            )
+        return tables
+
+    def _build_pair_tables(
+        self,
+        source: str,
+        target: str,
+        src_metrics: dict[str, Any],
+        tgt_metrics: dict[str, Any],
+        metrics_processors: Sequence[GapProcessor],
+    ) -> list[pa.Table]:
+        """Build the delta tables for one selection pair.
+
+        Each processor receives only its own subtree of the source and
+        target metrics.  When more than one gap processor is configured,
+        metric columns get the processor-name prefix so rows from
+        different processors remain attributable; single-processor
+        configs keep today's column names.
+
+        Args:
+            source: Source selection name.
+            target: Target selection name.
+            src_metrics: Source selection metrics ({processor: {...}}).
+            tgt_metrics: Target selection metrics ({processor: {...}}).
+            metrics_processors: Processors capable of computing deltas.
+
+        Returns:
+            One table per processor that produced delta metrics.
+        """
+        tables: list[pa.Table] = []
+        prefix_columns = len(metrics_processors) > 1
+        for metric in metrics_processors:
+            src_subtree = src_metrics.get(metric.name, {})
+            tgt_subtree = tgt_metrics.get(metric.name, {})
+            delta_metrics = metric.compute_delta(src_subtree, tgt_subtree)
+            if not delta_metrics:
+                continue
+            if prefix_columns:
+                delta_metrics = {f"{metric.name}_{key}": value for key, value in delta_metrics.items()}
+            tables.append(self._delta_row_table(delta_metrics, source, target))
+        return tables
+
+    def _delta_row_table(
+        self,
+        delta_metrics: dict[str, Any],
+        source: str,
+        target: str,
+    ) -> pa.Table:
+        """Convert one processor's delta metrics into a one-row table.
+
+        Args:
+            delta_metrics: Flat metric values returned by a processor.
+            source: Source selection name.
+            target: Target selection name.
+
+        Returns:
+            A one-row table including the selection names.
+        """
+        row = {key: self._to_pa_array(value, key) for key, value in delta_metrics.items()}
+        row["selection_source"] = pa.array([source])
+        row["selection_target"] = pa.array([target])
+        return pa.table(row)
+
     def _process_batch(
+        self,
         batch: Any,
         ordered_processors: list[Processor],
         metrics_processors: list[MetricsProcessor],
@@ -481,13 +754,16 @@ class DatasetJob:
             gap_processors: List of gap processors.
 
         Returns:
-            Tuple of (batch_features, batch_metrics).
+            Tuple of (batch_features, batch_metrics).  ``batch_metrics``
+            is namespaced per processor ({processor name: {metric:
+            array}}) so instances never overwrite each other.
         """
         batch_features: dict[str, Any] = {}
         batch_metrics: dict[str, Any] = {}
 
         # Phase 1: Extract data from batch (interface-specific method)
         for proc in ordered_processors:
+            self._use_threads(proc)
             if isinstance(proc, FeaturesProcessor):
                 batch_features.update(proc.compute_features(batch, prev_features=batch_features))
             elif isinstance(proc, MetricsProcessor):
@@ -495,11 +771,14 @@ class DatasetJob:
             elif isinstance(proc, GapProcessor):
                 batch_features.update(proc.select_features(batch, prev_features=batch_features))
 
-        # Phase 2: Batch-level metric aggregation (only metrics and gap)
+        # Phase 2: Batch-level metric aggregation (only metrics and gap),
+        # namespaced per processor so instances never overwrite each other.
         for proc in metrics_processors:
-            batch_metrics.update(proc.compute_batch_metric(batch_features))
+            self._use_threads(proc)
+            batch_metrics[proc.name] = proc.compute_batch_metric(batch_features)
         for proc in gap_processors:
-            batch_metrics.update(proc.compute_batch_metric(batch_features))
+            self._use_threads(proc)
+            batch_metrics[proc.name] = proc.compute_batch_metric(batch_features)
 
         if logging.getLogger().level == logging.DEBUG:
             m_keys, m_features = (
@@ -535,6 +814,12 @@ class DatasetJob:
             self.features_output_exclude,
             available,
         )
+        # A literal include may name a generated feature: those are written by
+        # _accumulate_generated_features, so keep only the batch columns here.
+        keep = [col for col in keep if col in available]
+        id_column = self._selection_id_column
+        if id_column and id_column in available and id_column not in keep:
+            keep = [id_column, *keep]
 
         for col_name in keep:
             col_data = batch.column(col_name)
@@ -557,7 +842,8 @@ class DatasetJob:
         Args:
             batch: Input data batch (used to identify source columns).
             batch_features: Features generated by processors.
-            batch_metrics: Metrics generated by processors.
+            batch_metrics: Per-processor metrics generated by processors
+                ({processor name: {metric: array}}).
             features_accumulator: Dict accumulating feature lists.
             feature_array_size: Current memory usage estimate.
 
@@ -571,9 +857,10 @@ class DatasetJob:
         # The include/exclude filter applies only to source columns
         # (handled in _accumulate_source_features).
         source_cols = set(batch.schema.names)
+        metric_keys = {key for metrics in batch_metrics.values() for key in metrics}
 
         for k, v in batch_features.items():
-            if k in batch_metrics or k in source_cols:
+            if k in metric_keys or k in source_cols:
                 continue
             if k not in features_accumulator:
                 features_accumulator[k] = []
@@ -609,7 +896,7 @@ class DatasetJob:
         for k, v_list in features_accumulator.items():
             features_chunk[k] = pa.concat_arrays(v_list)
 
-        self._inject_dataloader_column(selection_name, features_chunk)
+        self._inject_selection_column(selection_name, features_chunk)
         self.features_output.write_table(selection_name, features_chunk, part_index)
         features_accumulator.clear()
         return part_index + 1
@@ -634,33 +921,18 @@ class DatasetJob:
         for k, v_list in features_accumulator.items():
             features_array[k] = pa.concat_arrays(v_list)
 
-        self._inject_dataloader_column(selection_name, features_array)
+        self._inject_selection_column(selection_name, features_array)
         self.features_output.write_table(selection_name, features_array, part_index)
 
     @staticmethod
     def _concatenate_accumulator(
-        accumulator: dict[str, list[Any]],
-    ) -> dict[str, Any]:
-        """Concatenate lists of arrays into a single dict of arrays."""
-        return {k: pa.concat_arrays(v) for k, v in accumulator.items()}
-
-    @staticmethod
-    def _inject_path_prefixes(selection: DataSelection, processors: list[Processor]) -> None:
-        """Build per-column path prefix map from selection's sample_path config and inject into processors."""
-        prefix_map: dict[str, str] = {}
-        for entry in getattr(selection, "sample_path", []):
-            col = entry.get("column")
-            if col and entry.get("prefix"):
-                prefix_map[col] = entry["prefix"]
-        for proc in processors:
-            proc.current_path_prefix = prefix_map
-
-    @staticmethod
-    def _clear_path_prefixes(processors: list[Processor]) -> None:
-        """Clear per-selection path prefix state from processors."""
-        for proc in processors:
-            if hasattr(proc, "current_path_prefix"):
-                del proc.current_path_prefix
+        accumulator: dict[str, dict[str, list[Any]]],
+    ) -> dict[str, dict[str, Any]]:
+        """Concatenate per-processor lists of arrays into single arrays."""
+        return {
+            proc_name: {k: pa.concat_arrays(v) for k, v in metrics.items()}
+            for proc_name, metrics in accumulator.items()
+        }
 
     def _compute_batches_metrics(
         self,
@@ -684,11 +956,9 @@ class DatasetJob:
             ordered_processors: All processors in dependency order.
 
         Returns:
-            Dictionary of concatenated intermediate statistics arrays.
+            Dictionary of per-processor concatenated statistics arrays.
         """
-        self._inject_path_prefixes(selection, ordered_processors)
-
-        batch_metrics_accumulator: dict[str, list[Any]] = {}
+        batch_metrics_accumulator: dict[str, dict[str, list[Any]]] = {}
         features_accumulator: dict[str, list[Any]] = {}
         feature_array_size = 0
         part_index = 0
@@ -703,21 +973,24 @@ class DatasetJob:
                 position=1,
                 leave=False,
                 total=selection.get_nb_batches(),
+                file=_TQDM_FILE or sys.stderr,
             )
             if self.progress_bar
             else selection
         )
 
+        self._use_threads()
         for batch in dataloader_iter:
             logger.debug(f"[DEBUG] _compute_batches_metrics: {selection_name} batch columns = {batch.schema.names}")
             metrics_list = list(self.metrics_processors.values())
             gap_list = list(self.gap_processors.values())
             batch_features, batch_metrics = self._process_batch(batch, ordered_processors, metrics_list, gap_list)
+            self._use_threads()  # the next batch is read under the root value
 
-            for k, v in batch_metrics.items():
-                if k not in batch_metrics_accumulator:
-                    batch_metrics_accumulator[k] = []
-                batch_metrics_accumulator[k].append(v)
+            for proc_name, metrics in batch_metrics.items():
+                proc_accumulator = batch_metrics_accumulator.setdefault(proc_name, {})
+                for k, v in metrics.items():
+                    proc_accumulator.setdefault(k, []).append(v)
 
             feature_array_size = self._accumulate_source_features(batch, features_accumulator, feature_array_size)
             feature_array_size = self._accumulate_generated_features(
@@ -739,7 +1012,6 @@ class DatasetJob:
 
         batches_metrics_array = self._concatenate_accumulator(batch_metrics_accumulator)
         self._write_remaining_features(selection_name, features_accumulator, part_index)
-        self._clear_path_prefixes(ordered_processors)
 
         return batches_metrics_array
 
@@ -765,11 +1037,11 @@ class DatasetJob:
             # Assume it's in bytes
             return int(memory_str)
 
-    def _inject_dataloader_column(self, selection_name: str, features: dict[str, Any]) -> None:
-        """Inject the dataloader column into a features dict.
+    def _inject_selection_column(self, selection_name: str, features: dict[str, Any]) -> None:
+        """Inject the selection column into a features dict.
 
         Adds the selection name as a column so the output parquet contains a
-        ``dataloader`` column identifying which dataset each row originates from.
+        ``selection`` column identifying which selection each row originates from.
 
         Args:
             selection_name: Name of the current data selection (dataloader name).
@@ -781,4 +1053,4 @@ class DatasetJob:
             return
 
         sample = next(iter(features.values()))
-        features["dataloader"] = pa.array([selection_name] * len(sample))
+        features["selection"] = pa.array([selection_name] * len(sample))

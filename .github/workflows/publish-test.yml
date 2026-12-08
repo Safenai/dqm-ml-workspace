@@ -78,6 +78,7 @@ jobs:
       - name: Build packages
         run: |
           uv build packages/dqm-ml-core
+          uv build packages/dqm-ml-encoders
           uv build packages/dqm-ml-images
           uv build packages/dqm-ml-job
           uv build packages/dqm-ml-pytorch
@@ -85,6 +86,9 @@ jobs:
 
       - name: Publish dqm-ml-core
         run: uv publish dist/dqm_ml_core-* --publish-url https://test.pypi.org/legacy/
+
+      - name: Publish dqm-ml-encoders
+        run: uv publish dist/dqm_ml_encoders-* --publish-url https://test.pypi.org/legacy/
 
       - name: Publish dqm-ml-images
         run: uv publish dist/dqm_ml_images-* --publish-url https://test.pypi.org/legacy/

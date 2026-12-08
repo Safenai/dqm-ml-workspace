@@ -1,0 +1,72 @@
+{
+  "version": "0.2",
+  "language": "en",
+  "useGitignore": true,
+  "ignorePaths": [
+    "*.csv",
+    "*.html",
+    "*.json",
+    "*.lock",
+    "*.png",
+    "*.svg",
+    ".git/",
+    "docs/reports/",
+    "list/",
+    "node_modules/",
+    "tests/e2e/**/*.yaml",
+    "tests/e2e/**/*.yml"
+  ],
+  "dictionaryDefinitions": [
+    {
+      "name": "company-words",
+      "path": ".cspell/company-words.txt",
+      "description": "Company specific words",
+      "caseSensitive": false
+    },
+    {
+      "name": "general-words",
+      "path": ".cspell/general-words.txt",
+      "description": "General AI/ML and technical terms"
+    },
+    {
+      "name": "project-words",
+      "path": ".cspell/project-words.txt",
+      "description": "Project specific terms",
+      "caseSensitive": false
+    }
+  ],
+  "dictionaries": [
+    "company-words",
+    "general-words",
+    "project-words",
+    "companies",
+    "softwareTerms",
+    "computingAcronyms",
+    "dataScience",
+    "python",
+    "python-common",
+    "libraries",
+    "languages"
+  ],
+  "overrides": [
+    {
+      "filename": "tests/**",
+      "words": [
+        "brightnes",
+        "kiti",
+        "gapsrc",
+        "chien",
+        "vingt",
+        "ligne",
+        "assis"
+      ]
+    },
+    {
+      "filename": "CHANGELOG.md",
+      "ignoreWords": [
+        "Unkow",
+        "comand"
+      ]
+    }
+  ]
+}

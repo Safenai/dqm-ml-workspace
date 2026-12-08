@@ -8,13 +8,17 @@ PyTorch-based metrics for DQM-ML V2. Provides advanced domain gap analysis for c
 pip install dqm-ml-pytorch
 ```
 
-> **Note:** `dqm-ml-pytorch` provides **Gap Processors** (Domain Gap) and **Features Processors** (Image Embeddings) — no CLI or job orchestration. Use directly via Python or with `dqm-ml-job` for YAML config execution.
+| Install | Enables | Installs | Downloads at first use |
+|---|---|---|---|
+| `dqm-ml[pytorch]` | image Embedding, `text_embedding`, Domain Gap | torch, torchvision, scikit-learn, sentence-transformers | the ResNet-18 weights (~45 MB), french-me5-small (~144 MB) |
+
+> **Note:** `dqm-ml-pytorch` provides **Gap Processors** (Domain Gap) and **Features Processors** (Image Embeddings, Text Embedding) — no CLI or job orchestration. Use directly via Python or with `dqm-ml-job` for YAML config execution.
 
 ## ImageEmbedding Processor
 
 ### Using Python Directly
 
-Extracts image embeddings using a pre-trained model (default: ResNet-50 from torchvision). Outputs fixed-size float32 arrays suitable for domain gap analysis or downstream ML tasks.
+Extracts image embeddings using a pre-trained model (default: ResNet-18 from torchvision). Outputs fixed-size float32 arrays suitable for domain gap analysis or downstream ML tasks.
 
 ```python
 import io
@@ -133,6 +137,25 @@ features:
 
 Output column: `image_bytes_embedding` (pa.FixedSizeListArray<float32, 512>)
 
+## TextEmbedding Processor
+
+`TextEmbeddingProcessor` (type `text_embedding`) turns each text of one
+string column into the sentence embedding of a pinned sentence-transformers
+model, on `compute.device`. This release accepts one model,
+`antoinelouis/french-me5-small` (384 float32 values of length 1; texts are
+truncated at 512 tokens); the model is downloaded at its first use.
+
+```yaml
+features:
+  processors:
+    - name: report_meaning
+      type: text_embedding
+      columns: {input: [report_text]}
+      model: antoinelouis/french-me5-small
+```
+
+See the [Text Embedding encoder](https://irt-systemx.github.io/dqm-ml/metrics/text_embedding/) page.
+
 ## Gap Processors
 
 ### Using Python Directly
@@ -223,7 +246,7 @@ print(f"Domain Gap (MMD): {result['mmd_linear'][0].as_py():.4f}")
 
 ### With dqm-ml-job
 
-Uses the same `test_images.parquet` generated above. The `split.by: class_name` creates one selection per class (cat/dog/bird/car), and `pairwise: true` computes FID between all 6 class pairs.
+Uses the same `test_images.parquet` generated above. The `split.by: class_name` creates one selection per class (cat/dog/bird/car), and the gap computes FID between all 6 class pairs. `pairwise: true` adds a `source_target` column naming each pair. To compare only some pairs, list them in `dataloaders.pairs` (for example `include: [[animals_cat, animals_dog]]`); see the data selection configuration in the documentation.
 
 ```bash
 pip install dqm-ml-job dqm-ml-pytorch
@@ -258,7 +281,7 @@ features:
 gap:
   outputs:
     path: outputs/gap.parquet
-    pairwise: true  # compare all class pairs
+    pairwise: true  # add a source_target column naming each pair
   processors:
     - name: fid_gap
       type: domain_gap
@@ -281,7 +304,7 @@ Requires: Input parquet file must have `image_bytes` column with PNG/JPEG bytes 
 | **Wasserstein** | 1D Earth Mover's Distance | 1D distributions |
 | **KLMVN** | KL-Divergence (Multivariate Normal) | Gaussian distributions |
 | **PAD** | Proxy A-Distance | Classifier-based divergence |
-| **CMD** | Central Moment Discrepancy | Multi-layer feature comparison |
+| **CMD** | Central Moment Discrepancy | Per-dimension moments — any embedding, optionally multi-layer |
 
 ## Adding a Custom Gap Metric
 
@@ -325,7 +348,8 @@ if metric == "cosine_distance":
 If your metric needs data beyond what's already collected, add auto-detection in `_configure_summary()`:
 
 ```python
-auto_store_emb = self.delta_metric in {"mmd_rbf", "mmd_poly", "pad", "cmd", "cosine_distance"}
+full_data_metrics = {"mmd_rbf", "mmd_poly", "pad", "cosine_distance"}
+auto_store_emb = self.delta_metric in full_data_metrics
 ```
 
 ### 4. Update the class docstring
@@ -336,10 +360,16 @@ Add the new metric to the class and method docstrings so users know it's availab
 
 | Requires | Metrics |
 |----------|---------|
-| **sum/sum_sq** (mean + variance) | `klmvn_diag`, `mmd_linear`, `fid` |
-| **sum_outer** (covariance) | `fid` |
-| **hist_counts** (1D histograms) | `wasserstein_1d` |
-| **__emb__** (raw embeddings) | `mmd_rbf`, `mmd_poly`, `pad`, `cosine_distance` |
+| **`__sum__` / `__sum_sq__`** (mean + variance) | `klmvn_diag`, `mmd_linear`, `fid` |
+| **`__sum_outer__`** (covariance) | `fid` |
+| **`__hist_counts__`** (1D histograms) | `wasserstein_1d` |
+| **`__emb__`** (raw embeddings) | `mmd_rbf`, `mmd_poly`, `pad`, `cosine_distance` |
+| **per-dimension power sums** (`cmd_{col}_n`, `__cmd_{col}_sum_{j}__`) | `cmd` |
+
+These working totals are internal: a `__name__` key is never written to
+`metrics.outputs`. Only the sample counts stay visible (`count`, and
+`cmd_{col}_n` for `cmd`). A new total must follow the same `__name__`
+convention, or it ends up as a column of the metrics file.
 
 ## Output
 
@@ -358,7 +388,9 @@ Returns statistical distance values:
 
 - `torch`
 - `torchvision`
-- `scipy`
+- `scipy` (through scikit-learn)
+- `scikit-learn`
+- `sentence-transformers`
 
 ## Dependencies
 

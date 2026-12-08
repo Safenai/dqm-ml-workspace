@@ -203,7 +203,7 @@ class TestJobOutputsIncludeExclude:
             "luminosity": pa.array([1.0]),
             "blur": pa.array([2.0]),
         }
-        metrics_dict = {"blur": None}
+        metrics_dict = {"some_metric": {"blur": None}}
         batch = self._make_batch([])
         acc: dict[str, list] = {}
         job._accumulate_generated_features(batch, generated, metrics_dict, acc, 0)

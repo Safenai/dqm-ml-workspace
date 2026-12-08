@@ -87,10 +87,14 @@ class ComputeConfig(BaseModel):
     max_memory: str | None = Field(default=None, description="Maximum memory per worker (e.g. '4Gi').")
     device: Literal["auto", "cpu", "cuda"] = Field(
         default="auto",
-        description="Compute device: 'auto' picks cuda if available.",
+        description="Compute device: 'auto' inherits the level above; at the root it picks cuda if available.",
     )
     progress_bar: bool = Field(default=True, description="Show tqdm progress bars.")
-    threads: int = Field(default=4, gt=0, description="Number of worker threads.")
+    threads: int | None = Field(
+        default=None,
+        gt=0,
+        description="CPU thread cap (pyarrow, torch, openTSNE); unset leaves the libraries' defaults.",
+    )
 
 
 class ImageErrorsConfig(BaseModel):
@@ -144,3 +148,44 @@ class ErrorsConfig(BaseModel):
         le=1,
         description="Maximum tolerated failure rate before the job aborts (from 0.0 to 1.0).",
     )
+
+    def policy(self, category: Literal["images", "tabular"], name: str) -> str:
+        """The action for one failure kind.
+
+        The policy set in the category block wins; otherwise ``default``
+        when it is set; otherwise the category's own default.
+
+        Args:
+            category: ``images`` or ``tabular``.
+            name: Policy name, e.g. ``on_decode_failure``.
+
+        Returns:
+            ``silent_fail`` or ``fail_fast``.
+        """
+        block = getattr(self, category)
+        if block is not None and name in block.model_fields_set:
+            return str(getattr(block, name))
+        if "default" in self.model_fields_set:
+            return self.default
+        block_type = ImageErrorsConfig if category == "images" else TabularErrorsConfig
+        return str(getattr(block or block_type(), name))
+
+    def merged_with(self, override: BaseModel | None) -> "ErrorsConfig":
+        """A new config: this one, with the keys set in ``override`` replacing its own.
+
+        Only keys written in ``override`` count, block by block; neither
+        config is changed.
+
+        Args:
+            override: An interface ``errors`` block (a subset of these keys), or None.
+
+        Returns:
+            The merged config.
+        """
+        merged = self.model_dump(exclude_unset=True)
+        for key, value in (override.model_dump(exclude_unset=True) if override else {}).items():
+            if isinstance(value, dict):
+                merged[key] = {**(merged.get(key) or {}), **value}
+            else:
+                merged[key] = value
+        return ErrorsConfig.model_validate(merged)

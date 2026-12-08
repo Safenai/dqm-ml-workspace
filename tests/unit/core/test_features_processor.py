@@ -120,23 +120,29 @@ def test_resolve_output_name_no_config():
     assert result == "col_feat"
 
 
-def test_check_image_fail_fast_raises():
-    """Verify image fail fast raises ValueError."""
-    proc = FeaturesProcessor(
-        name="test",
-        config={"errors": {"images": {"on_decode_failure": "fail_fast"}}},
-    )
+def _raise(exc: Exception) -> None:
+    raise exc
+
+
+def test_process_image_fail_fast_raises():
+    """A decode failure under ``on_decode_failure: fail_fast`` is re-raised."""
+    proc = FeaturesProcessor(name="test", config={})
     proc.errors_config = ErrorsConfig(images=ImageErrorsConfig(on_decode_failure="fail_fast"))
-    error = ValueError("test error")
     with pytest.raises(ValueError, match="test error"):
-        proc._check_image_fail_fast(error, "on_decode_failure")
+        proc._process_image(0, lambda: _raise(ValueError("test error")), lambda image: image)
 
 
-def test_check_image_fail_fast_silent_does_not_raise():
-    """Verify image silent_fail does not raise."""
-    proc = FeaturesProcessor(
-        name="test",
-        config={"errors": {"images": {"on_decode_failure": "silent_fail"}}},
-    )
-    proc.errors_config = ErrorsConfig(images=ImageErrorsConfig(on_decode_failure="silent_fail"))
-    proc._check_image_fail_fast(ValueError("test error"), "on_decode_failure")
+def test_process_image_silent_fail_returns_none():
+    """A transform failure under ``on_transform_error: silent_fail`` gives None and counts the failure."""
+    proc = FeaturesProcessor(name="test", config={})
+    proc.errors_config = ErrorsConfig(images=ImageErrorsConfig(on_transform_error="silent_fail"))
+    result = proc._process_image(0, lambda: "decoded", lambda image: _raise(ValueError("test error")))
+    assert result is None
+    assert (proc._failure_count, proc._total_count) == (1, 1)
+
+
+def test_process_image_success_counts_the_sample():
+    """A processed image counts toward the total, not the failures."""
+    proc = FeaturesProcessor(name="test", config={})
+    assert proc._process_image(0, lambda: 2, lambda image: image * 3) == 6
+    assert (proc._failure_count, proc._total_count) == (0, 1)

@@ -18,79 +18,79 @@
 
 /* Jupyter Notebook Theme Switching */
 [data-md-color-scheme="default"] .jupyter-notebook,
-[data-md-color-scheme="default"] .jp-Notebook {
-    background: #ffffff !important;
-    color: #1a1a1a !important;
+[data-md-color-scheme="default"] .jupyter-wrapper .jp-Notebook {
+    background: #ffffff;
+    color: #1a1a1a;
 }
 
 [data-md-color-scheme="default"] .jupyter-notebook .CodeMirror,
-[data-md-color-scheme="default"] .jp-CodeMirror {
-    background: #f8f8f8 !important;
+[data-md-color-scheme="default"] .jupyter-wrapper .jp-CodeMirror {
+    background: #f8f8f8;
 }
 
 [data-md-color-scheme="default"] .jupyter-notebook .output_area,
-[data-md-color-scheme="default"] .jp-OutputArea {
-    background: #ffffff !important;
+[data-md-color-scheme="default"] .jupyter-wrapper .jp-OutputArea {
+    background: #ffffff;
 }
 
 [data-md-color-scheme="slate"] .jupyter-notebook,
-[data-md-color-scheme="slate"] .jp-Notebook {
-    background: #1e1e1e !important;
-    color: #d4d4d4 !important;
+[data-md-color-scheme="slate"] .jupyter-wrapper .jp-Notebook {
+    background: #1e1e1e;
+    color: #d4d4d4;
 }
 
 [data-md-color-scheme="slate"] .jupyter-notebook .CodeMirror,
-[data-md-color-scheme="slate"] .jp-CodeMirror {
-    background: #2d2d2d !important;
+[data-md-color-scheme="slate"] .jupyter-wrapper .jp-CodeMirror {
+    background: #2d2d2d;
 }
 
 [data-md-color-scheme="slate"] .jupyter-notebook .output_area,
-[data-md-color-scheme="slate"] .jp-OutputArea {
-    background: #1e1e1e !important;
+[data-md-color-scheme="slate"] .jupyter-wrapper .jp-OutputArea {
+    background: #1e1e1e;
 }
 
 /* Input/Output cells */
 [data-md-color-scheme="default"] .jupyter-notebook .cell,
-[data-md-color-scheme="default"] .jp-Cell {
-    border-color: #e0e0e0 !important;
+[data-md-color-scheme="default"] .jupyter-wrapper .jp-Cell {
+    border-color: #e0e0e0;
 }
 
 [data-md-color-scheme="slate"] .jupyter-notebook .cell,
-[data-md-color-scheme="slate"] .jp-Cell {
-    border-color: #404040 !important;
+[data-md-color-scheme="slate"] .jupyter-wrapper .jp-Cell {
+    border-color: #404040;
 }
 
 /* Prompt area */
 [data-md-color-scheme="default"] .jupyter-notebook .prompt,
-[data-md-color-scheme="default"] .jp-Prompt {
-    color: #6c6c6c !important;
+[data-md-color-scheme="default"] .jupyter-wrapper .jp-Prompt {
+    color: #6c6c6c;
 }
 
 [data-md-color-scheme="slate"] .jupyter-notebook .prompt,
-[data-md-color-scheme="slate"] .jp-Prompt {
-    color: #8e8e8e !important;
+[data-md-color-scheme="slate"] .jupyter-wrapper .jp-Prompt {
+    color: #8e8e8e;
 }
 
 /* Markdown cells */
-[data-md-color-scheme="slate"] .jp-MarkdownCell {
-    color: #d4d4d4 !important;
+[data-md-color-scheme="slate"] .jupyter-wrapper .jp-MarkdownCell {
+    color: #d4d4d4;
 }
 
 /* Code cells */
-[data-md-color-scheme="slate"] .jp-CodeCell {
-    background: #1e1e1e !important;
+[data-md-color-scheme="slate"] .jupyter-wrapper .jp-CodeCell {
+    background: #1e1e1e;
 }
 
 /* Cell content */
-[data-md-color-scheme="slate"] .jp-Cell-inputWrapper,
-[data-md-color-scheme="slate"] .jp-Cell-outputWrapper {
-    background: #1e1e1e !important;
+[data-md-color-scheme="slate"] .jupyter-wrapper .jp-Cell-inputWrapper,
+[data-md-color-scheme="slate"] .jupyter-wrapper .jp-Cell-outputWrapper {
+    background: #1e1e1e;
 }
 
 /* Headers and text */
-[data-md-color-scheme="slate"] .jp-RenderedText,
-[data-md-color-scheme="slate"] .jp-RenderedHTMLCommon {
-    color: #d4d4d4 !important;
+[data-md-color-scheme="slate"] .jupyter-wrapper .jp-RenderedText,
+[data-md-color-scheme="slate"] .jupyter-wrapper .jp-RenderedHTMLCommon {
+    color: #d4d4d4;
 }
 
 /* Clipboard button support for pymdownx.highlight (uses .highlight class) */

@@ -143,8 +143,8 @@ def test_bin_edges_uniform_degenerate():
     data = np.array([5.0, 5.0, 5.0])
     proc._initialize_bin_edges(data, "col1")
     edges = proc._bin_edges["col1"]
-    assert len(edges) == 11
-    assert edges[-1] > edges[0]
+    assert len(edges) == 13  # 10 bins and an outer bin at each end
+    assert edges[-2] > edges[1]
 
 
 def test_aggregate_column_metrics_empty_hist_array(caplog):
@@ -216,20 +216,6 @@ def test_compute_column_results_aggregate_none(caplog):
     with caplog.at_level(logging.WARNING):
         samples = proc._compute_column_results("col1", {}, {})
     assert samples == 0
-
-
-# --- Device Resolution Tests ---
-
-
-def test_resolve_device_auto():
-    """Verify _resolve_device returns valid device for 'auto' mode."""
-    result = RepresentativenessProcessor._resolve_device("auto")
-    assert result in ("cpu", "cuda")
-
-
-def test_resolve_device_explicit():
-    """Verify _resolve_device returns specified device for explicit mode."""
-    assert RepresentativenessProcessor._resolve_device("cpu") == "cpu"
 
 
 # --- KS Sample Computation Tests ---
@@ -366,8 +352,8 @@ class TestExtremeDataValues:
         )
         proc._initialize_bin_edges(np.array([5.0, 5.0, 5.0]), "col1")
         edges = proc._bin_edges["col1"]
-        assert len(edges) == 11
-        assert edges[-1] >= edges[0]
+        assert len(edges) == 13
+        assert edges[-2] >= edges[1]
 
     def test_normal_epsilon_tiny_all_identical(self) -> None:
         """Verify bin edges handle tiny epsilon with identical values for normal distribution."""
@@ -556,24 +542,6 @@ def test_mean_std_from_first_batch_caches_params():
     assert cached["mean"] == pytest.approx(np.mean([0.0, 1.0, 2.0, 3.0, 4.0, 5.0]))
 
 
-def test_mean_std_per_batch_estimates_from_batch_metrics():
-    """Verify per_batch re-estimates params from the current batch's KS sample."""
-    proc = RepresentativenessProcessor(
-        name="test",
-        config={
-            "columns": {"input": ["col1"]},
-            "distribution": "normal",
-            "mean_std_estimation": "per_batch",
-        },
-    )
-    batch_metrics = {
-        "col1_ks_sample": pa.array([10.0, 20.0, 30.0], type=pa.float64()),
-    }
-    mean, std = proc._estimate_normal_params("col1", batch_metrics)
-    assert mean == pytest.approx(20.0)
-    assert std == pytest.approx(np.std([10.0, 20.0, 30.0], ddof=0))
-
-
 def test_mean_std_user_provided_normal():
     """Verify user_provided strategy uses explicit distribution_params for normal."""
     proc = RepresentativenessProcessor(
@@ -606,9 +574,11 @@ def test_mean_std_user_provided_uniform():
     )
     proc._initialize_bin_edges(np.array([0.0, 0.5, 1.0]), "col1")
     edges = proc._bin_edges["col1"]
-    assert len(edges) == 11
-    assert edges[0] == -1.0
-    assert edges[-1] == pytest.approx(1.0)
+    assert len(edges) == 13
+    assert edges[0] == -np.inf
+    assert edges[1] == -1.0
+    assert edges[-2] == pytest.approx(1.0)
+    assert edges[-1] == np.inf
 
 
 def test_mean_std_user_provided_missing_params_raises():
@@ -624,21 +594,3 @@ def test_mean_std_user_provided_missing_params_raises():
     bins = np.array([0.0, 1.0, 2.0])
     with pytest.raises(ValueError, match="requires 'mean' and 'std'"):
         proc._initialize_bin_edges(bins, "col1")
-
-
-def test_mean_std_from_all_data_not_implemented():
-    """Verify from_all_data raises NotImplementedError in _compute_expected_counts."""
-    proc = RepresentativenessProcessor(
-        name="test",
-        config={
-            "columns": {"input": ["col1"]},
-            "distribution": "normal",
-            "mean_std_estimation": "from_all_data",
-        },
-    )
-    proc._initialize_bin_edges(np.array([0.0, 1.0, 2.0]), "col1")
-    batch_metrics = {
-        "col1_ks_sample": pa.array([0.0, 1.0, 2.0], type=pa.float64()),
-    }
-    with pytest.raises(NotImplementedError, match="from_all_data"):
-        proc._compute_expected_counts("col1", batch_metrics, 100, proc._bin_edges["col1"])

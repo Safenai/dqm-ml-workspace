@@ -58,7 +58,7 @@ def _build_domain_gap_config(
     """
     infer = _INFER_PARAMS[metric]
 
-    input_cols = embedding_cols if embedding_cols is not None else ["image_bytes_embedding"]
+    input_cols = embedding_cols if embedding_cols is not None else ["image_path_embedding"]
 
     config: dict = {
         "dataloaders": {
@@ -68,12 +68,14 @@ def _build_domain_gap_config(
                     "type": "parquet",
                     "path": str(output_path / "source_500.parquet"),
                     "batch_size": 50,
+                    "decoders": [{"column": "image_path", "type": "image"}],
                 },
                 {
                     "name": "target_dataset",
                     "type": "parquet",
                     "path": str(output_path / "target_500.parquet"),
                     "batch_size": 50,
+                    "decoders": [{"column": "image_path", "type": "image"}],
                 },
             ],
         },
@@ -82,6 +84,7 @@ def _build_domain_gap_config(
                 {
                     "name": "image_embedding",
                     "type": "features_embeddings",
+                    "columns": {"input": ["image_path"]},
                     "model": {
                         "arch": _MODEL_ARCH.get(metric, "resnet18"),
                         "n_layer_feature": n_layer_feature,
@@ -99,7 +102,7 @@ def _build_domain_gap_config(
         },
         "gap": {
             "outputs": {
-                "path": str(output_path / f"metrics_benchmark_{metric}_" / "{}-{}.parquet"),
+                "path": str(output_path / f"metrics_benchmark_{metric}_{{}}-{{}}.parquet"),
             },
             "processors": [
                 {
@@ -164,7 +167,7 @@ def test_domain_gap_benchmark(
         coco_data_500: Fixture providing 500-image parquets.
         metric: Name of the domain gap metric to benchmark.
     """
-    config_dir = Path(test_path) / "integration" / "fixtures" / "config" / "generated"
+    config_dir = Path(test_path) / "e2e" / "fixtures" / "config" / "generated"
     config_path = _build_domain_gap_config(output_path, config_dir, metric)
 
     start = timer()
@@ -204,9 +207,9 @@ def test_domain_gap_benchmark_cmd(
         "layer3.1.relu_1",
         "layer4.1.relu_1",
     ]
-    emb_cols = [f"emb_{layer.replace('.', '_')}" for layer in layers]
+    emb_cols = [f"image_path_emb_{layer.replace('.', '_')}" for layer in layers]
 
-    config_dir = Path(test_path) / "integration" / "fixtures" / "config" / "generated"
+    config_dir = Path(test_path) / "e2e" / "fixtures" / "config" / "generated"
     config_path = _build_domain_gap_config(
         output_path,
         config_dir,
@@ -256,7 +259,7 @@ def test_domain_gap_benchmark_all_metrics(
     common_height = 224
     common_batch_size = 32
 
-    config_dir = Path(test_path) / "integration" / "fixtures" / "config" / "generated"
+    config_dir = Path(test_path) / "e2e" / "fixtures" / "config" / "generated"
     config_dir.mkdir(parents=True, exist_ok=True)
 
     config = {
@@ -267,12 +270,14 @@ def test_domain_gap_benchmark_all_metrics(
                     "type": "parquet",
                     "path": str(output_path / "source_500.parquet"),
                     "batch_size": 50,
+                    "decoders": [{"column": "image_path", "type": "image"}],
                 },
                 {
                     "name": "target_dataset",
                     "type": "parquet",
                     "path": str(output_path / "target_500.parquet"),
                     "batch_size": 50,
+                    "decoders": [{"column": "image_path", "type": "image"}],
                 },
             ],
         },
@@ -281,6 +286,7 @@ def test_domain_gap_benchmark_all_metrics(
                 {
                     "name": "image_embedding",
                     "type": "features_embeddings",
+                    "columns": {"input": ["image_path"]},
                     "model": {
                         "arch": "resnet18",
                         "n_layer_feature": -2,
@@ -300,6 +306,7 @@ def test_domain_gap_benchmark_all_metrics(
                 {
                     "name": "image_embedding_cmd",
                     "type": "features_embeddings",
+                    "columns": {"input": ["image_path"]},
                     "model": {
                         "arch": "resnet18",
                         "n_layer_feature": [
@@ -346,7 +353,7 @@ def test_domain_gap_benchmark_all_metrics(
         proc = {
             "name": f"domain_gap_{metric}",
             "type": "domain_gap",
-            "columns": {"input": ["embedding"]},
+            "columns": {"input": ["image_path_embedding"]},
             "distance": {"metric": metric},
         }
         # Add kernel parameters if needed
@@ -363,7 +370,7 @@ def test_domain_gap_benchmark_all_metrics(
                 "layer3.1.relu_1",
                 "layer4.1.relu_1",
             ]
-            emb_cols = [f"emb_{layer.replace('.', '_')}" for layer in layers]
+            emb_cols = [f"image_path_emb_{layer.replace('.', '_')}" for layer in layers]
             proc["columns"]["input"] = emb_cols
             proc["distance"]["feature_weights"] = [1.0, 1.0, 1.0, 1.0, 1.0]
             proc["distance"]["k"] = 5

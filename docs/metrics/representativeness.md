@@ -1,6 +1,6 @@
 # Representativeness Metric
 
-The Representativeness **Metric** checks whether individual feature columns in your dataset match a specified reference distribution (Normal or Uniform). It is used to validate feature health, preprocessing correctness, and synthetic data quality — feature by feature.
+The Representativeness **Metric** checks whether individual feature columns in your dataset match a specified reference distribution: a theoretical one (Normal or Uniform), or a **reference histogram** copied from the output of the [Distribution](distribution.md) processor (see [Comparing against a reference histogram](#comparing-against-a-reference-histogram-custom)). It is used to validate feature health, preprocessing correctness, and synthetic data quality — feature by feature.
 
 Unlike **Domain Gap** (which compares two datasets globally), Representativeness works on a single **Sample Selection** and tells you whether each column "looks right" for its expected distribution.
 
@@ -15,7 +15,7 @@ Representativeness answers: *"Does this feature column follow the distribution I
 | Test | What It Computes | Interpretation |
 |------|-----------------|----------------|
 | **Chi-Square (χ²)** | Goodness-of-fit between observed binned frequencies and expected frequencies | p-value < alpha → feature **does not** follow the distribution |
-| **Kolmogorov-Smirnov (KS)** | Maximum distance between empirical and theoretical CDFs | p-value < alpha → feature **does not** follow the distribution (uses random sampling) |
+| **Kolmogorov-Smirnov (KS)** | Maximum distance between empirical and theoretical CDFs | p-value < alpha → feature **does not** follow the distribution (uses random sampling); `normal` / `uniform` only |
 | **Shannon Entropy** | Information diversity of the binned distribution | Higher values → more spread across bins; lower → concentrated in few bins |
 | **GRTE** | Granular Relative Theoretical Entropy — exponential gap between observed and theoretical entropy | Higher values → more representative; lower → poorly representative |
 
@@ -93,8 +93,9 @@ This helps decide whether to re-collect, re-normalize, or drop a source for spec
 
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
-| `distribution` | string | `"normal"` | Reference distribution: `"normal"` or `"uniform"` |
-| `metrics` | list[string] | all four | Which tests to run: `chi-square`, `kolmogorov-smirnov`, `shannon-entropy`, `grte` |
+| `distribution` | string | `"normal"` | Reference distribution: `"normal"`, `"uniform"`, or `"custom"` (reference histograms given under `reference`) |
+| `reference` | list[{column, edges, counts}] | `None` | The reference histograms of `"custom"`, one per compared column, copied from the Distribution output (see [below](#comparing-against-a-reference-histogram-custom)). Required with `"custom"`, not allowed otherwise |
+| `metrics` | list[string] | all four with `normal` / `uniform`; `chi-square`, `grte`, `shannon-entropy` with `custom` | Which tests to run: `chi-square`, `kolmogorov-smirnov`, `shannon-entropy`, `grte`; any other name is rejected at startup, and so is `kolmogorov-smirnov` with `custom` (see [Which Metrics can use a custom distribution](#which-metrics-can-use-a-custom-distribution)) |
 | `alpha` | float | `0.05` | Significance threshold for chi-square and KS p-values |
 | `epsilon` | float | `1e-9` | Numerical stability constant (rarely needs tuning) |
 
@@ -110,7 +111,7 @@ This helps decide whether to re-collect, re-normalize, or drop a source for spec
 |-----------|------|---------|-------------|
 | `threshold` | float | `2.0` | Entropy above this → "high diversity" |
 
-**Note:** Shannon entropy is computed from **expected** counts (the theoretical target distribution), not observed data. With PPF-based bins (normal target) or user-provided params, expected counts are always equal across bins, yielding `H = log₂(bins)`. For the default 10 bins, `H ≈ 3.32 ≥ 2.0`, so the interpretation is always `"high_diversity"` regardless of input data. See [Shannon entropy measures expected diversity](#4-shannon-entropy-measures-expected-diversity).
+**Note:** Shannon entropy is computed, in natural log (nats), from the **observed** counts per bin: `H = −Σ pᵢ ln pᵢ`. Data spread evenly over the `b` bins scores at most `ln(b)` (2.30 for the default 10 bins); data in a single bin scores 0. The maximum per number of bins is in [`shannon.threshold`](#shannonthreshold). With the `normal`, `uniform` and `user_provided` targets the bins hold equal expected counts, so the entropy carries the same information as GRTE: see [Shannon entropy and GRTE](#4-shannon-entropy-and-grte).
 
 ### `grte`
 
@@ -126,6 +127,10 @@ This helps decide whether to re-collect, re-normalize, or drop a source for spec
 | `sample_size` | int | `500` | Max per-batch samples for KS test |
 | `min_sample_size` | int | `50` | Min per-batch samples for KS test |
 | `sample_divisor` | int | `20` | Batch size ÷ divisor = target samples per batch |
+
+The samples are collected only when `kolmogorov-smirnov` is in `metrics`;
+`ks.*` changes no other metric. With `distribution: custom`, which runs no
+KS, a `ks` block is rejected at startup.
 
 ### `expected_counts_method` (optional, default: `"cdf"`)
 
@@ -160,6 +165,11 @@ Each entry supports fields:
 | `min` | uniform | Lower bound of the reference uniform distribution. |
 | `max` | uniform | Upper bound of the reference uniform distribution. |
 
+`distribution_params` is read only with `mean_std_estimation: user_provided`.
+Set with another mode, it is ignored and a warning at startup names the mode
+used. With `user_provided`, a row on a column the processor does not analyse
+stops the job at the first batch.
+
 Omit to auto-estimate from data (default behaviour).
 
 ### `mean_std_estimation` (optional, default: `"from_first_batch"`)
@@ -169,20 +179,21 @@ Controls how distribution parameters (mean/std for normal, min/max for uniform) 
 | Strategy | Behaviour | When to use |
 |----------|-----------|-------------|
 | `from_first_batch` | Estimate from the first batch's data and reuse for all batches of the same selection. Bin edges and expected distribution are always consistent. | **Default.** Safe for most workloads. Recommended when feature variance is stable across the dataset. |
-| `per_batch` | Re-estimate from each batch's KS-sampled data. | High-variance data or streaming scenarios where the first batch is not representative of the whole. ⚠️ Risks `insufficient_bins` / NaN when per-batch feature variance is very low (bin edges don't match the re-estimated distribution). |
+| `per_batch` | Each batch is compared with the target around its own mean/std (min/max for `uniform`). The bins stay those of the first batch (with outer bins, so no value is lost); each batch adds its observed counts and its expected counts, and chi-square, GRTE and Shannon entropy use the sums. KS compares the samples with the mixture of the per-batch curves, each weighted by its row count. | Checking the *shape* of each batch when its location or spread legitimately changes between batches. A drift of the mean across batches is not detected, by design (the domain gap covers it). |
 | `user_provided` | Use the explicit per-column parameters from `distribution_params`. | Known reference distribution (e.g. standard-scaled Normal(0,1)). Eliminates data-dependent estimation entirely. See [`distribution_params`](#distribution_params-optional) for format. |
-| `from_all_data` | Estimate from the full dataset (requires two passes or materialized features). | ⏳ Not yet implemented — raises `NotImplementedError`. |
+| `from_all_data` | Estimate from the full dataset (requires two passes or materialized features). | ⏳ Not implemented yet — rejected at startup; use `user_provided`. |
 
 ## Practical Effect of Parameters
 
-### `distribution`: normal vs uniform
+### `distribution`: normal vs uniform vs custom
 
 This is the foundational choice — it changes binning strategy, reference generation, and what "passing" means.
 
 | distribution | Bin edges | When to use |
 |-------------|-----------|-------------|
 | `"normal"` | Quantile-based (equal-probability bins from normal PPF) | Standard-scaled features, residuals, biological measurements, any naturally Gaussian process |
-| `"uniform"` | Linear-spaced across the data range | Min-max scaled features, rank-transformed features, categorical encodings, controlled parameters |
+| `"uniform"` | Linear-spaced across the range of the first batch (or `min`/`max` with `user_provided`), plus an outer bin at each end for the values of later batches outside it (expected count 0) | Min-max scaled features, rank-transformed features, categorical encodings, controlled parameters |
+| `"custom"` | Taken from the reference histogram | Real-world features with no textbook shape: compare against a trusted dataset, last quarter's data, or real data for synthetic data |
 
 *Tip:* If you're unsure, run both. If a feature passes both tests, it is well-behaved. If it passes normal but not uniform (or vice versa), the pattern tells you something about the data generation process.
 
@@ -205,7 +216,7 @@ Controls the granularity of all histogram-based tests.
 | Metric | Effect of more bins |
 |--------|---------------------|
 | Chi-square | More degrees of freedom → requires more samples per bin for reliable p-values |
-| Shannon entropy | Maximum possible entropy increases (log₂(bins)) — a threshold of 2.0 at 10 bins means something different than at 50 bins |
+| Shannon entropy | Maximum possible entropy increases: ln(bins) (see [`shannon.threshold`](#shannonthreshold)) |
 | GRTE | More bins → finer entropy comparison → potentially larger gaps |
 
 *Tip:* Double bins and re-run. If pass/fail decisions change, you needed more resolution. If they stay the same, bin count is adequate.
@@ -263,15 +274,36 @@ A negative value means larger entropy gaps produce smaller GRTE scores (approach
 
 ### `shannon.threshold`
 
-The Shannon entropy threshold depends on the number of bins. Maximum entropy for a distribution with `b` equal-probability bins is `log₂(b)`:
+The entropy is in natural log (nats), whatever the column. Its maximum, for
+data spread evenly over `b` bins, is `ln(b)` (Cover & Thomas 2006,
+Theorem 2.6.4: H(X) ≤ log |𝒳|, with equality only for a uniform
+distribution); data in a single bin scores 0. With `distribution: uniform`,
+values of later batches outside the first batch's range fall in two outer
+bins, so the entropy can reach `ln(b + 2)`. The threshold is compared with
+this value as is, so its meaning depends on the number of bins:
 
-| bins | Max entropy | `threshold=2.0` means |
-|------|-------------|----------------------|
-| 10 | ~3.32 bits | Above mid-range — accepts reasonably spread distributions |
-| 20 | ~4.32 bits | Below mid-range — stricter |
-| 50 | ~5.64 bits | Quite strict — only well-spread distributions pass |
+| bins | Maximum entropy | Maximum with `uniform` and outer bins |
+|------|-----------------|---------------------------------------|
+| 5 | 1.61 | 1.95 |
+| 10 | 2.30 | 2.48 |
+| 20 | 3.00 | 3.09 |
+| 50 | 3.91 | 3.95 |
+| 100 | 4.61 | 4.62 |
 
-*Tip:* If you change `bins`, adjust `threshold` proportionally. A common heuristic: `threshold ≈ log₂(bins) × 0.6`.
+A threshold above the maximum is never reached: every column is then
+"low diversity".
+
+**References:**
+
+- Shannon, C. E. (1948). A Mathematical Theory of Communication. *Bell
+  System Technical Journal* 27, 379–423 and 623–656.
+- Miller, G. A. (1955). Note on the bias of information estimates. In
+  *Information Theory in Psychology: Problems and Methods*, 95–100. The
+  entropy of observed counts is biased low by about (bins − 1) / 2N nats.
+- Paninski, L. (2003). Estimation of entropy and mutual information.
+  *Neural Computation* 15(6), 1191–1253.
+- Cover, T. M. & Thomas, J. A. (2006). *Elements of Information Theory*,
+  2nd ed., Wiley, Theorem 2.6.4.
 
 ### KS sampling parameters
 
@@ -388,33 +420,33 @@ that GRTE captures a different property (entropy similarity, not exact distribut
 - Lower `scaling_factor` (e.g., -4.0) to make GRTE more sensitive, or raise it (e.g.,
   -1.0) to compress scores toward 1.0.
 
-### 4. Shannon entropy measures expected diversity
+### 4. Shannon entropy and GRTE
 
-The `shannon-entropy` metric computes entropy from **expected** counts (the theoretical
-target distribution), not **observed** counts. With PPF-based binning (normal target)
-or user-provided params, expected counts are always equal across bins:
+`shannon-entropy` is the entropy `H_obs` of the observed counts; GRTE compares it with
+the entropy `H_exp` of the expected counts:
 
 ```
-H = log₂(n_bins)
-
-Default (10 bins): H = log₂(10) ≈ 3.32 bits
-Default threshold:  2.0 bits
-→ Interpretation is always "high_diversity"
+GRTE = exp(scaling_factor × |H_exp − H_obs|)
 ```
 
-The metric provides no discriminatory information about the observed data in this
-configuration. The interpretation is constant regardless of input data quality.
+With the `normal`, `uniform` and `user_provided` targets, every bin holds the same
+expected count, so `H_exp = ln(bins)` and `H_obs ≤ H_exp`. GRTE is then a decreasing
+function of the gap `ln(bins) − H_obs`: the two metrics rank columns the same way and
+their thresholds map onto each other. With the defaults (10 bins, `scaling_factor` −2),
+`shannon.threshold: 2.0` matches a GRTE of `exp(−2 × (2.30 − 2.0)) ≈ 0.55`.
+
+With `distribution: custom`, the expected counts follow the reference histogram and
+`H_exp` is the reference's entropy: GRTE then measures the difference from the reference,
+and `shannon-entropy` the spread of the data alone.
+
+Neither metric sees *which* bin holds which share: swapping the counts of two bins
+keeps both values. Chi-square and KS detect it.
 
 **Recommendations:**
 
-- Disable `shannon-entropy` in your config if you don't have a specific use for it.
-- Or use the `monte_carlo` expected_counts_method if you want entropy to reflect
-  the stochasticity of sampling (note: this adds noise, not a signal about the data).
-- Consider evaluating observed entropy as a separate custom metric if data diversity
-  is a DQ concern.
-- The default threshold (2.0) was chosen because `log₂(10) > 2.0`, ensuring the
-  default interpretation is `"high_diversity"` — the metric acts as a sanity check
-  that binning is working correctly, not as a data quality discriminator.
+- Keep one of the two for a quick spread check; use chi-square or KS for the fit.
+- Adjust `shannon.threshold` when you change `bins` (see
+  [`shannon.threshold`](#shannonthreshold)).
 
 ### 5. Chi-square blind spot: within-bin distribution changes
 
@@ -428,9 +460,146 @@ This creates a blind spot for certain DQ issues:
 | Mode collapse (bimodal generator) | ✅ Detects — central bins lose mass | ✅ Detects |
 | Sensor saturation at boundary | ❌ Blind if boundary is inside outermost bin edge | ✅ Detects |
 
-**Recommendation:** always run KS alongside chi-square. Their blind spots are
+**Recommendation:** with `normal` / `uniform`, always run KS alongside chi-square. Their blind spots are
 complementary. The configuration example in the next section shows a recommended
 setup with both enabled and tuned parameters.
+
+## Comparing against a reference histogram (`custom`)
+
+Many real features follow no textbook distribution (ages, incomes, sensor
+readings). With `distribution: custom`, representativeness compares each
+column against a **reference histogram** computed from data you trust:
+
+1. Run the [Distribution](distribution.md) processor on the trusted data. Its
+   metrics file holds, per column, the bin edges and counts
+   (`{column}_hist_edges`, `{column}_hist_counts`).
+2. Read the edges and counts of each column (see
+   [Getting the values](#getting-the-values)).
+3. Copy them under `reference:` in the representativeness configuration:
+
+```yaml
+metrics:
+  processors:
+    - name: train_conformance
+      type: representativeness
+      columns:
+        input: [brightness, contrast]
+      distribution: custom
+      metrics: [chi-square, grte]
+      reference:                       # copied from the Distribution output
+        - column: brightness
+          edges: [0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0]
+          counts: [12, 40, 95, 160, 210, 180, 120, 60, 18, 5]
+        - column: contrast
+          edges: [0.0, 0.25, 0.5, 0.75, 1.0]
+          counts: [30, 410, 380, 80]
+```
+
+Every selection of the run is compared against the same reference. No file
+is read: the reference is part of the configuration.
+
+**Checked at startup**, before any data is read, with an error naming the
+processor and the column:
+
+- `custom` without `reference`, or `reference` with `normal` / `uniform`;
+- `edges` must have one value more than `counts`, and be finite and strictly
+  increasing;
+- `counts` must be 0 or more, with a positive total;
+- a column listed twice in `reference`;
+- every compared column needs a `reference` entry, and every entry must be a
+  compared column. With patterns or `exclude` in `columns`, this is checked on
+  the first batch, once the columns are resolved.
+
+The reference range should cover the data: values outside it are counted in
+the first and last bins.
+
+### Getting the values
+
+The Distribution output is a metrics Parquet file with one row per
+selection and list columns, which cannot be copied by hand. This script
+prints the edges and counts of one column, as two plain lines:
+
+```python
+import sys
+import pyarrow.parquet as pq
+
+path, selection, column = sys.argv[1:4]
+row = next(r for r in pq.read_table(path).to_pylist() if r["selection"] == selection)
+print(f"edges: {[float(f'{e:.12g}') for e in row[column + '_hist_edges']]}")
+print(f"counts: {row[column + '_hist_counts']}")
+below, above = row[column + "_hist_underflow"], row[column + "_hist_overflow"]
+if below or above:
+    print(f"# {below} values below and {above} above the range, counted in the first and last bins")
+```
+
+Save it as `get_reference.py` and run:
+
+```bash
+python get_reference.py <metrics file> <selection> <column>
+```
+
+Output for `contrast` (20 bins) in the metrics file of the
+`distribution_reference` example, selection `train`:
+
+```
+edges: [0.0, 0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8, 0.85, 0.9, 0.95, 1.0]
+counts: [40399, 100567, 134461, 149695, 149779, 140172, 124608, 105121, 85716, 66462, 49510, 34648, 23038, 13784, 7867, 3635, 1492, 434, 50, 3]
+```
+
+Edges are rounded to 12 significant digits: the equal-width edges carry
+float noise such as `0.15000000000000002`. When values of the trusted data
+fell outside the range, a third line says how many:
+
+```
+# 12 values below and 3 above the range, counted in the first and last bins
+```
+
+They are already counted in the first and last bins; widen the range of the
+Distribution processor if there are many.
+
+### Which Metrics can use a custom distribution
+
+- **Chi-square, GRTE and Shannon entropy** need only the histogram: they run
+  against a custom distribution, and are its default `metrics`.
+- **KS** compares the values themselves, so it needs the values of the
+  reference, which a custom distribution does not hold. Writing
+  `kolmogorov-smirnov` with `custom` stops the job at startup.
+- Against `normal` / `uniform`, KS still runs (one-sample, on a random subset
+  of the observed values).
+
+### How the comparison works
+
+- **Bins come from the reference.** The observed histogram is counted on the
+  reference's bin edges; nothing is re-binned. `histogram`,
+  `distribution_params`, `mean_std_estimation`, `expected_counts_method` and
+  `ks` have no meaning here and are rejected.
+- **Expected counts** are the reference counts rescaled to the observed total:
+  `expected = counts_ref × total_observed / total_ref`.
+- **Chi-square and GRTE** use these expected counts with the same formulas as
+  for `normal` / `uniform`. **Shannon entropy** is the entropy of the observed
+  counts on the reference's bins.
+- **Values outside the reference range** are counted in the first or last bin,
+  a warning is logged, and the counts are reported as `underflow` / `overflow`
+  in `_metadata`.
+- **Values in bins where the reference has no value** are ignored by
+  chi-square (as for empty expected bins in the other modes); a warning is
+  logged and the count is reported as `observed_in_empty_reference_bins` in
+  `_metadata`.
+
+### Honest reading of the results
+
+- The reference is an **estimate** too: chi-square treats it as exact, so a
+  reference built from few values makes the test flag noise. Prefer a
+  reference with clearly more values than the data you compare.
+- Many `underflow` / `overflow` values mean the data left the reference
+  range: check the data, or recompute the reference on a wider range.
+- A reference describes the data at the time it was computed. Recompute it
+  when the expected data legitimately changes.
+
+> **Representativeness or Domain Gap?** Conformance of a selection to a
+> theoretical distribution or a reference histogram is representativeness.
+> The shift **between two selections of the same run** is measured by
+> [Domain Gap](domain_gap.md).
 
 ## YAML Configuration Examples
 
@@ -514,7 +683,12 @@ For each input column `X` and each enabled metric, the processor produces:
 | `X_kolmogorov-smirnov_p_value` | float | KS p-value |
 | `X_kolmogorov-smirnov_statistic` | float | KS test statistic |
 | `X_kolmogorov-smirnov_interpretation` | string | "follows_distribution" or "does_not_follow_distribution" |
-| `X_shannon-entropy_entropy` | float | Shannon entropy in bits |
+| `X_shannon-entropy_entropy` | float | Shannon entropy (natural log) |
 | `X_shannon-entropy_interpretation` | string | "high_diversity" or "low_diversity" |
 | `X_grte_grte_value` | float | GRTE score |
 | `X_grte_interpretation` | string | "high_representativeness" or "low_representativeness" |
+
+With `distribution: custom`, `_metadata` contains `"distribution": "custom"`,
+`reference` (`source: "configuration"` and the reference's `sample_count` per
+column) and, per column, `bins`, `reference_sample_count`, `underflow`,
+`overflow` and `observed_in_empty_reference_bins`.

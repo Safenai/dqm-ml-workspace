@@ -10,16 +10,16 @@ flowchart TB
     subgraph "Test Types"
   
         U[Unit Tests\n tests/unit]
-        I[Integration Tests\n tests/integration]
+        I[End-to-end Tests\n tests/e2e]
         C[CLI Tests\n tests/cli]
-        P[Packaging Tests\n scripts/packaging]
+        P[Packaging Tests\n tests/packaging]
         B[Benchmark Tests\n tests/benchmark]
     end
     
     subgraph "Test Pyramid"
         TP[Unit Tests - Fast, isolated\n Core logic, processors]
-        TI[Integration Tests - Real data\n Pipelines, loaders, metrics]
-        TC[CLI Tests - End-to-end\n Commands, config files]
+        TI[End-to-end Tests - dqm-ml as a product\n Pipelines from YAML configs, synthetic data]
+        TC[CLI Tests - Command line\n Commands, config files]
         PP[Packaging Tests - Isolated venvs\n Package installation scenarios]
     end
     
@@ -28,7 +28,7 @@ flowchart TB
     C --> TC
     P --> PP
 
-    F[Fixtures - Shared test data\n tests/fixtures/ and tests/integration/fixtures/]
+    F[Fixtures - Shared test data\n tests/fixtures/ and tests/e2e/fixtures/]
     TP --> F
     TI --> F
     B --> F
@@ -54,8 +54,8 @@ tests/
 │   ├── core/               # Core API tests (data_processor, metric_runner)
 │   ├── pipeline/           # Pipeline tests (loaders, writers)
 │   └── v2/                 # CLI wrapper tests
-├── integration/             # Integration tests (synthetic data)
-│   ├── fixtures/           # Integration-specific fixtures and data
+├── e2e/                     # End-to-end tests (synthetic data)
+│   ├── fixtures/           # End-to-end fixtures and data
 │   │   ├── config.py      # Configuration fixtures
 │   │   ├── data.py        # Data fixtures
 │   │   ├── jobs.py        # Job configuration fixtures
@@ -65,8 +65,15 @@ tests/
 │   ├── test_domain_gap.py
 │   ├── test_visual_features.py
 │   └── test_pandas_welding.py
+├── packaging/               # Package isolation tests
+│   ├── conftest.py         # Wheel build & venv fixtures
+│   ├── test_package_isolation.py  # Parametrized isolation tests
+│   └── scripts/            # Smoke scripts, also run by scripts/packaging/*.sh
 ├── benchmark/               # Benchmark tests (record metric values)
 │   └── test_benchmark_domain_gap.py
+├── compat/                  # t-SNE map compatibility check (tsne_compat session only)
+│   ├── build_tsne_map.py   # Builds maps with one openTSNE version
+│   └── test_tsne_maps.py   # Loads them through the t-SNE encoder
 └── cli/                     # CLI end-to-end tests
     ├── test_v2_wrapper.py
     └── test_job_cli.py
@@ -79,7 +86,7 @@ DQM-ML uses pytest fixtures for reusable test data. Here's what's available:
 | Fixture | Scope | Purpose | Usage |
 |---------|-------|---------|-------|
 | `test_path` | session | Tests directory path | All test files |
-| `output_path` | session | Output directory for test results | Integration tests |
+| `output_path` | session | Output directory for test results | End-to-end tests |
 | `coco_data` | session | COCO dataset for domain gap tests | `test_domain_gap.py` |
 | `normal_dist` | function | Normal distribution sample | Representativeness tests |
 | `not_normal_dist` | function | Non-normal distribution | Statistical tests |
@@ -124,7 +131,7 @@ uv run nox -s test
 uv run pytest -m "not slow"
 
 # Specific test file
-uv run pytest tests/integration/test_completeness.py
+uv run pytest tests/e2e/test_completeness.py
 
 # With verbose output
 uv run pytest -v tests/
@@ -135,17 +142,36 @@ uv run pytest tests/unit/
 # Run with coverage for specific package
 uv run pytest --cov=packages/dqm-ml-core tests/
 
-# Run only packaging isolation tests (shell scripts, not pytest)
-scripts/packaging/test_local.sh
+# Run only packaging isolation tests
+uv run pytest -m packaging tests/packaging/
 ```
+
+The same smoke scripts can be run against TestPyPI or PyPI releases: see [Packaging Tests](packaging-tests.md).
+
+### Local compatibility check: t-SNE maps
+
+The [t-SNE encoder](metrics/tsne.md) loads maps pickled by openTSNE. The
+`tsne_compat` nox session checks that maps built with each openTSNE 1.0.x
+release load with the openTSNE installed by dqm-ml:
+
+```bash
+UV_INDEX= uv run nox -s tsne_compat
+```
+
+For each version listed in `TSNE_COMPAT_VERSIONS` (`noxfile.py`), it builds
+small maps (`annoy` and `exact` neighbors) in an isolated environment, then
+loads each one through the encoder and places a few rows. It needs network
+access to install each version (`UV_INDEX=` empties a private index setting)
+and is not part of the CI. Run it on each change of the openTSNE pin, and
+update the versions table of the t-SNE encoder docs with its results.
 
 ## Adding a New Test
 
 1. **Choose test type**:
     - **Unit tests**: `tests/unit/package_name/` - fast, isolated tests of classes and functions
-    - **Integration tests**: `tests/integration/` - tests that call `dqm-ml process` with YAML configs on synthetic data
+    - **End-to-end tests**: `tests/e2e/` - tests that call `dqm-ml process` with YAML configs on synthetic data
     - **CLI tests**: `tests/cli/` - end-to-end tests of command-line usage
-    - **Packaging tests**: `scripts/packaging/` - shell scripts that verify subsets of packages work independently in isolated venvs (see [Packaging Tests](packaging-tests.md))
+    - **Packaging tests**: `tests/packaging/` - package-isolation tests that verify subsets of packages work independently (see [Packaging Tests](packaging-tests.md))
     - **Benchmark tests**: `tests/benchmark/` - compute metrics on open-source datasets (COCO) to compare metric values between [v1](https://github.com/IRT-SystemX/dqm-ml) and v2 (this repo); no pass/fail assertions, records results for manual inspection
 
 2. **Follow naming conventions**:
@@ -172,8 +198,8 @@ scripts/packaging/test_local.sh
 
 | Type | Source | When to Use |
 |------|--------|--------------|
-| **Synthetic** | Generated via fixtures (normal_dist, uniform_dist) | Most unit/integration tests |
-| **Real datasets** | COCO-2017 via `fiftyone.zoo` | Domain gap tests |
+| **Synthetic** | Generated via fixtures (normal_dist, uniform_dist) | Most unit/end-to-end tests |
+| **Real datasets** | COCO-2017 subset downloaded from the COCO servers into `~/.cache/dqm-ml/coco-2017` (or `DQM_ML_COCO_DIR`) | Domain gap benchmarks |
 | **Example data** | `examples/config/` | CLI tests |
 
 ## Test Coverage & Results
@@ -184,6 +210,11 @@ After running tests, reports are generated:
 |--------|----------|-------------|
 | Coverage HTML | `docs/reports/htmlcov/index.html` | Line-by-line coverage |
 | Test Results HTML | `docs/reports/pytest/pytest_report.html` | Test execution report |
+
+To read the coverage gaps in a terminal, from the JSON report of the same run:
+
+- `uv run python scripts/coverage_report_summary.py`: one row per file with missed statements, with its statement, branch and total coverage.
+- `uv run python scripts/coverage_missed_lines.py --files <pattern>`: the missed lines of the matching files, with the source around them.
 
 ## CI/CD Testing
 

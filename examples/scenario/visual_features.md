@@ -14,6 +14,7 @@ dataloaders:
     - name: source_dataset
       type: parquet
       path: examples/data/samples_with_images.parquet
+      id_column: sample_id
       batch_size: 500
 ```
 

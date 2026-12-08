@@ -1,0 +1,49 @@
+[project]
+name = "dqm-ml-encoders"
+dynamic = ["dependencies", "version"]
+description = "Encoders for dqm-ml: PCA, t-SNE and text encoders"
+authors = [
+  {name = "SafenAI", email="support@safenai.io"}, 
+]
+
+license ="Apache-2.0"
+readme = "README.md"
+requires-python = ">=3.11"
+keywords = ["ml", "metrics", "data"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+
+    "Intended Audience :: Developers",
+    "Topic :: Software Development :: Libraries :: Python Modules",
+
+    "Programming Language :: Python",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Typing :: Typed",
+]
+
+[project.urls]
+Homepage = "https://irt-systemx.github.io/dqm-ml"
+Documentation = "https://irt-systemx.github.io/dqm-ml"
+Repository = "https://github.com/IRT-SystemX/dqm-ml"
+
+
+# Encoders (type: pca, text_hashing, text_tokens, tsne)
+[project.entry-points."dqm_ml.features"]
+pca = "dqm_ml_encoders.features.pca:PcaEncoderProcessor"
+text_hashing = "dqm_ml_encoders.features.text_hashing:TextHashingProcessor"
+text_tokens = "dqm_ml_encoders.features.text_tokens:TextTokensProcessor"
+tsne = "dqm_ml_encoders.features.tsne:TsneEncoderProcessor"
+
+[build-system]
+requires = ["setuptools>=80", "setuptools-scm[simple]>=8"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.dynamic]
+dependencies = {file = ["requirements.txt"]}
+
+[tool.setuptools_scm]
+version_file = "src/dqm_ml_encoders/_version_.py"
+root= "../.."

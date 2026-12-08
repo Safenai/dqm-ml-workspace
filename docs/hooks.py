@@ -1,6 +1,8 @@
+"""MkDocs hooks that rewrite repository links and package references in documentation pages."""
+
+from pathlib import Path
 import re
 import shutil
-from pathlib import Path
 from urllib.parse import urljoin
 
 DOCS_INDEX = "docs/index.md"
@@ -174,6 +176,7 @@ def copy_package_readmes():
         "dqm-ml-job",
         "dqm-ml-images",
         "dqm-ml-pytorch",
+        "dqm-ml-encoders",
         "dqm-ml",
     ]:
         src = packages_dir / pkg / "README.md"
@@ -248,7 +251,6 @@ def _transform_package_links(markdown: str, src_path: str) -> str:
     Returns:
         Markdown content with package links rewritten.
     """
-
     if src_path.startswith("examples/"):
         return markdown
 

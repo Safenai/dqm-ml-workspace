@@ -26,7 +26,6 @@ VALUES_ELEPHANT_ZEBRA = '"values": ["elephant", "zebra"],'
 COLUMNS_INPUT_EMBEDDING = '"columns": {"input": ["image_bytes_embedding"]},'
 
 
-
 def md(text):
     return {"cell_type": "markdown", "metadata": {}, "source": [text + "\n"]}
 
@@ -70,9 +69,7 @@ def save(path, cells):
 # ═══════════════════════════════════════════════════════════════════
 
 # cells_n1: step-by-step notebook — each metric runs independently with its own config
-cells_n1 = []
-
-cells_n1.append(
+cells_n1 = [
     md(
         "# Notebook \u2014 Individual Steps\n"
         "\n"
@@ -89,10 +86,7 @@ cells_n1.append(
         "Then select the virtual environment for jupyter"
         "\n"
         "## 0. Setup\n"
-    )
-)
-
-cells_n1.append(
+    ),
     code(
         "from dqm_ml_job.cli import run",
         "",
@@ -129,28 +123,21 @@ cells_n1.append(
         'VF_PATH = "../outputs/story_visual_features.parquet"',
         'if not (data_dir / "samples_with_images.parquet").exists():',
         I + 'print("Run `python script/generate_data.py` first")',
-    )
-)
-
-# ═══════════════════════════════════════════════════════════
-# STEP 1: Visual Features
-# ═══════════════════════════════════════════════════════════
-
-cells_n1.append(
+    ),
+    # ═══════════════════════════════════════════════════════════
+    # STEP 1: Visual Features
+    # ═══════════════════════════════════════════════════════════
     md(
         "## 1. Visual Features\n"
         "\n"
         "Extracts per-image quality indicators (luminosity, contrast, blur, entropy) from synthetic 32\u00d732 images."
-    )
-)
-
-cells_n1.append(
+    ),
     code(
         CONFIG_MARKER,
         'config = _load_config("../config/scenario/visual_features.yaml")',
         RUN_CONFIG,
         "",
-        'df = pd.read_parquet(VF_PATH)',
+        "df = pd.read_parquet(VF_PATH)",
         'print("First 5 rows:")',
         "print(df.head(5).to_markdown(index=False))",
         'print("\\nAggregated by source:")',
@@ -162,12 +149,9 @@ cells_n1.append(
         "]",
         'agg = df.groupby("source")[feature_cols].mean()',
         "print(agg.to_markdown())",
-    )
-)
-
-cells_n1.append(
+    ),
     code(
-        'df = pd.read_parquet(VF_PATH)',
+        "df = pd.read_parquet(VF_PATH)",
         "feature_cols = [",
         I + LUMINOSITY,
         I + CONTRAST,
@@ -191,16 +175,11 @@ cells_n1.append(
         "ax.legend()",
         TIGHT_LAYOUT,
         PLT_SHOW,
-    )
-)
-
-# ═══════════════════════════════════════════════════════
-# STEP 2: Embeddings
-# ═══════════════════════════════════════════════════════
-
-cells_n1.append(md("## 2. Embeddings\n\nComputes 512-d ResNet-18 embedding vectors for every image."))
-
-cells_n1.append(
+    ),
+    # ═══════════════════════════════════════════════════════
+    # STEP 2: Embeddings
+    # ═══════════════════════════════════════════════════════
+    md("## 2. Embeddings\n\nComputes 512-d ResNet-18 embedding vectors for every image."),
     code(
         CONFIG_MARKER,
         'config = _load_config("../config/scenario/embeddings.yaml")',
@@ -208,10 +187,7 @@ cells_n1.append(
         "",
         'df = pd.read_parquet("../outputs/story_embeddings.parquet")',
         "#print(df.head(5).to_markdown(index=False))",
-    )
-)
-
-cells_n1.append(
+    ),
     code(
         "from sklearn.decomposition import PCA",
         "",
@@ -236,20 +212,13 @@ cells_n1.append(
         I + "ax.legend(markerscale=4)",
         TIGHT_LAYOUT,
         PLT_SHOW,
-    )
-)
-
-# ═══════════════════════════════════════════════════════════
-# STEP 3: Completeness
-# ═══════════════════════════════════════════════════════════
-
-cells_n1.append(
+    ),
+    # ═══════════════════════════════════════════════════════════
+    # STEP 3: Completeness
+    # ═══════════════════════════════════════════════════════════
     md(
         "## 3. Completeness\n\nChecks every sample for missing values in the visual-feature columns (1200 rows, 4 features)."
-    )
-)
-
-cells_n1.append(
+    ),
     code(
         CONFIG_MARKER,
         'config = _load_config("../config/scenario/completeness.yaml")',
@@ -257,10 +226,7 @@ cells_n1.append(
         "",
         'df = pd.read_parquet("../outputs/story_completeness.parquet")',
         PRINT_DF,
-    )
-)
-
-cells_n1.append(
+    ),
     code(
         'df = pd.read_parquet("../outputs/story_completeness.parquet")',
         "cols = [",
@@ -281,22 +247,15 @@ cells_n1.append(
         "ax.legend()",
         TIGHT_LAYOUT,
         PLT_SHOW,
-    )
-)
-
-# ═══════════════════════════════════════════════════════
-# STEP 4: Diversity
-# ═══════════════════════════════════════════════════════
-
-cells_n1.append(
+    ),
+    # ═══════════════════════════════════════════════════════
+    # STEP 4: Diversity
+    # ═══════════════════════════════════════════════════════
     md(
         "## 4. Diversity\n"
         "\n"
         "Measures class balance and category spread using Simpson, Gini, Shannon, and Richness indices on the visual features dataset (output of step 3), grouped by class and source."
-    )
-)
-
-cells_n1.append(
+    ),
     code(
         CONFIG_MARKER,
         'config = _load_config("../config/scenario/diversity.yaml")',
@@ -304,12 +263,9 @@ cells_n1.append(
         "",
         'df = pd.read_parquet("../outputs/story_diversity.parquet")',
         PRINT_DF,
-    )
-)
-
-cells_n1.append(
+    ),
     code(
-        'raw = pd.read_parquet(VF_PATH)',
+        "raw = pd.read_parquet(VF_PATH)",
         "",
         "fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(13, 4.5))",
         "",
@@ -329,22 +285,15 @@ cells_n1.append(
         "",
         TIGHT_LAYOUT,
         PLT_SHOW,
-    )
-)
-
-# ═══════════════════════════════════════════════════════
-# STEP 5: Representativeness
-# ═══════════════════════════════════════════════════════
-
-cells_n1.append(
+    ),
+    # ═══════════════════════════════════════════════════════
+    # STEP 5: Representativeness
+    # ═══════════════════════════════════════════════════════
     md(
         "## 5. Representativeness\n"
         "\n"
         "Tests whether luminosity, contrast, blur, and entropy (from step 3) follow a normal distribution using chi-square, KS, entropy, and GRTE."
-    )
-)
-
-cells_n1.append(
+    ),
     code(
         CONFIG_MARKER,
         'config = _load_config("../config/scenario/representativeness.yaml")',
@@ -366,12 +315,9 @@ cells_n1.append(
         I + "})",
         "summary = pd.DataFrame(rows)",
         "print(summary.to_markdown(index=False))",
-    )
-)
-
-cells_n1.append(
+    ),
     code(
-        'raw = pd.read_parquet(VF_PATH)',
+        "raw = pd.read_parquet(VF_PATH)",
         'columns = ["image_bytes_luminosity", "image_bytes_contrast", "image_bytes_blur", "image_bytes_entropy"]',
         "short = {k: k.replace('image_bytes_', '') for k in columns}",
         "",
@@ -392,22 +338,15 @@ cells_n1.append(
         "",
         TIGHT_LAYOUT,
         PLT_SHOW,
-    )
-)
-
-# ═══════════════════════════════════════════════════════
-# STEP 6: Domain Gap (Split)
-# ═══════════════════════════════════════════════════════
-
-cells_n1.append(
+    ),
+    # ═══════════════════════════════════════════════════════
+    # STEP 6: Domain Gap (Split)
+    # ═══════════════════════════════════════════════════════
     md(
         "## 6. Domain Gap (Split)\n"
         "\n"
         "Splits the image dataset by `source` (zoo, safari, reserve) and computes pairwise FID between every pair of subsets."
-    )
-)
-
-cells_n1.append(
+    ),
     code(
         CONFIG_MARKER,
         'config = _load_config("../config/scenario/domain_gap_with_split.yaml")',
@@ -415,10 +354,7 @@ cells_n1.append(
         "",
         'df = pd.read_parquet("../outputs/story_gap_split.parquet")',
         PRINT_DF,
-    )
-)
-
-cells_n1.append(
+    ),
     code(
         'df = pd.read_parquet("../outputs/story_gap_split.parquet")',
         "# Build symmetric FID matrix from pairwise results",
@@ -451,22 +387,15 @@ cells_n1.append(
         COLORBAR,
         TIGHT_LAYOUT,
         PLT_SHOW,
-    )
-)
-
-# ═══════════════════════════════════════════════════════
-# STEP 7: Domain Gap (Filter)
-# ═══════════════════════════════════════════════════════
-
-cells_n1.append(
+    ),
+    # ═══════════════════════════════════════════════════════
+    # STEP 7: Domain Gap (Filter)
+    # ═══════════════════════════════════════════════════════
     md(
         "## 7. Domain Gap (Filter)\n"
         "\n"
         "Filters to safari and reserve sources with two separate loaders and measures MMD-RBF between them."
-    )
-)
-
-cells_n1.append(
+    ),
     code(
         CONFIG_MARKER,
         'config = _load_config("../config/scenario/domain_gap_with_filter.yaml")',
@@ -474,25 +403,17 @@ cells_n1.append(
         "",
         'df = pd.read_parquet("../outputs/story_gap_filter.parquet")',
         PRINT_DF,
-    )
-)
-
-
-# ═══════════════════════════════════════════════════════
-# STEP 8: Domain Gap (Split + Filter)
-# ═══════════════════════════════════════════════════════
-
-cells_n1.append(
+    ),
+    # ═══════════════════════════════════════════════════════
+    # STEP 8: Domain Gap (Split + Filter)
+    # ═══════════════════════════════════════════════════════
     md(
         "## 8. Domain Gap (Split + Filter)\n"
         "\n"
         "Filters to zoo only, then splits by all class_name values (elephant, giraffe, lion, zebra). "
         "Wasserstein-1D measures distribution shift between every class pair, "
         "producing a 4\u00d74 heatmap of pairwise embedding distances within a single controlled environment."
-    )
-)
-
-cells_n1.append(
+    ),
     code(
         CONFIG_MARKER,
         'config = _load_config("../config/scenario/domain_gap_with_split_and_filter.yaml")',
@@ -500,10 +421,7 @@ cells_n1.append(
         "",
         'df = pd.read_parquet("../outputs/story_gap_split_filter.parquet")',
         PRINT_DF,
-    )
-)
-
-cells_n1.append(
+    ),
     code(
         'df = pd.read_parquet("../outputs/story_gap_split_filter.parquet")',
         "# Build 4x4 Wasserstein-1D matrix, one row/col per animal class",
@@ -536,8 +454,8 @@ cells_n1.append(
         COLORBAR,
         TIGHT_LAYOUT,
         PLT_SHOW,
-    )
-)
+    ),
+]
 
 save("examples/notebooks/scenario_individual_steps.ipynb", cells_n1)
 
@@ -548,9 +466,7 @@ save("examples/notebooks/scenario_individual_steps.ipynb", cells_n1)
 
 # cells_n2: full-pipeline notebook — single DatasetJob with 8 processors, 3 loaders, 3 writers
 
-cells_n2 = []
-
-cells_n2.append(
+cells_n2 = [
     md(
         "# Notebook \u2014 Full Pipeline\n"
         "\n"
@@ -571,10 +487,7 @@ cells_n2.append(
         "Then select the virtual environment for jupyter"
         "\n"
         "### Setup\n"
-    )
-)
-
-cells_n2.append(
+    ),
     code(
         "from dqm_ml_job.job import DatasetJob",
         "from dqm_ml_job.dataloaders import ParquetDataLoader",
@@ -597,11 +510,8 @@ cells_n2.append(
         'data_file = "../data/samples_with_images.parquet"',
         "if not Path(data_file).exists():",
         I + 'print("Run `python script/generate_data.py` first")',
-    )
-)
-
-# ---- Global feature stats (for user_provided representativeness) ----"
-cells_n2.append(
+    ),
+    # ---- Global feature stats (for user_provided representativeness) ----"
     code(
         "import pyarrow as pa",
         "",
@@ -639,19 +549,13 @@ cells_n2.append(
         'print("Global feature stats for user_provided representativeness:")',
         "for p in dist_params:",
         I + 'print(f\'  {p["column"]:40s}  mean={p["mean"]:.4f}  std={p["std"]:.4f}\')',
-    )
-)
-
-# ---- DataLoaders ----
-cells_n2.append(
+    ),
+    # ---- DataLoaders ----
     md(
         "### Build DataLoaders\n"
         "\n"
         "Three `ParquetDataLoader` instances, each filtering by a different source and splitting by class."
-    )
-)
-
-cells_n2.append(
+    ),
     code(
         "loader_safari = ParquetDataLoader(",
         I + 'name="safari",',
@@ -704,20 +608,14 @@ cells_n2.append(
         I + '"zoo": loader_zoo,',
         "}",
         'print(f"Created {len(dataloaders)} dataloaders")',
-    )
-)
-
-# ---- Processors ----
-cells_n2.append(
+    ),
+    # ---- Processors ----
     md(
         "### Build Processors\n"
         "\n"
         "Eight processors: visual features \u2192 embeddings (feature producers), then completeness, "
         "diversity, representativeness (metrics), and finally three domain-gap variants (FID, MMD-RBF, Wasserstein)."
-    )
-)
-
-cells_n2.append(
+    ),
     code(
         "# Feature processors",
         "vf = VisualFeaturesProcessor(",
@@ -810,7 +708,7 @@ cells_n2.append(
         I + "},",
         ")",
         "",
-        "wass = DomainGapProcessor(",
+        "wasserstein = DomainGapProcessor(",
         I + 'name="wasserstein_gap",',
         I + CONFIG_OPEN,
         I * 2 + COLUMNS_INPUT_EMBEDDING,
@@ -818,23 +716,17 @@ cells_n2.append(
         I + "},",
         ")",
         "",
-        "feature_processors = {\"vf\": vf, \"emb\": emb}",
-        "metric_processors = {\"comp\": comp, \"div\": div, \"rep\": rep}",
-        "gap_processors = {\"fid\": fid, \"mmd\": mmd, \"wass\": wass}",
+        'feature_processors = {"vf": vf, "emb": emb}',
+        'metric_processors = {"comp": comp, "div": div, "rep": rep}',
+        'gap_processors = {"fid": fid, "mmd": mmd, "wasserstein": wasserstein}',
         'print(f"Created {sum(len(d) for d in [feature_processors, metric_processors, gap_processors])} processors")',
-    )
-)
-
-# ---- OutputWriters ----
-cells_n2.append(
+    ),
+    # ---- OutputWriters ----
     md(
         "### Build Output Writers\n"
         "\n"
         "Three parquet writers for features, per-selection metrics, and pairwise gap results."
-    )
-)
-
-cells_n2.append(
+    ),
     code(
         "feat_writer = ParquetOutputWriter(",
         I + 'name="features",',
@@ -859,21 +751,15 @@ cells_n2.append(
         ")",
         "",
         'print("Output writers ready")',
-    )
-)
-
-# ---- Assemble and run ----
-cells_n2.append(
+    ),
+    # ---- Assemble and run ----
     md(
         "### Assemble DatasetJob and Execute\n"
         "\n"
         "The `DatasetJob` ties everything together. It discovers data selections from the loaders "
         "(6 total: 3 sources \u00d7 2 classes), streams through batches, computes features and metrics, "
         "and produces the delta (gap) table."
-    )
-)
-
-cells_n2.append(
+    ),
     code(
         "job = DatasetJob(",
         I + "dataloaders=dataloaders,",
@@ -905,19 +791,13 @@ cells_n2.append(
         "",
         'print(f"Processed {len(metrics_dict)} selections")',
         'print(f"Delta table: {delta_table.num_rows if delta_table else 0} rows")',
-    )
-)
-
-# ---- Display results ----
-cells_n2.append(
+    ),
+    # ---- Display results ----
     md(
         "### Results\n"
         "\n"
         "Three output files \u2014 features (605 rows), metrics (6 rows), gap (45 rows = 15 pairs \u00d7 3 metrics)."
-    )
-)
-
-cells_n2.append(
+    ),
     code(
         "# Load the three output files produced by DatasetJob",
         'features = pd.read_parquet("../outputs/full_story_features.parquet")',
@@ -963,50 +843,44 @@ cells_n2.append(
         'feat_labels = ["Luminosity", "Contrast", "Blur", "Entropy"]',
         'sel_labels = [s.replace("animals_", "") for s in metrics["selection"]]',
         "",
-        "pval_rows = {}",
-        "nlog_rows = {}",
+        "p_value_rows = {}",
+        "neg_log_p_value_rows = {}",
         "for feat, label in zip(feat_names, feat_labels):",
         I + 'raw = metrics[f"image_bytes_{feat}_chi-square_p_value"].values',
-        I + "nlog = -np.log10(raw.astype(float))",
-        I + "pval_rows[label] = raw",
-        I + "nlog_rows[label] = nlog",
+        I + "neg_log_p_value = -np.log10(raw.astype(float))",
+        I + "p_value_rows[label] = raw",
+        I + "neg_log_p_value_rows[label] = neg_log_p_value",
         "",
-        "pval_df = pd.DataFrame(pval_rows, index=sel_labels).T",
-        "nlog_df = pd.DataFrame(nlog_rows, index=sel_labels).T",
+        "p_value_df = pd.DataFrame(p_value_rows, index=sel_labels).T",
+        "neg_log_p_value_df = pd.DataFrame(neg_log_p_value_rows, index=sel_labels).T",
         "",
         '#print("\\nRaw p-values:")',
-        '#print(pval_df.to_markdown(floatfmt=".4g"))',
+        '#print(p_value_df.to_markdown(floatfmt=".4g"))',
         '#print("\\n\\u2212log\\u2081\\u2080(p-value) (heatmap values):")',
-        '#print(nlog_df.to_markdown(floatfmt=".2f"))',
+        '#print(neg_log_p_value_df.to_markdown(floatfmt=".2f"))',
         "#print()",
-    )
-)
-
-# ---- Viz A: Representativeness Heatmap ----
-cells_n2.append(
+    ),
+    # ---- Viz A: Representativeness Heatmap ----
     md(
         "### Visualization A: Representativeness Heatmap\n"
         "\n"
         "Chi-square normality test p-values (as \u2212log\u2081\u2080) for each visual feature across all 6 selections.\n"
         "Higher values mean stronger deviation from a normal distribution. Safari selections clearly stand out with non-normal contrast, blur, and entropy."
-    )
-)
-
-cells_n2.append(
+    ),
     code(
         'feat_names = ["luminosity", "contrast", "blur", "entropy"]',
         'feat_labels = ["Luminosity", "Contrast", "Blur", "Entropy"]',
         "",
         "# −log₁₀ transform: larger values → stronger deviation from normal",
-        "pval_data = []",
+        "p_value_data = []",
         "for feat in feat_names:",
         I + 'col = f"image_bytes_{feat}_chi-square_p_value"',
         I + "vals = -np.log10(metrics[col].values.astype(float))",
-        I + "pval_data.append(vals)",
-        "pval_matrix = np.array(pval_data)",
+        I + "p_value_data.append(vals)",
+        "p_value_matrix = np.array(p_value_data)",
         "",
         "fig, ax = plt.subplots(figsize=(9, 5))",
-        'im = ax.imshow(pval_matrix, cmap="YlOrRd", aspect="equal", vmin=0)',
+        'im = ax.imshow(p_value_matrix, cmap="YlOrRd", aspect="equal", vmin=0)',
         "",
         'selection_labels = [s.replace("animals_", "") for s in metrics["selection"]]',
         "ax.set_xticks(range(6))",
@@ -1016,7 +890,7 @@ cells_n2.append(
         "",
         "for i in range(4):",
         I + "for j in range(6):",
-        I * 2 + "val = pval_matrix[i, j]",
+        I * 2 + "val = p_value_matrix[i, j]",
         I * 2 + "if np.isnan(val):",
         I * 3 + 'txt = "N/A"',
         I * 3 + 'color = "gray"',
@@ -1029,19 +903,13 @@ cells_n2.append(
         COLORBAR,
         TIGHT_LAYOUT,
         PLT_SHOW,
-    )
-)
-
-# ---- Viz B: FID heatmap ----
-cells_n2.append(
+    ),
+    # ---- Viz B: FID heatmap ----
     md(
         "### Visualization B: FID Heatmap\n"
         "\n"
         "All 6 selections compared pairwise \u2014 reveals which (source, class) pairs are most different."
-    )
-)
-
-cells_n2.append(
+    ),
     code(
         "# Build 6x6 FID matrix",
         'gap_clean = gap.dropna(subset=["fid"])',
@@ -1075,19 +943,13 @@ cells_n2.append(
         COLORBAR,
         TIGHT_LAYOUT,
         PLT_SHOW,
-    )
-)
-
-# ---- Viz C: Three Metrics Compared ----
-cells_n2.append(
+    ),
+    # ---- Viz C: Three Metrics Compared ----
     md(
         "### Visualization C: Three Metrics Compared\n"
         "\n"
         "Min-max normalised FID, MMD-RBF, and Wasserstein-1D for the top 8 pairs, sorted by FID."
-    )
-)
-
-cells_n2.append(
+    ),
     code(
         "# Pivot and normalise for comparison",
         "pvt = pivoted.copy()",
@@ -1117,19 +979,13 @@ cells_n2.append(
         "ax.legend(fontsize=9)",
         TIGHT_LAYOUT,
         PLT_SHOW,
-    )
-)
-
-# ---- Viz D: Embedding Space ----
-cells_n2.append(
+    ),
+    # ---- Viz D: Embedding Space ----
     md(
         "### Visualization D: Embedding Space\n"
         "\n"
         "PCA projection of all 605 image embeddings, colored by acquisition source with class as marker style."
-    )
-)
-
-cells_n2.append(
+    ),
     code(
         "from sklearn.decomposition import PCA",
         "",
@@ -1158,11 +1014,8 @@ cells_n2.append(
         I + "ax.legend(markerscale=2, fontsize=6, ncol=2)",
         TIGHT_LAYOUT,
         PLT_SHOW,
-    )
-)
-
-# ---- Summary ----
-cells_n2.append(
+    ),
+    # ---- Summary ----
     md(
         "### Summary\n"
         "\n"
@@ -1180,7 +1033,7 @@ cells_n2.append(
         "or have insufficient histogram bins\n"
         "\n"
         "For this dataset, FID alone suffices to detect and rank domain gaps."
-    )
-)
+    ),
+]
 
 save("examples/notebooks/scenario_full_pipeline.ipynb", cells_n2)

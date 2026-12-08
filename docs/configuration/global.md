@@ -52,24 +52,79 @@ Configure computation device, performance, and reproducibility:
 compute:
   seed: 42                              # reproducibility seed
   log_level: warning                    # debug | info | warning | error
-  device: cuda                          # or cpu
+  device: auto                          # auto (default) | cpu | cuda
   progress_bar: true                    # show tqdm progress bar during processing
-  threads: 4                            # parallel reading threads
+  threads: 4                            # CPU thread cap (default: unset, no cap)
+  max_memory: 512MB                     # features output flush size (default: 512MB)
 ```
+
+`seed` seeds every random step: the KS samples of
+`representativeness` and the classifier of the `pad` gap metric.
+
+`device` is where the models and tensors go. `auto` picks `cuda` when a GPU
+is available, else `cpu`. An interface `compute.device`, then a
+`features_embeddings` `model.device`, override it for their processors; at
+those levels `auto` keeps the device of the level above. `cuda` set at any
+level on a machine without a GPU stops the job at startup, naming the level.
+
+`threads` caps the CPU threads of the job: the pyarrow CPU and I/O pools,
+torch's thread pool and openTSNE. Without `threads` the libraries keep their
+own defaults (openTSNE then uses every core). Results do not depend on
+`threads`, except the t-SNE `kl_divergence` value, a parallel sum equal up
+to rounding.
+
+`max_memory` is the size of generated features held in memory before the
+features output is written: past it, the job writes the rows so far to a
+new file and starts again. With a second `{}` in the output `path`
+(`features_{}-{}.parquet`) it receives the part number; with one `{}`, the
+parts after the first get a `-1`, `-2`… suffix. A `path` without `{}`
+holds every row in one file, written at the end. It does not limit the memory of
+the process.
+
+Each interface (`features`, `metrics`, `gap`) may set its own `compute`
+block: it replaces only the keys it writes, for the processors of that
+interface. `threads` of an interface applies while its processors run; the
+loaders read under the root value. `features.compute.max_memory` replaces
+the root `max_memory` for the features output. The keys each interface
+accepts are listed in [Interfaces](interfaces.md#interface-configuration).
 
 ### 4.3 Errors (Global)
 
 ```yaml
 errors:
-  default: silent_fail                  # or fail_fast
-  max_failure_rate: 0.05                # auto-switch to fail_fast when exceeded
+  default: silent_fail                  # action of every policy left unset (see below)
+  max_failure_rate: 0.05                # the job stops when more images fail than this share
   images:
-    on_decode_failure: silent_fail      # corrupt bytes, missing file, S3 error
-    on_transform_error: silent_fail     # resize / normalize / tensor conversion failure
-    on_unsupported_format: fail_fast    # image format outside PIL's supported list
+    on_unsupported_format: fail_fast    # image format not recognized
+    on_decode_failure: silent_fail      # truncated or corrupt image, image read error (storage)
+    on_transform_error: silent_fail     # failure after decoding (grayscale, resize, normalize, tensor)
   tabular:
     on_missing_column: fail_fast
-    on_file_not_found: fail_fast
+    on_file_not_found: fail_fast        # missing image file or data file
 ```
 
-> Interface-level and processor-level `errors` override global settings for their scope.
+The values shown are the built-in defaults. A policy takes, in order: its
+own value when written, then `default` when written, then its built-in
+default. For example `default: fail_fast` alone makes every image failure
+stop the job, while `images.on_decode_failure: silent_fail` next to it
+still tolerates corrupt images.
+
+`fail_fast` stops the job on the first failure, with the sample or path
+in the message. `silent_fail` logs a warning and goes on: a failed image
+gets null features, and a loader whose data file is missing is skipped.
+
+`max_failure_rate` is the share of failed images among the images a
+processor handled, checked after each batch. A null image (no value in
+the data, or a read failure the loader tolerated) does not count.
+
+The loaders read the data files and the image files, and follow the root
+`errors` block: `on_file_not_found` for a missing file,
+`images.on_decode_failure` for any other image read error.
+
+> An interface `errors` block overrides, for that interface only, the keys
+> it writes; the other keys keep the root values. `on_missing_column` is
+> read by the `metrics` processors only. A column named in `columns.input`
+> of a `features` or `gap` processor (a name, not a pattern) that is in no
+> loader's data and that no features processor produces stops the job at
+> startup, naming the processor and the column; a column present in some
+> loaders only is skipped, with a warning, in the selections that lack it.

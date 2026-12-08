@@ -22,7 +22,7 @@ def test_select_columns_column_not_in_batch(caplog):
     batch = pa.RecordBatch.from_arrays([pa.array([1, 2]), pa.array([3, 4])], names=["col1", "col2"])
 
     with caplog.at_level(logging.WARNING):
-        features = proc.select_columns(batch)
+        features = proc.select_columns(batch, {})
 
     assert "col1" in features
     assert "missing" not in features
@@ -109,7 +109,7 @@ def test_compute_batch_metric_detects_float_nan():
 def test_compute_batch_metric_integer_column():
     """Verify compute_batch_metric handles integer columns without is_nan calls.
 
-    Integer columns should not call is_nan (NaN is undefined for ints).
+    Integer columns should not call is_nan (NaN is undefined for integers).
     Only Arrow null values are treated as incomplete.
     """
     proc = CompletenessProcessor(name="test", config={"columns": {"input": ["col1"]}})

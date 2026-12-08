@@ -13,8 +13,14 @@ pip install "dqm-ml[all]"      # Everything
 pip install "dqm-ml[job]"      # core + job
 pip install "dqm-ml[pytorch]" # core + pytorch
 pip install "dqm-ml[images]"  # core + images
+pip install "dqm-ml[encoders]" # core + encoders (PCA, t-SNE, text tokens, text hashing)
 pip install "dqm-ml[notebooks]" # Jupyter support
 ```
+
+| Install | Enables | Installs | Downloads at first use |
+|---|---|---|---|
+| `dqm-ml[encoders]` | `pca`, `tsne`, `text_tokens`, `text_hashing` | openTSNE, scikit-learn, the Hugging Face `tokenizers` library | the built-in tokenizer used: bert-base-uncased, bert-base-multilingual-cased or camembert-base (0.5–2 MB, the `tokenizer.json` only) |
+| `dqm-ml[pytorch]` | image Embedding, `text_embedding`, Domain Gap | torch, torchvision, scikit-learn, sentence-transformers | the ResNet-18 weights (~45 MB), french-me5-small (~144 MB) |
 
 ## Quick Start
 

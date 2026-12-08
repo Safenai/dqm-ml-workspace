@@ -1,6 +1,6 @@
 # DQM-ML: Data Quality Metrics for Machine Learning
 
-## Workspace common Badge and CI / CD informations
+## Workspace common Badge and CI / CD information
 
 [![License: Apache 2.0][license-badge]](https://opensource.org/license/apache-2-0)
 ![Python][python-badge]
@@ -40,7 +40,7 @@ The library was originally developed in the program:
 > This repository groups all packages derived from [dqm-ml](https://github.com/IRT-SystemX/dqm-ml/blob/main/README.md) to initiate what shall become dqm-ml v2.0.0.
 > All what has been implemented rely on 
 > (Definitions from [Confiance.ai program](https://www.confiance.ai/)) a research program, which focused on trustworthy AI for industry.
-> Asset developped during the program were transfered to [European Trustworthy AI Association](https://trustworthy-ai-association.eu) and 
+> Asset developed during the program were transferred to [European Trustworthy AI Association](https://trustworthy-ai-association.eu) and 
 
 >This work was carried out as part of activities conducted and partially funded by the [European Trustworthy AI Association](https://trustworthy-ai-association.eu), which aims to shape trustworthy AI and empower industry through state-of-the-art, open-source methodologies and tools. 
  
@@ -61,7 +61,8 @@ Install individual packages based on your needs:
 | **dqm-ml-core** | Core API & **Metrics Processors** (Completeness, Representativeness, Diversity) | [![][pypi-core-badge]](https://pypi.org/project/dqm-ml-core/) |
 | **dqm-ml-job** | Orchestration, streaming data loaders, and output writers | [![][pypi-pipeline-badge]](https://pypi.org/project/dqm-ml-job/) |
 | **dqm-ml-images** | **Features Processors** (Visual feature extraction from images) | [![][pypi-images-badge]](https://pypi.org/project/dqm-ml-images/) |
-| **dqm-ml-pytorch** | **Gap Processors** (Domain Gap) + **Features Processors** (Image Embeddings) | [![][pypi-pytorch-badge]](https://pypi.org/project/dqm-ml-pytorch/) |
+| **dqm-ml-pytorch** | **Gap Processors** (Domain Gap) + **Features Processors** (Image Embeddings; text embedding, to compare the meaning of text columns) | [![][pypi-pytorch-badge]](https://pypi.org/project/dqm-ml-pytorch/) |
+| **dqm-ml-encoders** | **Features Processors** (PCA encoder, to reduce an embedding before the gap; text tokens and text hashing encoders, to compare the vocabulary of text columns; t-SNE encoder, to place data on a map you built, for viewing) | [![][pypi-encoders-badge]](https://pypi.org/project/dqm-ml-encoders/) |
 
 > **Note:** The `dqm-ml` package is the CLI wrapper.
 
@@ -69,6 +70,7 @@ Install individual packages based on your needs:
 [pypi-pipeline-badge]: https://img.shields.io/pypi/v/dqm-ml-job.svg
 [pypi-images-badge]: https://img.shields.io/pypi/v/dqm-ml-images.svg
 [pypi-pytorch-badge]: https://img.shields.io/pypi/v/dqm-ml-pytorch.svg
+[pypi-encoders-badge]: https://img.shields.io/pypi/v/dqm-ml-encoders.svg
 
 
 ## Documentations
@@ -115,7 +117,7 @@ DQM-ML gives you concrete numbers to work with, so you can make informed decisio
 
 ## Which metrics are available
 
-Metric computed on **data selection** rely on several approches as described in the figure below and associated publications
+Metric computed on **data selection** rely on several approaches as described in the figure below and associated publications
 
 <img src="docs/static/library_view.png" width="1024"/>
 
@@ -133,6 +135,7 @@ In the current version, the available capabilities are grouped by interface:
   - $\chi^2$ Goodness of fit test for Uniform and Normal Distributions
   - Kolmogorov Smirnov test for Uniform and Normal Distributions
   - Granular and Relative Theoretical Entropy (GRTE)
+  - Custom reference distribution: compare against a histogram saved from trusted data by an earlier run (**Distribution** processor), with $\chi^2$, GRTE and a two-sample Kolmogorov Smirnov test
 - **Diversity** — Category distribution spread:
   - Simpson and Gini-Simpson indices
   - Shannon Entropy
@@ -162,7 +165,7 @@ pip install "dqm-ml[all]"
 Select only the optional dependencies you need:
 
 ```bash
-pip install "dqm-ml[notebooks, pytorch, job, images]"
+pip install "dqm-ml[notebooks, pytorch, job, images, encoders]"
 ```
 
 ### Using conda

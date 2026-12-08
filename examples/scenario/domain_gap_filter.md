@@ -14,6 +14,7 @@ dataloaders:
     - name: safari
       type: parquet
       path: examples/data/samples_with_images.parquet
+      id_column: sample_id
       batch_size: 500
       filters:
         - column: source
@@ -22,6 +23,7 @@ dataloaders:
     - name: reserve
       type: parquet
       path: examples/data/samples_with_images.parquet
+      id_column: sample_id
       batch_size: 500
       filters:
         - column: source

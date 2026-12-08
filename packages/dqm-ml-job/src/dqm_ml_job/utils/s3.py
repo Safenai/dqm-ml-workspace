@@ -67,6 +67,29 @@ def _apply_role_kwargs(storage_config: StorageConfig, kwargs: dict[str, Any]) ->
     kwargs["load_frequency"] = storage_config.load_frequency
 
 
+def resolve_bucket_path(
+    filesystem: Any,
+    path: str,
+    storage_config: StorageConfig | None,
+) -> str:
+    """Prepend the configured S3 bucket to a path when needed.
+
+    Args:
+        filesystem: PyArrow filesystem used to read the path.
+        path: Path relative to the bucket (or already bucket-qualified).
+        storage_config: Optional storage configuration holding the bucket.
+
+    Returns:
+        The bucket-qualified path for S3 filesystems, otherwise ``path``.
+    """
+    if not isinstance(filesystem, pa.fs.S3FileSystem):
+        return path
+    bucket_name = getattr(storage_config, "bucket", None) or os.getenv("S3_BUCKET_NAME", "")
+    if bucket_name and not path.startswith(bucket_name + "/"):
+        return f"{bucket_name}/{path}"
+    return path
+
+
 def get_s3_filesystem(
     storage_config: StorageConfig,
 ) -> pa.fs.S3FileSystem | None:

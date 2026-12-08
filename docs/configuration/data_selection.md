@@ -9,8 +9,6 @@ dataloaders:
   # Global config for all loaders (optional)
   storage:
     ...
-  errors:
-    ...
 
   # List of data sources
   loaders:
@@ -18,17 +16,34 @@ dataloaders:
       type: parquet                # or csv
       path: "data/train.parquet"
       batch_size: 5000             # rows per batch (default: 10000)
-      id_column: id                # optional row identifier column
-      storage:                     # optional — overrides global storage for this loader
+      id_column: id                # row identifier column (warning when absent)
+      storage:                     # optional — overrides dataloaders.storage for this loader
         type: local
 ```
+
+Both loader types read their data file, and the image files listed in it
+(see [3.3](#33-decoders)), through the loader's `storage`:
+with an `s3` storage, `path` and the image paths are relative to the bucket.
+Without a `storage`, they are local paths.
+
+`id_column` names the column that identifies each row: the features output
+always holds it, so its rows can be joined back to the input rows. The
+column must exist (startup error listing the columns there) and hold no
+null (error naming the batch). A loader without `id_column` runs with a
+warning; `id_column` becomes required in the next major release.
+
+Both loader types read `batch_size` rows at a time, so the whole file is
+never held in memory. A CSV file is read once more at startup to fix the
+type of every column: a column keeps the same type in every batch (a
+column of integers with a missing value reads as floats, a column mixing
+numbers and text reads as text, as a whole-file read would).
 
 Supported data types:
 
 | Type | Description |
 |------|-------------|
 | `parquet` | Apache Parquet files — recommended for large datasets |
-| `csv` | Comma-separated values — suitable for small datasets |
+| `csv` | Comma-separated values — read in batches, slower than Parquet |
 
 #### Choosing Your Data Format
 
@@ -126,28 +141,108 @@ loaders:
 | No split | `<loader_name>` |
 | With split | `<loader_name>_<value>` |
 
-### 3.3 Sample Path Configuration
+#### Pairs
 
-Use `sample_path` to provide a base directory for resolving relative file paths in specific columns (e.g., image paths). Processors use this information to resolve and load resources at runtime.
+The gap processors compare selections two by two. By default they compare
+every pair of selections. `dataloaders.pairs` chooses the pairs, by
+**selection name** (`<loader>`, or `<loader>_<value>` with a `split`):
+
+```yaml
+dataloaders:
+  loaders:
+    - name: animals
+      type: parquet
+      path: animals.parquet
+      split:
+        by: source
+        values: [studio, outdoor, zoo]   # animals_studio, animals_outdoor, animals_zoo
+    - name: kitti
+      type: parquet
+      path: kitti.parquet                # kitti
+  pairs:
+    include:
+      - [animals_studio, animals_outdoor]
+      - [animals_*, kitti]
+```
+
+- `include` lists the pairs to compare. Omitted, every pair is compared.
+  An empty list is rejected.
+- `exclude` lists pairs removed from `include` (or from every pair).
+- An entry with **two** elements compares every selection matched by the
+  first with every selection matched by the second. An entry with
+  **one** element compares the selections it matches with each other.
+- Each element is a selection name or a pattern with `*`, `?` or
+  `[...]`. A pattern matches every selection name, also a loader name
+  without split (`coco_*` matches a loader named `coco_extra`).
+- A selection is never compared with itself, the order in a pair does
+  not matter, and a pair listed twice is compared once. In the output,
+  the selection discovered first is the source.
+
+Wildcard examples:
+
+```yaml
+  pairs:
+    include:
+      - [coco_*]            # every pair among coco_train, coco_val, coco_extra
+      - [cam?, kitti]       # cam1, cam2, cam3 against kitti
+      - [cam[12]]           # cam1 against cam2
+    exclude:
+      - [coco_train, coco_extra]
+```
+
+The pairs are checked at startup, before any data is read (also in a job
+without gap processors):
+
+- a name without wildcard that is not a selection stops the job, and the
+  message lists the selection names;
+- a pattern that matches no selection logs a warning;
+- pairs that leave nothing to compare stop the job.
+
+Selection names must be unique: a loader `coco` split on `train` and a
+loader named `coco_train` both give `coco_train`, and the job stops at
+startup naming both loaders.
+
+### 3.3 Decoders
+
+`path` is the table. `decoders` lists the columns of that table that hold encoded values (bytes) or file paths, and how to decode them. Images are the only type in this release.
 
 ```yaml
 loaders:
   - name: source_dataset
     type: parquet
     path: "data/images.parquet"
-    sample_path:
+    decoders:
       - column: image_path
+        type: image
         prefix: /data/images
       - column: thumbnail
-        prefix: /data/thumbnails
+        type: image
+        mode: L
 ```
+
+Each value of a decoder column is read this way:
+
+- **bytes** are kept, and decoded by the processors that read the column;
+- a **string** is a file path: the loader reads the file through its `storage`, with `prefix` prepended when set (`prefix/<value>`, for relative paths like `images/001.jpg`), and hands the processors its bytes.
 
 | Option | Description |
 |--------|-------------|
-| `column` | Column name containing relative file paths |
-| `prefix` | Base directory for resolving relative paths (optional) |
+| `column` | Column holding bytes or file paths. One decoder per column. The column must exist in every data file of the loader. |
+| `type` | What the column holds: `image` |
+| `prefix` | Prepended to each path before it is read (optional) |
+| `mode` | `image` only: `RGB` or `L` (optional) |
 
-**Path resolution**: When `prefix` is provided, column values (relative paths like `images/001.jpg`) remain unchanged in the batch. Processors read the prefix at runtime and resolve the absolute path when loading resources. The original column values are preserved in output files.
+**`mode`**:
+
+- Omitted: each processor converts the image as it does by default.
+- Given: it applies to every processor reading the column. `RGB` converts to 3 colour channels. `L` converts to grey; an image embedding model then gets that grey value on its 3 input channels.
+- `L` converts to grey with the BT.709 weights, the same weights `image_features` uses by default (the image library's own grey conversion uses BT.601). An `image_features` processor reading that column cannot set other `luminosity_weights`: the job stops at startup and says to remove `mode: L` or `luminosity_weights`.
+
+A decoder whose column is not in the data stops the job when the loader opens its files, before any row is read. The error names the loader, the column and the file, and lists the columns the file has. For a folder of parquet files, every file is checked. A missing data file still follows `errors.tabular.on_file_not_found`.
+
+A binary column with no decoder is still read as an image by the image processors.
+
+The loader replaces each path by the bytes of its file, so the processors and a features output `include` of that column see the bytes, not the path. Keep a copy of the path in another column to write it out.
 
 ### 3.4 Transform
 
@@ -192,27 +287,18 @@ Common use cases:
 
 ### 3.5 Error Handling
 
-Configure how the dataloader handles corrupt or malformed data:
+The loaders follow the root [`errors`](global.md#43-errors-global) block
+when a file cannot be read:
+
+- a missing data file or image file follows `errors.tabular.on_file_not_found`
+  (`fail_fast` by default): the job stops with the loader name and the path;
+  with `silent_fail`, a missing data file skips the loader with a warning
+  and a missing image file gives a null image;
+- any other image read error (storage error, permission) follows
+  `errors.images.on_decode_failure`.
 
 ```yaml
-dataloaders:
-  errors:
-    default: silent_fail            # or fail_fast
-    max_failure_rate: 0.05          # switch to fail_fast if exceeded
-    images:
-      on_decode_failure: silent_fail
-      on_transform_error: silent_fail
-      on_unsupported_format: fail_fast
-    tabular:
-      on_missing_column: fail_fast
-      on_file_not_found: fail_fast
+errors:
+  tabular:
+    on_file_not_found: silent_fail   # tolerate missing image files
 ```
-
-| Value | Behavior |
-|-------|----------|
-| `silent_fail` | Log a warning, emit sentinel (`NaN` / zero-vector / `None`), continue. Increments failure counter. |
-| `fail_fast` | Log the error, halt the processor, raise a user-facing exception with sample index, file path, and error details. |
-
-When `silent_fail` is active and the actual failure rate exceeds `max_failure_rate`, DQM-ML switches to `fail_fast` mode automatically.
-
-> Interface-level and processor-level error configs override the dataloader-level settings.

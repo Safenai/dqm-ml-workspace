@@ -14,38 +14,24 @@ from dqm_ml_core.models.config import JobConfig
 from dqm_ml_core.models.global_ import ComputeConfig, ErrorsConfig
 from dqm_ml_core.models.interfaces import FeaturesInterfaceConfig, GapInterfaceConfig, MetricsInterfaceConfig
 import pyarrow as pa
+from pydantic import BaseModel
 import yaml
 
+from dqm_ml_job.dataloaders.id_column import warn_no_id_column
 from dqm_ml_job.job import DatasetJob
 from dqm_ml_job.outputwriter import OutputWriter
+from dqm_ml_job.utils.suggest import suggest_closest as _suggest_closest_type
 
 logger = logging.getLogger(__name__)
 
 
-def _merge_errors(global_errors: ErrorsConfig | None, interface_errors: ErrorsConfig | None) -> ErrorsConfig:
-    """Merge global and interface-specific errors, with interface taking precedence."""
-    if interface_errors is None:
-        return global_errors or ErrorsConfig()
-
-    # Start with global defaults
-    merged = global_errors or ErrorsConfig()
-
-    # Override with interface-specific values (only where interface is not None)
-    if interface_errors.default is not None:
-        merged.default = interface_errors.default
-    if interface_errors.images is not None:
-        merged.images = interface_errors.images
-    if interface_errors.tabular is not None:
-        merged.tabular = interface_errors.tabular
-    if interface_errors.max_failure_rate is not None:
-        merged.max_failure_rate = interface_errors.max_failure_rate
-
-    return merged
+def _merge_errors(global_errors: ErrorsConfig | None, interface_errors: BaseModel | None) -> ErrorsConfig:
+    """The interface's errors config: the root one with the interface's explicit keys on top."""
+    return (global_errors or ErrorsConfig()).merged_with(interface_errors)
 
 
 def parse_args(arg_list: list[str] | None) -> Any:
-    """
-    Parse command line arguments for the DQM job.
+    """Parse command line arguments for the DQM job.
 
     Args:
         arg_list: List of arguments (default: sys.argv[1:]).
@@ -56,7 +42,7 @@ def parse_args(arg_list: list[str] | None) -> Any:
     parser = argparse.ArgumentParser(
         prog="dqm-ml",
         description="DQM-ML Job client",
-        epilog="for more informations see README",
+        epilog="for more information see README",
     )
 
     parser.add_argument(
@@ -82,8 +68,8 @@ def parse_args(arg_list: list[str] | None) -> Any:
 
 # TODO get parameters, logs, ...
 def execute(arg_list: list[str] | None = None) -> None:
-    """
-    Main CLI entry point for executing DQM jobs from YAML configurations.
+    """Main CLI entry point for executing DQM jobs from YAML configurations.
+
     Args:
         arg_list: List of command line arguments (default: sys.argv[1:]).
     """
@@ -93,12 +79,8 @@ def execute(arg_list: list[str] | None = None) -> None:
     for config_file in args.process_config:
         logger.debug("Executing job from config file: %s", config_file)
 
-        config_path = Path(config_file).resolve()
-        if not config_path.is_file():
-            logger.error("Config file does not exist: %s", config_file)
-            return
-
-        with config_path.open() as stream:
+        # CLI: the user names the file to open, with their own permissions
+        with Path(config_file).open() as stream:  # NOSONAR(S8707)
             try:
                 config_content = yaml.safe_load(stream)
                 config.update(config_content)
@@ -112,16 +94,44 @@ def execute(arg_list: list[str] | None = None) -> None:
     # Optionally save the resolved configuration
     if args.save_config:
         logger.debug("Saving resolved configuration to: %s", args.save_config)
-        save_path = Path(args.save_config).resolve()
-        save_path.parent.mkdir(parents=True, exist_ok=True)
-        with save_path.open("w") as stream:
+        # CLI: the user names the file to open, with their own permissions
+        with Path(args.save_config).open("w") as stream:  # NOSONAR(S8707)
             yaml.safe_dump(config, stream)
 
     run(config)
 
 
+ENCODERS_INSTALL_HINT = 'install dqm-ml-encoders (pip install "dqm-ml[encoders]")'
+
+ENCODER_TYPES = ("pca", "text_hashing", "text_tokens", "tsne")
+"""Features processor types provided by dqm-ml-encoders, for the install hint."""
+
+
+def _unknown_type_error(component_name: str, proc_name: str, comp_type: str, registry: dict[str, Any]) -> ValueError:
+    """Return the error for a type missing from the registry.
+
+    Args:
+        component_name: The name of the component type (for the message).
+        proc_name: Processor name.
+        comp_type: The configured type.
+        registry: The registry the type was looked up in.
+
+    Returns:
+        An install hint for a type provided by dqm-ml-encoders, else an
+        invalid-type error with the closest installed type.
+    """
+    label = f"{component_name.capitalize()} '{proc_name}'"
+    if comp_type in ENCODER_TYPES:
+        return ValueError(f"{label} has type '{comp_type}', which is not installed; {ENCODERS_INSTALL_HINT}")
+    suggestion = _suggest_closest_type(comp_type, registry)
+    hint = f"; did you mean '{suggestion}'?" if suggestion else ""
+    return ValueError(f"{label} has invalid type '{comp_type}'{hint}")
+
+
 def _init_components_from_list(
-    processor_list: list[dict[str, Any]], registry: dict[str, Any], component_name: str
+    processor_list: list[dict[str, Any]],
+    registry: dict[str, Any],
+    component_name: str,
 ) -> dict[str, Any]:
     """Initialize components from a list of processor configs (new format).
 
@@ -144,9 +154,61 @@ def _init_components_from_list(
             raise ValueError(f"Configuration for {component_name} '{proc_name}' must contain 'type'")
         comp_type = comp_config["type"]
         if comp_type not in registry:
-            raise ValueError(f"{component_name.capitalize()} '{proc_name}' has invalid type '{comp_type}'")
+            raise _unknown_type_error(component_name, proc_name, comp_type, registry)
         components[proc_name] = registry[comp_type](name=proc_name, config=comp_config)
     return components
+
+
+def _init_dataloaders(validated: JobConfig, compute: ComputeConfig) -> dict[str, Any]:
+    """Initialize the dataloaders from the validated config.
+
+    Args:
+        validated: The validated job configuration.
+        compute: The resolved compute configuration.
+
+    Returns:
+        A dict mapping dataloader names to initialized instances.
+    """
+    dataloaders_registry = PluginLoadedRegistry.get_dataloaders_registry()
+    dataloader_dicts = [loader.model_dump(by_alias=True) for loader in validated.dataloaders.loaders]
+    dl_storage = validated.dataloaders.storage.model_dump(by_alias=True) if validated.dataloaders.storage else None
+    for dl in dataloader_dicts:
+        if not dl.get("id_column"):
+            warn_no_id_column(dl["name"])
+        dl["threads"] = compute.threads
+        if validated.errors:
+            dl["errors"] = validated.errors.model_dump(exclude_unset=True)
+        if dl_storage and not dl.get("storage"):
+            dl["storage"] = dl_storage
+    return _init_components_from_list(dataloader_dicts, dataloaders_registry, "dataloader")
+
+
+def _init_interfaces(
+    validated: JobConfig,
+) -> tuple[dict[str, dict[str, Any]], dict[str, OutputWriter | None]]:
+    """Initialize processors and output writers for all interfaces.
+
+    Args:
+        validated: The validated job configuration.
+
+    Returns:
+        A tuple of (processors, outputs) dicts keyed by interface kind.
+    """
+    registries = {
+        "features": PluginLoadedRegistry.get_features_registry(),
+        "metrics": PluginLoadedRegistry.get_metrics_registry(),
+        "gap": PluginLoadedRegistry.get_gap_registry(),
+    }
+    outputs_registry = PluginLoadedRegistry.get_outputwriter_registry()
+    processors: dict[str, dict[str, Any]] = {}
+    outputs: dict[str, OutputWriter | None] = {}
+    for name, registry in registries.items():
+        interface = getattr(validated, name, None)
+        storage = _resolve_storage(validated, interface)
+        processors[name] = _init_processors_from_interface(interface, registry)
+        kind = name if name != "gap" else "delta"
+        outputs[kind] = _init_interface_outputs(interface, outputs_registry, kind, storage)
+    return processors, outputs
 
 
 def _init_output_writer(
@@ -213,37 +275,95 @@ def _resolve_compute_config(validated: JobConfig) -> ComputeConfig:
     """Resolve the compute config, providing defaults if not specified."""
     if validated.compute:
         return validated.compute
-    return ComputeConfig(
-        seed=42,
-        log_level="warning",
-        max_memory=None,
-        device="auto",
-        progress_bar=True,
-        threads=4,
-    )
+    return ComputeConfig()
+
+
+def _cuda_available() -> bool:
+    """Whether torch is installed and sees a GPU."""
+    try:
+        import torch
+    except ImportError:
+        return False
+    return bool(torch.cuda.is_available())
+
+
+def _check_cuda(level: str, device: str | None) -> None:
+    """Refuse an explicit ``cuda`` at ``level`` when no GPU is available."""
+    if device == "cuda" and not _cuda_available():
+        raise ValueError(f"{level}: cuda is set but no GPU is available; set cpu or auto")
+
+
+def _check_devices(validated: JobConfig) -> None:
+    """Fail at startup on an explicit ``cuda`` without a GPU, naming the level that asked for it."""
+    _check_cuda("compute.device", validated.compute.device if validated.compute else None)
+    for name in ("features", "metrics", "gap"):
+        interface = getattr(validated, name)
+        if interface is None:
+            continue
+        _check_cuda(f"{name}.compute.device", getattr(interface.compute, "device", None))
+        for processor in interface.processors or []:
+            model = getattr(processor, "model", None)
+            _check_cuda(f"{name}.processors[{processor.name}].model.device", getattr(model, "device", None))
+
+
+def _compute_by_interface(validated: JobConfig) -> dict[str, ComputeConfig]:
+    """The compute settings of each interface: its own keys over the root ones.
+
+    An interface ``compute`` block replaces only the keys it sets. ``device:
+    auto`` below the root inherits; at the root it picks ``cuda`` when a GPU
+    is available, else ``cpu``.
+    """
+    root = _resolve_compute_config(validated)
+    if root.device == "auto":
+        root = root.model_copy(update={"device": "cuda" if _cuda_available() else "cpu"})
+    resolved = {}
+    for name in ("features", "metrics", "gap"):
+        interface = getattr(validated, name)
+        block = interface.compute if interface else None
+        update = {key: getattr(block, key) for key in block.model_fields_set} if block else {}
+        if update.get("device") == "auto":
+            del update["device"]
+        resolved[name] = root.model_copy(update=update)
+    return resolved
+
+
+def _resolve_storage(validated: JobConfig, interface: Any) -> dict[str, Any] | None:
+    """Resolve storage config, with the interface override taking precedence."""
+    if interface and interface.storage:
+        return dict(interface.storage.model_dump(by_alias=True))
+    if validated.storage:
+        return validated.storage.model_dump(by_alias=True)
+    return None
+
+
+def _configure_logging(compute: ComputeConfig) -> None:
+    """Configure logging based on the compute log level."""
+    if not compute.log_level:
+        return
+    log_level = compute.log_level.upper()
+    level = getattr(logging, log_level)
+    logging.basicConfig(level=level)
 
 
 def _init_processors_from_interface(
     interface: Any,
     registry: dict[str, Any],
-    storage: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Initialize processors from an optional interface config.
+
+    Processors only compute: the loaders read the data and the images, so a
+    processor gets no storage settings.
 
     Args:
         interface: The validated interface config (or None).
         registry: The component registry.
-        storage: Storage config dict to inject into each processor (optional).
 
     Returns:
         A dict of name-to-processor instances (empty if interface is None).
     """
     if interface is None:
         return {}
-    proc_dicts = [p.model_dump() for p in interface.processors]
-    if storage:
-        for proc_dict in proc_dicts:
-            proc_dict["storage"] = storage
+    proc_dicts = [p.model_dump(by_alias=True) for p in interface.processors]
     return _init_components_from_list(proc_dicts, registry, "processor")
 
 
@@ -262,9 +382,53 @@ def _build_errors_by_interface(validated: JobConfig) -> dict[str, ErrorsConfig]:
     errors_by_interface: dict[str, ErrorsConfig] = {}
     for name in ("features", "metrics", "gap"):
         interface = getattr(validated, name, None)
-        interface_errors = interface.errors if interface else None
+        interface_errors = getattr(interface, "errors", None)
         errors_by_interface[name] = _merge_errors(validated.errors, interface_errors)
     return errors_by_interface
+
+
+def _build_job(
+    validated: JobConfig,
+    dataloaders: dict[str, Any],
+    processors: dict[str, dict[str, Any]],
+    outputs: dict[str, OutputWriter | None],
+) -> DatasetJob:
+    """Construct the DatasetJob from the initialized components."""
+    compute = _resolve_compute_config(validated)
+    by_interface = _compute_by_interface(validated)
+    return DatasetJob(
+        dataloaders=dataloaders,
+        features_processors=processors["features"],
+        metrics_processors=processors["metrics"],
+        gap_processors=processors["gap"],
+        features_output=outputs["features"],
+        progress_bar=compute.progress_bar,
+        threads=compute.threads,
+        errors_by_interface=_build_errors_by_interface(validated),
+        compute_max_memory=by_interface["features"].max_memory,
+        pairs=validated.dataloaders.pairs,
+        compute_by_interface=by_interface,
+    )
+
+
+def _write_outputs(
+    validated: JobConfig,
+    outputs: dict[str, OutputWriter | None],
+    dataselection_metrics_list: dict[Any, dict[str, Any]],
+    delta_metrics_table: pa.Table | None,
+) -> None:
+    """Write and flush the metrics and delta outputs of a job run."""
+    metrics_output = outputs["metrics"]
+    if metrics_output:
+        metrics_output.write_metrics_dict(dataselection_metrics_list)
+        _safe_flush(metrics_output)
+
+    delta_output = outputs["delta"]
+    if delta_output and delta_metrics_table:
+        delta_data = {col: delta_metrics_table.column(col) for col in delta_metrics_table.column_names}
+        _enrich_delta_with_pairwise(validated, delta_data, delta_metrics_table)
+        delta_output.write_table("delta", delta_data)
+        _safe_flush(delta_output)
 
 
 def _enrich_delta_with_pairwise(
@@ -284,8 +448,7 @@ def _enrich_delta_with_pairwise(
 
 
 def run(config: dict[str, Any]) -> None:
-    """
-    Execute a job from a validated configuration dictionary.
+    """Execute a job from a validated configuration dictionary.
 
     The config is validated against JobConfig and must follow the v2 structure:
     - dataloaders: Contains loaders list and optional storage.
@@ -297,200 +460,17 @@ def run(config: dict[str, Any]) -> None:
         raise ValueError("Job requires a configuration dictionary.")
 
     validated = JobConfig.model_validate(config)
-
-    dataloaders_registry = PluginLoadedRegistry.get_dataloaders_registry()
-    features_registry = PluginLoadedRegistry.get_features_registry()
-    metrics_registry = PluginLoadedRegistry.get_metrics_registry()
-    gap_registry = PluginLoadedRegistry.get_gap_registry()
-    outputs_registry = PluginLoadedRegistry.get_outputwriter_registry()
-
     compute = _resolve_compute_config(validated)
-    dataloaders = _init_dataloaders(validated, compute, dataloaders_registry)
-    features_processors, metrics_processors, gap_processors = _init_all_processors(
-        validated,
-        features_registry,
-        metrics_registry,
-        gap_registry,
-    )
-    features_output, metrics_output, delta_output = _init_all_outputs(validated, outputs_registry)
-
     _configure_logging(compute)
+    _check_devices(validated)
 
-    job = DatasetJob(
-        dataloaders=dataloaders,
-        features_processors=features_processors,
-        metrics_processors=metrics_processors,
-        gap_processors=gap_processors,
-        features_output=features_output,
-        progress_bar=compute.progress_bar,
-        threads=compute.threads,
-        errors_by_interface=_build_errors_by_interface(validated),
-        compute_seed=compute.seed,
-        compute_device=compute.device,
-        compute_max_memory=compute.max_memory,
-    )
+    dataloaders = _init_dataloaders(validated, compute)
+    processors, outputs = _init_interfaces(validated)
 
+    job = _build_job(validated, dataloaders, processors, outputs)
     dataselection_metrics_list, delta_metrics_table = job.run()
-    _write_job_outputs(
-        validated,
-        metrics_output,
-        delta_output,
-        dataselection_metrics_list,
-        delta_metrics_table,
-    )
 
-
-def _resolve_storage(interface: Any, validated: JobConfig) -> dict[str, Any] | None:
-    """Resolve storage config for an interface.
-
-    Interface-level storage takes precedence over job-level storage.
-
-    Args:
-        interface: The interface config or ``None``.
-        validated: The validated job configuration.
-
-    Returns:
-        Storage config dict or ``None``.
-    """
-    if interface and interface.storage:
-        result: dict[str, Any] = interface.storage.model_dump()
-        return result
-    if validated.storage:
-        result = validated.storage.model_dump()
-        return result
-    return None
-
-
-def _init_dataloaders(
-    validated: JobConfig,
-    compute: ComputeConfig,
-    dataloaders_registry: dict[str, Any],
-) -> dict[str, Any]:
-    """Initialize dataloaders from the validated configuration.
-
-    Args:
-        validated: The validated job configuration.
-        compute: Resolved compute configuration.
-        dataloaders_registry: Registry of dataloader classes.
-
-    Returns:
-        Dict mapping dataloader names to initialized instances.
-    """
-    dataloader_dicts = [loader.model_dump() for loader in validated.dataloaders.loaders]
-    dl_storage = validated.dataloaders.storage.model_dump() if validated.dataloaders.storage else None
-    for dl in dataloader_dicts:
-        dl["threads"] = compute.threads
-        if dl_storage and not dl.get("storage"):
-            dl["storage"] = dl_storage
-    return _init_components_from_list(dataloader_dicts, dataloaders_registry, "dataloader")
-
-
-def _init_all_processors(
-    validated: JobConfig,
-    features_registry: dict[str, Any],
-    metrics_registry: dict[str, Any],
-    gap_registry: dict[str, Any],
-) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
-    """Initialize processors from all interfaces.
-
-    Args:
-        validated: The validated job configuration.
-        features_registry: Features processor registry.
-        metrics_registry: Metrics processor registry.
-        gap_registry: Gap processor registry.
-
-    Returns:
-        Tuple of (features_processors, metrics_processors, gap_processors).
-    """
-    features_processors = _init_processors_from_interface(
-        validated.features,
-        features_registry,
-        _resolve_storage(validated.features, validated),
-    )
-    metrics_processors = _init_processors_from_interface(
-        validated.metrics,
-        metrics_registry,
-        _resolve_storage(validated.metrics, validated),
-    )
-    gap_processors = _init_processors_from_interface(
-        validated.gap,
-        gap_registry,
-        _resolve_storage(validated.gap, validated),
-    )
-    return features_processors, metrics_processors, gap_processors
-
-
-def _init_all_outputs(
-    validated: JobConfig,
-    outputs_registry: dict[str, Any],
-) -> tuple[OutputWriter | None, OutputWriter | None, OutputWriter | None]:
-    """Initialize output writers from all interfaces.
-
-    Args:
-        validated: The validated job configuration.
-        outputs_registry: Output writer registry.
-
-    Returns:
-        Tuple of (features_output, metrics_output, delta_output).
-    """
-    features_output = _init_interface_outputs(
-        validated.features,
-        outputs_registry,
-        "features",
-        _resolve_storage(validated.features, validated),
-    )
-    metrics_output = _init_interface_outputs(
-        validated.metrics,
-        outputs_registry,
-        "metrics",
-        _resolve_storage(validated.metrics, validated),
-    )
-    delta_output = _init_interface_outputs(
-        validated.gap,
-        outputs_registry,
-        "delta",
-        _resolve_storage(validated.gap, validated),
-    )
-    return features_output, metrics_output, delta_output
-
-
-def _configure_logging(compute: ComputeConfig) -> None:
-    """Configure logging based on compute configuration.
-
-    Args:
-        compute: Resolved compute configuration.
-    """
-    if compute.log_level:
-        log_level = compute.log_level.upper()
-        level = getattr(logging, log_level)
-        logging.basicConfig(level=level)
-
-
-def _write_job_outputs(
-    validated: JobConfig,
-    metrics_output: OutputWriter | None,
-    delta_output: OutputWriter | None,
-    dataselection_metrics_list: dict[Any, dict[str, Any]],
-    delta_metrics_table: pa.Table | None,
-) -> None:
-    """Write job outputs to configured output writers.
-
-    Args:
-        validated: The validated job configuration.
-        metrics_output: Metrics output writer or ``None``.
-        delta_output: Delta output writer or ``None``.
-        dataselection_metrics_list: Metrics per selection.
-        delta_metrics_table: Delta metrics table or ``None``.
-    """
-    if metrics_output:
-        metrics_output.write_metrics_dict(dataselection_metrics_list)
-        _safe_flush(metrics_output)
-
-    if delta_output and delta_metrics_table:
-        delta_data: dict[str, Any] = {col: delta_metrics_table.column(col) for col in delta_metrics_table.column_names}
-        _enrich_delta_with_pairwise(validated, delta_data, delta_metrics_table)
-        delta_output.write_table("delta", delta_data)
-        _safe_flush(delta_output)
+    _write_outputs(validated, outputs, dataselection_metrics_list, delta_metrics_table)
 
 
 if __name__ == "__main__":

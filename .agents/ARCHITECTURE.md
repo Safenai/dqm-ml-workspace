@@ -77,7 +77,7 @@ Extend `FeaturesProcessor` (`dqm_ml_core.api.features_processor:16`). Implement:
 - Config: `columns.input` (list[str] or None), `columns.exclude`, `columns.rename/prefix/suffix`
 - Register in `[project.entry-points."dqm_ml.features"]` → `type = "package.module:ClassName"`
 - Output columns resolved via `_resolve_output_name(base_name)` using rename/prefix/suffix
-- Ref: `VisualFeaturesProcessor` (`dqm_ml_images.visual_features`), `ImageEmbeddingProcessor` (`dqm_ml_pytorch.image_embedding`)
+- Ref: `PcaEncoderProcessor` (`dqm_ml_encoders.features.pca`), `VisualFeaturesProcessor` (`dqm_ml_images.visual_features`), `ImageEmbeddingProcessor` (`dqm_ml_pytorch.image_embedding`)
 
 ## Adding a Metrics Processor
 
@@ -163,7 +163,7 @@ Register in `[project.entry-points."dqm_ml.outputwriter"]`.
 | PandasDataLoader (CSV bridge) | `packages/dqm-ml-job/src/dqm_ml_job/dataloaders/pandas.py:76` |
 | ParquetOutputWriter | `packages/dqm-ml-job/src/dqm_ml_job/outputwriter/parquet.py:20` |
 | S3 utility | `packages/dqm-ml-job/src/dqm_ml_job/utils/s3.py:8` |
-| Integration test structure | `tests/integration/test_completeness.py:15` |
+| End-to-end test structure | `tests/e2e/test_completeness.py:15` |
 | Entry points (dataloaders) | `packages/dqm-ml-job/pyproject.toml:32` |
 | Entry points (output writers) | `packages/dqm-ml-job/pyproject.toml:37` |
 | Entry points (metrics) | `packages/dqm-ml-core/pyproject.toml` |

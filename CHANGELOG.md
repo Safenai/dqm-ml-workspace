@@ -1,5 +1,91 @@
 # Changelog
 
+## 2.1.0-rc1 — Encoders, domain gap on any embedding, configuration cleanup
+
+### Issue ticket number and link
+
+* fix: [#30](https://github.com/Safenai/dqm-ml-workspace/issues/30) - Add metric to compute discrete distributions (histogram) of columns
+* fix: [#66](https://github.com/Safenai/dqm-ml-workspace/issues/66) - Use of domain gap metric, generating blank parquet file without any error message
+* fix: [#80](https://github.com/Safenai/dqm-ml-workspace/issues/80) - Pass explicit bins in representativeness parameters
+
+### Added
+
+* **Added:** The `dqm-ml-encoders` package, installed by `dqm-ml[encoders]` (openTSNE, scikit-learn and the Hugging Face `tokenizers` library; no extras). dqm-ml fits nothing: each encoder takes its parameters, map, tokenizer or model in the configuration, and writes one vector column named after the processor. A null, NaN or infinite input value stops the job, naming the column. Encoders reject `columns.exclude`, `prefix` and `suffix`.
+* **Added:** `pca` projects columns, or one vector column, on principal components given inline under `encoder` (`mean`, `components`, optional `scale`, `whiten` with `explained_variance`).
+* **Added:** `tsne` places each row on a t-SNE map built with openTSNE and saved with pickle or joblib (`encoder.path`), for viewing; `transform` holds openTSNE's placement settings.
+* **Added:** `text_tokens` counts the tokens of one text column over the whole vocabulary of a Hugging Face tokenizer: a built-in name (`bert-base-uncased`, `bert-base-multilingual-cased`, `camembert-base`, downloaded at a pinned commit) or a `tokenizer.json` path.
+* **Added:** `text_hashing` hashes the word or character n-grams of one text column into `n_features` values with scikit-learn's `HashingVectorizer`.
+* **Added:** `text_embedding` (in `dqm-ml-pytorch`) turns one text column into the sentence embeddings of `antoinelouis/french-me5-small` at a pinned commit (384 values), on `compute.device`; the model is downloaded at first use. `dqm-ml-pytorch` now depends on `sentence-transformers`.
+* **Added:** `dataloaders.pairs` sets the pairs compared by the gap processors: `include` and `exclude` lists of selection names, with wildcards (`*`, `?`, `[...]`). Without it, every pair is compared. A name that is not a selection stops the job at startup.
+* **Added:** The `distribution` processor counts each column on bins declared per column, `bins` equal-width bins between a `min` and `max` or explicit `edges`, and writes the histograms to the metrics output (`{column}_hist_*`), with the share of values per bin (`{column}_hist_proportions`). Two runs on different data use the same bins and can be compared.
+* **Added:** `representativeness` with `distribution: custom` compares the data with reference histograms given inline under `reference` (a list of `{column, edges, counts}`, for example copied from the output of a `distribution` processor). The histograms are checked at startup (lengths, increasing edges, a positive total), and every compared column needs an entry. `kolmogorov-smirnov` is rejected with `custom` (it needs the values of the reference, which a histogram does not hold); the default `metrics` is then `chi-square`, `grte` and `shannon-entropy`, and a `ks` block is rejected.
+* **Added:** A decoder `mode` (`RGB` or `L`) sets the image mode for every processor reading the column; `L` is grey with BT.709 weights. An `image_features` processor reading that column with other `luminosity_weights` stops the job at startup.
+
+### Changed
+
+* **Changed:** `domain_gap` `cmd` compares central moments per dimension of the embedding, as in the original definition of the method, and works on every embedding the gap accepts. Before, it grouped values by image channel and ran on ResNet layers only. On the same image embeddings the score differs: recompute stored `cmd` scores and thresholds. A warning is logged when most values of a column are above 4.6 in absolute value, where the moments carry almost no information. `cmd` no longer needs `summary.store_embeddings`.
+* **Changed:** Every package requires `dqm-ml-core>=2.1.0.dev0` (2.1.0 or one of its pre-releases; it was `>=2.0.0`), and the `dqm-ml` extras (`job`, `pytorch`, `images`, `encoders`) require the same version of their package. Upgrading one package now upgrades the core, which the 2.1.0 packages need.
+* **Changed:** `compute.threads` caps the CPU threads of the job (pyarrow pools, torch, openTSNE) and is unset by default (it was 4, used for reading only). An interface `threads` applies while its processors run.
+* **Changed:** A loader's `id_column` is the row identifier: it must exist and hold no null, is always written to the features output (an `exclude` matching it is refused), and the output metadata `dqm_ml.id_columns` maps each loader to it. A loader without `id_column` logs a warning; it becomes required in the next major release.
+* **Changed:** `columns.prefix` and `columns.suffix` are rejected on the processors that ignored them (all but `image_features` and `features_embeddings`).
+* **Changed:** `domain_gap` with several `columns.input` is rejected for every metric but `cmd` (the others used the first column only): use one processor per embedding. A pattern matching several columns is rejected the same way.
+* **Changed:** `image_features` and `features_embeddings` require `columns.input`. Before, `image_features` without it produced nothing, and `features_embeddings` read every column.
+* **Changed:** `cmd` `feature_weights` is rejected with a pattern in `columns.input` (the weights were reset to 1.0).
+* **Changed:** `image_features` `laplacian_kernel` accepts `3x3` or `5x5` only (any other value silently gave 3×3).
+* **Changed:** `domain_gap` (but `cmd`) stops with an error listing the columns left when `input` and `exclude` do not leave exactly one.
+* **Changed:** Unknown names are rejected at startup, with the accepted values: `diversity.metrics` (`simpson`, `gini`, `shannon`, `richness`), `representativeness.metrics` (`chi-square`, `grte`, `kolmogorov-smirnov`, `shannon-entropy`), `distance.metric` and `distance.evaluator` (`mse`, `mae`). Before, an unknown metric was skipped and an unknown evaluator gave `mae`.
+* **Changed:** `representativeness` `mean_std_estimation: from_all_data` is rejected at startup (it is not implemented; use `user_provided`). Before, `normal` failed after the data was read and `uniform` silently estimated from the first batch.
+* **Changed:** `domain_gap` rejects `summary` settings that leave the metric without its statistics: `store_embeddings: false` with `mmd_rbf`, `mmd_poly` or `pad`; `collect_sum_outer: false` with `fid`; `summary.histogram` with any metric but `wasserstein_1d`.
+* **Changed:** A label left out of a `representativeness` `interpretation` block keeps its identifier (`follows_distribution`, …), as without the block. Before, it took a second set of defaults (`fits target`, …).
+* **Changed:** An interface `compute` or `errors` key that no processor of that interface reads is rejected at startup, naming where to set it: `log_level` and `progress_bar` (root `compute`), `device` on `metrics` and `gap`, `max_memory` on `metrics` and `gap`, `errors.images.*` and `max_failure_rate` on `metrics`, `errors.tabular.on_file_not_found` (root `errors`, read by the loaders), and every `gap.errors` key. A `features` or `gap` processor stops the job at startup on a named input column in no loader's data, and skips with a warning a column some selections lack, so `on_missing_column` is accepted on `metrics` only. Before, these keys were accepted and had no effect.
+* **Changed (breaking):** Images are read by the loaders, through the loader's `storage` (or `dataloaders.storage`) and the decoder `prefix`. Before, `image_features` and `features_embeddings` read them through the `features` storage (or the root `storage`). A job reading images from S3 sets the storage on its loaders; an interface `storage` now only writes that interface's outputs.
+* **Changed (breaking):** `sample_path` is replaced by `decoders`: move each `sample_path` entry to `decoders` and add `type: image`. A string value is a path read through the loader's `storage`, with `prefix`; bytes are kept. A decoder column absent from a data file stops the job before any row is read (`sample_path` skipped it silently).
+
+  ```yaml
+  # before                         # after
+  sample_path:                     decoders:
+    - column: image_path             - column: image_path
+      prefix: /data/images             type: image
+                                       prefix: /data/images
+  ```
+* **Changed:** The domain gap benchmarks download their COCO-2017 subset (2,000 train images of ten animal classes) directly from the COCO servers into `~/.cache/dqm-ml/coco-2017` (or `DQM_ML_COCO_DIR`); `fiftyone` is no longer a test dependency.
+
+### Fixed
+
+* **Fixed:** Several `domain_gap` processors in one job each compute from their own embedding. Before, they shared their batch statistics, so a score could be computed on another processor's embedding, without warning. With more than one gap processor, their output columns are prefixed with the processor name.
+* **Fixed:** `domain_gap` sums embeddings in 64-bit floats. Before, sums of 32-bit embeddings were computed in 32 bits: on data with a large offset, the variance used by `klmvn_diag` and `fid` could come out negative and was silently replaced by a tiny value, giving wrong scores.
+* **Fixed:** Two loaders giving the same selection name (a loader `coco` split on `train` and a loader `coco_train`) stop the job at startup, naming both loaders. Before, the second selection's metrics overwrote the first's.
+* **Fixed:** A job setting `columns.rename` on any processor no longer crashes at startup (`ColumnsConfig` "rename.0.from Field required"). `rename` renames a computed feature of `image_features`; other processors accept it and keep their column names.
+* **Fixed:** `errors.max_failure_rate` is the share of failed images among all images processed, checked after each batch. Before, any value below 1 stopped the job at the first failed image.
+* **Fixed:** An interface `errors` block overrides only the keys it writes, for that interface only. Before, it reset `default` and `max_failure_rate` and changed the root block seen by the other interfaces.
+* **Fixed:** `image_features` and `features_embeddings` apply the same image policy to the same failure: format not recognized → `on_unsupported_format`, truncated or corrupt image → `on_decode_failure`, failure after decoding → `on_transform_error`.
+* **Fixed:** `errors.default` is now the action of every policy left unset (it was never read).
+* **Fixed:** Loaders read the images and apply one policy: `errors.tabular.on_file_not_found` (`fail_fast` by default) for a missing image file or data file, `errors.images.on_decode_failure` for other image read errors. Before, a missing image followed `on_file_not_found` in `image_features` but `on_decode_failure` and `on_transform_error` in `features_embeddings`, and a missing data file always stopped the job.
+* **Fixed:** A CSV loader with a `storage` reads its CSV file through that storage. Before, it read the CSV file from the local disk only.
+* **Fixed:** A CSV loader reads `batch_size` rows at a time; every column keeps one type in every batch. Before, it read the whole file as one batch.
+* **Fixed:** A features output `include` naming a generated feature no longer crashes; generated features are always written.
+* **Fixed:** A features output file written once for several selections keeps each row's values when selections have different columns (missing ones are null). Before, the columns were concatenated independently.
+* **Fixed:** An interface `compute` block replaces only the keys it writes, for its processors (seed, device, threads). Before, it was not read.
+* **Fixed:** `compute.seed` seeds `representativeness` sampling and the `pad` classifier (both used 42 whatever the seed). With the default seed 42, results are unchanged.
+* **Fixed:** `features_embeddings` `model.device` wins over `compute.device` (it was the other way round); an explicit `cuda` on a machine without a GPU stops the job at startup, naming the level.
+* **Fixed:** A features output `path` with a single `{}` no longer overwrites the first part when `max_memory` splits a selection; later parts get a `-1`, `-2`… suffix.
+* **Fixed:** Every processor resolves `columns` the same way: `input` (names and patterns), then `exclude`. Before, `completeness`, `diversity`, `representativeness` (`normal`, `uniform`) and `image_features` ignored patterns and `exclude`, and `domain_gap` ignored `exclude`. An `exclude` removing a column written in `input` logs a warning.
+* **Fixed:** `completeness` reports only its own columns. Before, it also counted the columns selected by the other metrics processors.
+* **Fixed:** A parquet loader with a `split` or `filters` reads every column when a processor input is a pattern, also with a features output `include`. Before, it read only the split, filter or included columns.
+* **Fixed:** `image_features` computes and writes only the listed `features` (all four by default). Before, `features` was not read.
+* **Fixed:** `image_features` `batch_size` caps the images decoded at once: each loader batch is worked through in groups of that size, with the same results. Above the loader batch size, the whole loader batch is used and a warning says so. Before, `batch_size` was not read.
+* **Fixed:** The `domain_gap` docs name the `summary.histogram` keys (`dims`, `bins`, `range`); the Wasserstein example used keys the configuration rejects.
+* **Fixed:** `wasserstein_1d` scores embeddings narrower than `summary.histogram.dims` (64 by default) on all their dimensions, and writes the number of dimensions used as `wasserstein_1d_dims`. Before, it gave no score ("hist_counts length mismatch") on any embedding narrower than `dims`. A `dims` set above the width logs one warning; source and target of different widths stop the job with both widths.
+* **Fixed:** `image_features` converts every RGB image to gray with `luminosity_weights`, default BT.709 as documented (the primaries of sRGB), whatever `grayscale`: one floating-point weighted sum, rounded to 8-bit levels. Before, the weights were ignored with the default `grayscale: true` (PIL "L", BT.601, was used), and `grayscale: false` used BT.709 without rounding. Default results change on RGB images; set `luminosity_weights: bt601` to get the former default values (PIL "L", to 4 decimals). `grayscale` is kept and has no effect.
+* **Fixed:** `representativeness` reads `distribution_params` only with `mean_std_estimation: user_provided`, as documented; with another mode a warning names the mode used and the parameters are ignored. Before, a `mean`, `std`, `min` or `max` there overrode the estimate in every mode. With `user_provided`, a row on a column that is not analyzed is an error (it was ignored).
+* **Fixed:** `representativeness` with `distribution: uniform` counts every value: the bins get an outer bin at each end (expected count 0) for the values of later batches outside the first batch's range. Before, those values were dropped from the histogram but counted in the total, so GRTE compared counts that did not add up.
+* **Fixed:** `representativeness` `mean_std_estimation: per_batch` compares each batch with the target around its own mean/std (min/max for `uniform`): each batch adds its observed and expected counts on the first batch's bins, chi-square, GRTE and Shannon entropy use the sums, and KS uses the mixture of the per-batch curves weighted by row count. Before, the bins and expected counts used one mean/std estimated from all KS samples, and with neither KS nor chi-square in `metrics` the target fell back to mean 0, std 1. A drift of the mean across batches is not detected, by design.
+* **Fixed:** `representativeness` collects KS samples only when `kolmogorov-smirnov` is in `metrics`; `ks.*` changes no other metric.
+* **Fixed:** A metrics processor input column absent from the data follows `errors.tabular.on_missing_column`, then `errors.default`, then the documented default `fail_fast`. Before, `default` was not read and, without an `errors.tabular` block, the column was skipped with a warning. Set `on_missing_column: silent_fail` to keep the warning.
+* **Fixed:** A column named in `columns.input` of a `features` or `gap` processor (a name, not a pattern) that is in no loader's data and that no features processor produces stops the job at startup, naming the processor and the column, with the available columns and the closest name. Before, `image_features`, the image Embedding and the gap processors skipped it with a warning on every batch and the job could finish without their features or scores. A column present in some loaders only (an image column of a job that also reads a CSV table) is still skipped, with a warning, in the selections that lack it.
+* **Fixed:** `representativeness` `shannon-entropy` is the entropy (natural log) of the observed counts per bin, as documented: data concentrated in a few bins scores low, data spread evenly over `b` bins scores up to ln(b). Before, it was the entropy of the expected counts, ln(bins) with the `normal`, `uniform` and `user_provided` targets whatever the data, so the label never changed (the docs also said log₂). Data that follows the target keeps its value (2.30 for 10 bins); other data scores lower and can change label.
+* **Fixed:** `features.compute.max_memory` replaces the root `max_memory` for the features output. Before, it was not read.
+
 ## 2.0.2 — Python 3.11 minimum, Python 3.14 support, dependency refresh
 
 ### Breaking Changes
@@ -136,7 +222,7 @@ This release introduces a consistent configuration with Pydantic models and vali
 
 * Tests refactored to reduce cognitive complexity
 * Synthetic data generated by tests at runtime, replacing 36 stale LFS-tracked test data files (parquet + JPGs).
-* Type checking improvments.
+* Type checking improvements.
 * Removed LFS caching steps from CI workflows.
 * Cleaned up legacy CLI tests, stale example configs, and outdated documentation.
 
@@ -342,7 +428,7 @@ This release is dedicated to rename dqm-ml-pipeline as sqm-ml-job, correct secur
 * Other version change associate to uv sync --upgrade
   * default package version used for development and test upgraded, but without increasing min value dependencies
 
-* Remove dependency needed for test from default installation, only install when targetted nox command are executed
+* Remove dependency needed for test from default installation, only install when targeted nox command are executed
 
 * github-code-quality[bot] findings
   * SECURITY.md update
@@ -350,7 +436,7 @@ This release is dedicated to rename dqm-ml-pipeline as sqm-ml-job, correct secur
 
 * add default issues template to github workflow
 
-* documentation presentation improvment
+* documentation presentation improvement
   * Add light/dark mode
   * Add dynamic horizontal size for content
   * Disable expand by default in navigation

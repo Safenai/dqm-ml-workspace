@@ -12,10 +12,15 @@ Not sure which metric you need? Use this guide:
 |-------------------|--------------------|-----------------|------------|
 | **Find missing values** | **Metrics** | [Completeness](metrics/completeness.md) | Low (CPU only) |
 | **Check if data matches a distribution** | **Metrics** | [Representativeness](metrics/representativeness.md) | Low (CPU only) |
+| **Describe columns as histograms** | **Metrics** | [Distribution](metrics/distribution.md) | Low (CPU only) |
 | **Measure category diversity** | **Metrics** | [Diversity](metrics/diversity.md) | Low (CPU only) |
 | **Compare train/test distributions** | **Gap** | [Domain Gap](metrics/domain_gap.md) | High (requires PyTorch) |
 | **Check image quality** | **Features** | [Visual Features](metrics/visual_features.md) | Medium (CPU only) |
 | **Generate image embeddings** | **Features** | [Embedding Features](metrics/features_embeddings.md) | High (requires PyTorch) |
+| **Reduce columns or an embedding with a PCA computed elsewhere** | **Features** | [PCA Encoder](metrics/pca.md) | Low (CPU only) |
+| **Compare the vocabulary of text columns** | **Metrics** + **Features** + **Gap** | [Text Tokens Encoder](metrics/text_tokens.md) or [Text Hashing Encoder](metrics/text_hashing.md) + [Domain Gap](metrics/domain_gap.md) | Low (CPU only; the gap uses PyTorch) |
+| **Compare the meaning of text columns** | **Features** + **Gap** | [Text Embedding Encoder](metrics/text_embedding.md) + [Domain Gap](metrics/domain_gap.md) | High (requires PyTorch; downloads a model) |
+| **Place data on a 2-D t-SNE map for viewing** | **Features** | [t-SNE Encoder](metrics/tsne.md) (map built with openTSNE) | Low to medium (CPU only) |
 
 ### Complexity Guide
 
@@ -30,6 +35,7 @@ Each metric is based on established statistical methods:
 **Metrics Interface:**
 - **Completeness**: Ratio of non-null values
 - **Representativeness**: χ² (Chi-Square), KS (Kolmogorov-Smirnov), Shannon Entropy, GRTE
+- **Distribution**: Fixed-range histograms
 - **Diversity**: Simpson, Gini-Simpson, Shannon Entropy, Richness
 
 **Gap Interface:**
@@ -38,6 +44,11 @@ Each metric is based on established statistical methods:
 **Features Interface:**
 - **Visual Features**: Laplacian variance, histogram entropy
 - **Embedding Features**: Pre-trained ResNet embeddings
+- **PCA Encoder**: Projection on PCA components given inline (mean, components, optional scale and whitening)
+- **Text Tokens Encoder**: Per-text token frequencies over the whole vocabulary of a Hugging Face tokenizer
+- **Text Hashing Encoder**: scikit-learn `HashingVectorizer`: hashed word or character n-gram counts
+- **Text Embedding Encoder**: Sentence embeddings of a pinned pretrained model (sentence-transformers)
+- **t-SNE Encoder**: Placement of rows on a pickled openTSNE map (openTSNE `transform`)
 
 ## Available Metrics by Interface
 
@@ -46,7 +57,8 @@ Each metric is based on established statistical methods:
 These are the most commonly used metrics for tabular data quality:
 
 - **[Completeness](metrics/completeness.md)** - Checks for missing/null values in your data
-- **[Representativeness](metrics/representativeness.md)** - Validates that data follows an expected distribution (Normal, Uniform)
+- **[Representativeness](metrics/representativeness.md)** - Validates that data follows an expected distribution (Normal, Uniform, or a reference histogram copied from the Distribution output)
+- **[Distribution](metrics/distribution.md)** - Computes per-column histograms on declared ranges, written to the metrics output
 - **[Diversity](metrics/diversity.md)** - Measures category diversity via Simpson, Gini-Simpson, Shannon, and Richness indices
 
 Package: `dqm-ml-core` | Entry Point: `dqm_ml.metrics`
@@ -57,8 +69,13 @@ For extracting feature columns from data:
 
 - **[Visual Features](metrics/visual_features.md)** - Extracts image quality indicators like brightness, contrast, sharpness, and entropy
 - **[Embedding Features](metrics/features_embeddings.md)** - Generates vector embeddings from images (e.g., ResNet-50) for downstream analysis
+- **[PCA Encoder](metrics/pca.md)** - Projects columns or an embedding on principal components given inline
+- **[Text Tokens Encoder](metrics/text_tokens.md)** - Turns texts into token frequencies over the vocabulary of a Hugging Face tokenizer
+- **[Text Hashing Encoder](metrics/text_hashing.md)** - Turns texts into hashed n-gram counts of a chosen width (scikit-learn `HashingVectorizer`)
+- **[Text Embedding Encoder](metrics/text_embedding.md)** - Turns texts into sentence embeddings of a pinned French model, to compare their meaning
+- **[t-SNE Encoder](metrics/tsne.md)** - Places the rows of any selection on a t-SNE map built with openTSNE, for viewing
 
-Packages: `dqm-ml-images`, `dqm-ml-pytorch` | Entry Point: `dqm_ml.features`
+Packages: `dqm-ml-core`, `dqm-ml-images`, `dqm-ml-pytorch`, `dqm-ml-encoders` | Entry Point: `dqm_ml.features`
 
 ### Gap Interface (`dqm_ml.gap`)
 
@@ -73,7 +90,7 @@ Package: `dqm-ml-pytorch` | Entry Point: `dqm_ml.gap`
 Each metric is configured under its corresponding interface in your YAML config:
 
 - `features:` — Visual Features, Embedding Features
-- `metrics:` — Completeness, Representativeness, Diversity
+- `metrics:` — Completeness, Representativeness, Diversity, Distribution
 - `gap:` — Domain Gap
 
 See the [Configuration Guide](configuration/overview.md) for details.

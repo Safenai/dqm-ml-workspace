@@ -1,4 +1,4 @@
-"""Pipeline config builder for multi-processor integration tests.
+"""Pipeline config builder for multi-processor end-to-end tests.
 
 Provides a dict-based config builder that constructs full pipeline YAML
 configs with arbitrary processor combinations and root key orderings.
@@ -233,7 +233,7 @@ def make_loader(
     data_path: str,
     name: str = "source_dataset",
     batch_size: int = 100,
-    sample_path_column: str | None = None,
+    decoder_column: str | None = None,
     split: dict[str, Any] | None = None,
     filters: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
@@ -243,7 +243,7 @@ def make_loader(
         data_path: Path to the input parquet file.
         name: Loader name.
         batch_size: Batch size.
-        sample_path_column: If set, adds ``sample_path`` entry.
+        decoder_column: If set, adds an image ``decoders`` entry for this column.
         split: Split config dict, e.g. ``{"by": "source", "values": ["studio", "outdoor", "zoo"]}``.
         filters: List of filter configs, e.g. ``[{"column": "source", "values": ["outdoor"]}]``.
 
@@ -256,8 +256,8 @@ def make_loader(
         "path": data_path,
         "batch_size": batch_size,
     }
-    if sample_path_column:
-        loader["sample_path"] = [{"column": sample_path_column}]
+    if decoder_column:
+        loader["decoders"] = [{"column": decoder_column, "type": "image"}]
     if split:
         loader["split"] = split
     if filters:
@@ -321,7 +321,7 @@ def build_pipeline_config(
         elif key in ("storage", "compute", "errors"):
             config[key] = {}
 
-    config_dir = Path(output_dir).parent.parent / "integration" / "fixtures" / "config" / "generated"
+    config_dir = Path(output_dir).parent.parent / "e2e" / "fixtures" / "config" / "generated"
     config_dir.mkdir(parents=True, exist_ok=True)
     config_path = config_dir / f"{config_name}.yaml"
     with config_path.open("w") as f:

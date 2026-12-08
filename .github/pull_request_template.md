@@ -9,5 +9,5 @@
 ## Checklist before requesting a review
 
 - [ ] I have performed a self-review of my code
-- [ ] I All tests pass
-- [ ] I have checked that Black, Flake8, Prettier and Cspell are passing
+- [ ] All tests pass
+- [ ] I have checked that ruff, mypy and cspell pass (`mise code_quality` and `mise spell`)

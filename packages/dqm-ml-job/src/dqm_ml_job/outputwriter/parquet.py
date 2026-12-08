@@ -4,6 +4,8 @@ This module contains the ParquetOutputWriter class that writes
 metrics and features to Parquet files.
 """
 
+from collections import Counter
+import json
 import logging
 import os
 from pathlib import Path
@@ -14,19 +16,26 @@ from dqm_ml_core.models.outputs import ParquetOutputConfig
 import pyarrow as pa
 import pyarrow.parquet as pq
 
+from dqm_ml_job.outputwriter.metric_columns import build_metric_column
 from dqm_ml_job.utils.s3 import get_s3_filesystem
 
 logger = logging.getLogger(__name__)
 
 
+ID_COLUMNS_METADATA = b"dqm_ml.id_columns"
+"""Metadata key of the loader → ``id_column`` map in a features output file."""
+
+
+def _is_dunder(name: str) -> bool:
+    """Return True for internal ``__name__`` channel keys."""
+    return name.startswith("__") and name.endswith("__")
+
+
 class ParquetOutputWriter:
-    """
-    Output writer that saves processed features to a Parquet file.
-    """
+    """Output writer that saves processed features to a Parquet file."""
 
     def __init__(self, name: str, config: dict[str, Any] | None = None):
-        """
-        Initialize a ParquetOutputWriter.
+        """Initialize a ParquetOutputWriter.
 
         Args:
             name: Unique name for this output writer.
@@ -48,51 +57,79 @@ class ParquetOutputWriter:
         self.s3_filesystem = None
 
         self._accumulate = "{}" not in self.path_pattern
-        self._accumulated_features: dict[str, list[pa.Array]] = {}
+        self._accumulated_tables: list[pa.Table] = []
+        self.id_columns: dict[str, str] = {}
+        """Loader name → its ``id_column``, written in the file metadata."""
+        self.bucket_name = None
         storage_cfg = cfg.storage
         if storage_cfg:
             storage_config = StorageConfig.model_validate(storage_cfg)
             if storage_config.type == "s3":
                 self.s3_filesystem = get_s3_filesystem(storage_config)
+                self.bucket_name = storage_config.bucket
 
-    @staticmethod
-    def _collect_metric(metric_name: str, metrics_dict: dict[str, dict[str, Any]], keys: list[str]) -> pa.Array | None:
-        values = []
-        for key in keys:
-            val = metrics_dict[key][metric_name]
-            if isinstance(val, pa.FixedSizeListArray):
-                return None
-            if isinstance(val, pa.Array):
-                values.extend(val.to_pylist())
-            else:
-                values.append(val)
-        return pa.array(values)
-
-    def write_metrics_dict(self, metrics_dict: dict[str, dict[str, Any]]) -> None:
+    def write_metrics_dict(self, metrics_dict: dict[str, dict[str, dict[str, Any]]]) -> None:
         """Aggregate and write dataset-level metrics for all selections.
 
+        One row per selection. The columns are the union of the metric names
+        of every selection, in first-seen order; a selection without a
+        metric gets a null cell. List values (histograms, fits) become list
+        columns (see :func:`~dqm_ml_job.outputwriter.metric_columns.build_metric_column`);
+        internal ``__name__`` keys are never written.
+
         Args:
-            metrics_dict: Map of selection names to their computed
-                metric dictionaries.
+            metrics_dict: Map of selection names to their per-processor
+                metric subtrees ({processor name: {metric: value}}).
         """
         if len(metrics_dict) <= 0:
             return
         logger.debug(f"Writing metrics for the {len(metrics_dict)} data selections")
         keys = list(metrics_dict.keys())
-        metric_names = list(metrics_dict[keys[0]].keys())
+        flat = {sel: self._flatten_selection_metrics(subtrees) for sel, subtrees in metrics_dict.items()}
+        metric_names = list(dict.fromkeys(name for sel in keys for name in flat[sel]))
         metrics_table = {"selection": pa.array(keys)}
         for metric_name in metric_names:
-            if metric_name.startswith("__") and metric_name.endswith("__"):
-                continue
-            col = self._collect_metric(metric_name, metrics_dict, keys)
-            if col is not None:
-                metrics_table[metric_name] = col
+            metrics_table[metric_name] = build_metric_column([flat[sel].get(metric_name) for sel in keys])
         self.write_table("", metrics_table)
+
+    @staticmethod
+    def _flatten_selection_metrics(subtrees: dict[str, dict[str, Any]]) -> dict[str, Any]:
+        """Flatten per-processor metric subtrees into a single-level mapping.
+
+        Internal ``__name__`` channels are dropped.  A metric name emitted
+        by a single processor keeps its name (single-processor output is
+        unchanged); a name emitted by several processors — e.g.
+        ``_metadata`` from both Completeness and Representativeness — is
+        prefixed with the processor name (leading marker underscores are
+        dropped: ``_metadata`` becomes ``{processor}_metadata``) so
+        neither value is silently lost.
+
+        Args:
+            subtrees: Per-processor metric dictionaries for one selection.
+
+        Returns:
+            Flat metric dictionary for the selection.
+        """
+        counts: Counter[str] = Counter()
+        for metrics in subtrees.values():
+            counts.update(k for k in metrics if not _is_dunder(k))
+        flat: dict[str, Any] = {}
+        for proc_name, metrics in subtrees.items():
+            for metric_name, value in metrics.items():
+                if _is_dunder(metric_name):
+                    continue
+                key = f"{proc_name}_{metric_name.lstrip('_')}" if counts[metric_name] > 1 else metric_name
+                flat[key] = value
+        return flat
 
     def _format_filename(self, path_pattern: str, part: int | None = None) -> str:
         """Format the output filename from the path pattern and optional part."""
         if part is None:
             return self.path_pattern.format(path_pattern, "")
+        if self.path_pattern.count("{}") == 1 and part > 0:
+            # No placeholder for the part: later parts get a suffix instead of overwriting the first.
+            name = Path(self.path_pattern.format(path_pattern))
+            return str(name.with_name(f"{name.stem}-{part}{name.suffix}"))
         return self.path_pattern.format(path_pattern, part)
 
     def _write_local(self, table: pa.Table, filename: str) -> None:
@@ -120,20 +157,17 @@ class ParquetOutputWriter:
             features_array: Map of column names to pyarrow Arrays.
             part: Optional partition index for chunked output.
         """
-
         for key in self.columns:
             if key not in features_array:
                 logger.error(f"Missing {key} in features for output")
 
-        # Accumulate mode: buffer features for a single flush at the end
+        table = pa.table(features_array)
+        # Accumulate mode: buffer the tables for a single flush at the end
         if self._accumulate:
-            for k, v in features_array.items():
-                if isinstance(v, pa.ChunkedArray):
-                    v = v.combine_chunks()
-                self._accumulated_features.setdefault(k, []).append(v)
+            self._accumulated_tables.append(table)
             return
 
-        table = pa.table(features_array)
+        table = self._with_metadata(table)
         filename = self._format_filename(path_pattern, part)
         if self.s3_filesystem is not None:
             self._write_to_s3(table, filename)
@@ -147,11 +181,11 @@ class ParquetOutputWriter:
         Does nothing if there are no accumulated features or if not
         in accumulate mode.
         """
-        if not self._accumulated_features:
+        if not self._accumulated_tables:
             return
 
-        final = {k: pa.concat_arrays(v) for k, v in self._accumulated_features.items()}
-        table = pa.table(final)
+        # Selections may differ in columns (each loader keeps its id column name): missing ones are null.
+        table = self._with_metadata(pa.concat_tables(self._accumulated_tables, promote_options="default"))
         filename = self.path_pattern
 
         if self.s3_filesystem is not None:
@@ -161,7 +195,16 @@ class ParquetOutputWriter:
         else:
             self._write_local(table, filename)
 
-        self._accumulated_features.clear()
+        self._accumulated_tables.clear()
+
+    def _with_metadata(self, table: pa.Table) -> pa.Table:
+        """Add the loader → id column map to the table metadata."""
+        extra = {}
+        if self.id_columns:
+            extra[ID_COLUMNS_METADATA] = json.dumps(self.id_columns).encode()
+        if not extra:
+            return table
+        return table.replace_schema_metadata({**(table.schema.metadata or {}), **extra})
 
     def _get_s3_path(self, file_path: str) -> str:
         """Construct an S3 path by combining the bucket name with a file path.
@@ -172,7 +215,9 @@ class ParquetOutputWriter:
         Returns:
             str: The full S3 path in format "bucket_name/file_path".
         """
-        bucket_name = os.getenv("S3_BUCKET_NAME", "")
+        bucket_name = self.bucket_name
+        if bucket_name is None:
+            bucket_name = os.getenv("S3_BUCKET_NAME", "")
         return bucket_name + "/" + file_path
 
     def _write_to_s3(self, table: pa.Table, filename: str) -> None:

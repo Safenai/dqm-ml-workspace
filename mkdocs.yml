@@ -162,9 +162,18 @@ nav:
     - Overview: metrics.md
     - Completeness : metrics/completeness.md
     - Diversity : metrics/diversity.md
+    - Distribution : metrics/distribution.md
     - Domain gap : metrics/domain_gap.md
     - Representativeness : metrics/representativeness.md
+  - Features and encoders:
     - Visual features : metrics/visual_features.md
+    - Image embeddings : metrics/features_embeddings.md
+    - Encoders:
+      - PCA : metrics/pca.md
+      - t-SNE : metrics/tsne.md
+      - Text tokens : metrics/text_tokens.md
+      - Text hashing : metrics/text_hashing.md
+      - Text embedding : metrics/text_embedding.md
   - Tutorials and Examples:
     - Fictive Scenario:
       - Overview: examples/overview.md
@@ -198,6 +207,7 @@ nav:
       - Job: packages/dqm-ml-job.md
       - Images: packages/dqm-ml-images.md
       - PyTorch: packages/dqm-ml-pytorch.md
+      - Encoders: packages/dqm-ml-encoders.md
       - CLI: packages/dqm-ml.md
     - Pytest Report: reports/pytest/pytest_report.html
     - Coverage: reports/htmlcov/coverage_report.html

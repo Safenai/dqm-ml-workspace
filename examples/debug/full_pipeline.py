@@ -3,21 +3,16 @@
 from pathlib import Path
 import sys
 
+from dqm_ml_core import CompletenessProcessor, DiversityProcessor, RepresentativenessProcessor
 from dqm_ml_images.visual_features import VisualFeaturesProcessor
+from dqm_ml_job.dataloaders import ParquetDataLoader
+from dqm_ml_job.job import DatasetJob
+from dqm_ml_job.outputwriter import ParquetOutputWriter
 from dqm_ml_pytorch.domain_gap import DomainGapProcessor
 from dqm_ml_pytorch.image_embedding import ImageEmbeddingProcessor
 import numpy as np
 import pandas as pd
 import pyarrow as pa
-
-from dqm_ml_core import (
-    CompletenessProcessor,
-    DiversityProcessor,
-    RepresentativenessProcessor,
-)
-from dqm_ml_job.dataloaders import ParquetDataLoader
-from dqm_ml_job.job import DatasetJob
-from dqm_ml_job.outputwriter import ParquetOutputWriter
 
 # ── Monkey-patch RepresentativenessProcessor for debugging ──────────────────
 _orig_compute_chi_square = RepresentativenessProcessor._compute_chi_square_metric
@@ -244,7 +239,7 @@ mmd = DomainGapProcessor(
     },
 )
 
-wass = DomainGapProcessor(
+wasserstein = DomainGapProcessor(
     name="wasserstein_gap",
     config={
         "columns": {"input": ["image_bytes_embedding"]},
@@ -254,7 +249,7 @@ wass = DomainGapProcessor(
 
 feature_processors = {"vf": vf, "emb": emb}
 metric_processors = {"comp": comp, "div": div, "rep": rep}
-gap_processors = {"fid": fid, "mmd": mmd, "wass": wass}
+gap_processors = {"fid": fid, "mmd": mmd, "wasserstein": wasserstein}
 
 # ── 4. OutputWriters ───────────────────────────────────────────────────────
 print("Creating output writers ...")
@@ -332,28 +327,28 @@ feat_labels = ["Luminosity", "Contrast", "Blur", "Entropy"]
 sel_labels = [s.replace("animals_", "") for s in metrics["selection"]]
 
 print("\np-value matrix:")
-pval_rows = {}
-nlog_rows = {}
-interp_rows = {}
+p_value_rows = {}
+neg_log_p_value_rows = {}
+interpretation_rows = {}
 for feat, label in zip(feat_names, feat_labels, strict=True):
-    pcol = f"image_bytes_{feat}_chi-square_p_value"
-    icol = f"image_bytes_{feat}_chi-square_interpretation"
-    raw = metrics[pcol].values
-    interp = metrics[icol].values
-    pval_rows[label] = raw
-    nlog_rows[label] = -np.log10(raw.astype(float))
-    interp_rows[feat] = interp
+    p_value_column = f"image_bytes_{feat}_chi-square_p_value"
+    interpretation_column = f"image_bytes_{feat}_chi-square_interpretation"
+    raw = metrics[p_value_column].values
+    interpretation = metrics[interpretation_column].values
+    p_value_rows[label] = raw
+    neg_log_p_value_rows[label] = -np.log10(raw.astype(float))
+    interpretation_rows[feat] = interpretation
 
-pval_df = pd.DataFrame(pval_rows, index=sel_labels).T
-print(pval_df.to_markdown(floatfmt=".4g"))
+p_value_df = pd.DataFrame(p_value_rows, index=sel_labels).T
+print(p_value_df.to_markdown(floatfmt=".4g"))
 
 print("\n-log10(p-value) matrix:")
-nlog_df = pd.DataFrame(nlog_rows, index=sel_labels).T
-print(nlog_df.to_markdown(floatfmt=".2f"))
+neg_log_p_value_df = pd.DataFrame(neg_log_p_value_rows, index=sel_labels).T
+print(neg_log_p_value_df.to_markdown(floatfmt=".2f"))
 
 print("\nInterpretation matrix:")
-interp_df = pd.DataFrame(interp_rows, index=sel_labels).T
-print(interp_df.to_markdown())
+interpretation_df = pd.DataFrame(interpretation_rows, index=sel_labels).T
+print(interpretation_df.to_markdown())
 
 # Check for NaN or insufficient_bins
 print("\n" + "=" * 72)
@@ -362,16 +357,16 @@ print("=" * 72)
 has_nan = False
 has_insufficient = False
 for feat in feat_names:
-    pcol = f"image_bytes_{feat}_chi-square_p_value"
-    icol = f"image_bytes_{feat}_chi-square_interpretation"
+    p_value_column = f"image_bytes_{feat}_chi-square_p_value"
+    interpretation_column = f"image_bytes_{feat}_chi-square_interpretation"
     for _, row in metrics.iterrows():
-        pval = row[pcol]
-        interp = row[icol]
+        p_value = row[p_value_column]
+        interpretation = row[interpretation_column]
         sel = row["selection"]
-        if pd.isna(pval):
-            print(f"  ❌ {sel}/{feat}: p-value = NaN  (interpretation = {interp})")
+        if pd.isna(p_value):
+            print(f"  ❌ {sel}/{feat}: p-value = NaN  (interpretation = {interpretation})")
             has_nan = True
-        if interp == "insufficient_bins":
+        if interpretation == "insufficient_bins":
             print(f"  ❌ {sel}/{feat}: insufficient_bins")
             has_insufficient = True
 

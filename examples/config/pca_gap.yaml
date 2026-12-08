@@ -1,0 +1,79 @@
+# yaml-language-server: $schema=../../docs/schema/config.json
+## PCA — project, then measure the gap
+##
+## Projects four quality scores on principal components computed once on
+## the training split, whitened (each component divided by its spread), and
+## measures the domain gap between the train and test splits on the
+## projection, with `cmd` and `mmd_linear`. The test split is brighter and
+## more contrasted than the training split: both gaps see it.
+##
+## All four components are kept: a gap after PCA only sees the shifts inside
+## the kept components (see docs/metrics/pca.md). The output column is named
+## after the processor (`project_quality`).
+##
+## The `encoder` values come from scikit-learn, fitted on the training rows
+## of tabular.parquet; redo it if examples/script/generate_data.py changes:
+##
+##     import pyarrow.parquet as pq
+##     from sklearn.decomposition import PCA
+##     from sklearn.preprocessing import StandardScaler
+##     columns = ["brightness", "contrast", "sharpness", "quality_score"]
+##     table = pq.read_table("examples/data/tabular.parquet").to_pandas()
+##     X = table[table.split == "train"][columns].to_numpy()
+##     scaler = StandardScaler().fit(X)
+##     pca = PCA(whiten=True).fit(scaler.transform(X))
+##     mean = scaler.mean_ + scaler.scale_ * pca.mean_
+##     # scale = scaler.scale_, components = pca.components_,
+##     # explained_variance = pca.explained_variance_ (rounded to 4 decimals)
+##
+## Usage:
+##     dqm-ml process -p examples/config/pca_gap.yaml
+##
+## Requires dqm-ml-encoders (pip install "dqm-ml[encoders]").
+
+---
+
+dataloaders:
+  loaders:
+    - name: data
+      type: parquet
+      path: examples/data/tabular.parquet
+      id_column: sample_id
+      batch_size: 50000
+      split:
+        by: split
+        values: [train, test]
+
+features:
+  processors:
+    - name: project_quality
+      type: pca
+      columns:
+        input: [brightness, contrast, sharpness, quality_score]   # in the order of the fit
+      encoder:
+        mean: [0.5004, 0.2862, 0.5003, 0.498]
+        scale: [0.2231, 0.1589, 0.3107, 0.3108]
+        components:
+          - [-0.5048, -0.5334, 0.2911, 0.6131]
+          - [0.4923, -0.3783, 0.735, -0.2727]
+          - [-0.4942, 0.6176, 0.5928, -0.1511]
+          - [0.5085, 0.4369, 0.1537, 0.7259]
+        whiten: true
+        explained_variance: [1.0086, 1.0015, 0.9961, 0.9938]
+
+gap:
+  outputs:
+    path: examples/outputs/pca_gap.parquet
+  processors:
+    - name: gap_cmd
+      type: domain_gap
+      columns:
+        input: [project_quality]
+      distance:
+        metric: cmd
+    - name: gap_mmd_linear
+      type: domain_gap
+      columns:
+        input: [project_quality]
+      distance:
+        metric: mmd_linear

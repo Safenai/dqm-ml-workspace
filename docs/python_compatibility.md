@@ -21,12 +21,6 @@ Python 3.10 is no longer supported (end-of-life in October 2026).
 Python 3.11 still requires `typing_extensions.override`, so the codebase keeps
 `typing_extensions` as a dependency until Python 3.11 support is dropped.
 
-### fiftyone
-
-`fiftyone` is only used by the test dependencies to download the COCO dataset.
-The tests import it lazily, so it does not affect normal library usage.
-Newer `fiftyone` releases no longer depend on the legacy `glob2` package.
-
 ## Running Tests by Version
 
 ```bash

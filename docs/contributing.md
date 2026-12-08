@@ -65,11 +65,7 @@ curl -fsSL https://mise.run | bash
 export PATH="$HOME/.local/bin:$PATH"
 ````
 
-[cspell](https://cspell.org/) depends on the [hunspell](https://github.com/hunspell/hunspell) C extension:
-
-```bash
-sudo apt install libhunspell-dev
-```
+The spell check runs [cspell](https://cspell.org/) through `npx`, so it needs [Node.js](https://nodejs.org/) (version 20 or later).
 
 
 ```bash
@@ -128,7 +124,7 @@ mise test_custom -- -k test_representativeness
 
 ### Spell check
 
-Then run:
+[cspell](https://cspell.org/) checks the repository with `cspell.json` and the word lists in `.cspell/`. Add a correct word it flags to `.cspell/project-words.txt` (names specific to this project) or `.cspell/general-words.txt` (other terms):
 
 ```bash
 mise spell
@@ -162,6 +158,8 @@ The package READMEs provide detailed step-by-step guides:
 | **Gap Processor** | [`dqm-ml-pytorch/README.md`](../packages/dqm-ml-pytorch/README.md#adding-a-custom-gap-metric) |
 | **DataLoader** plugin | [`dqm-ml-job/README.md`](../packages/dqm-ml-job/README.md#adding-a-custom-dataloader) |
 | **OutputWriter** plugin | [`dqm-ml-job/README.md`](../packages/dqm-ml-job/README.md#adding-a-custom-outputwriter) |
+
+After changing a configuration model (a new processor, key or allowed value), regenerate the configuration schema with `uv run python scripts/generate_schema.py` and commit the updated `docs/schema/config.json`.
 
 ## Add Tests
 
