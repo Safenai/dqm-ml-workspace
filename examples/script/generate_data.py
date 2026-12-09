@@ -1,6 +1,6 @@
 """Generate synthetic parquet data for DQM-ML examples.
 
-Produces two datasets:
+Produces five datasets and a t-SNE map:
 
 1. ``large_test_2m.parquet``  (2M rows)
    Tabular metadata with quality scores, class labels, and NaN values.
@@ -8,6 +8,29 @@ Produces two datasets:
 2. ``samples_with_images.parquet``  (1200 rows)
     Small synthetic images (32x32 PNG bytes) with metadata for visual-features,
    embeddings, and domain-gap examples.
+
+3. ``texts.parquet``  (3000 rows)
+   Short synthetic incident reports in English, split train/test/val, for
+   the tokenizer examples. ``test`` follows the training vocabulary;
+   ``val`` mentions sensors and calibration more often and uses words the
+   training reports never use.
+
+4. ``embeddings.parquet``  (6000 rows)
+   A 16-wide float32 ``embedding`` column of six class clusters, split
+   train/test/val, for the t-SNE examples. ``test`` follows the training
+   clusters; half of ``val`` comes from a seventh cluster absent from the
+   training rows.
+
+5. ``tabular.parquet``  (100,000 rows)
+   Null-free tabular metadata, split train/test, with the column names and
+   ranges of ``large_test_2m``, for the PCA and gap examples. ``test`` is
+   brighter and more contrasted than ``train`` (photometric shift); blur and
+   sharpness follow the same distribution in both splits (no focus shift).
+
+6. ``tsne_map.pkl``
+   An openTSNE map built on 1,000 training rows of ``embeddings.parquet``,
+   for the t-SNE example. Skipped when openTSNE is not installed
+   (``pip install "dqm-ml[encoders]"``).
 
 Usage::
 
@@ -17,10 +40,12 @@ Run once before using any config in ``examples/config/scenario/``.
 """
 
 import io
+import pickle
 from pathlib import Path
 
 import numpy as np
 import pyarrow as pa
+import pyarrow.compute as pc
 import pyarrow.parquet as pq
 from PIL import Image
 
@@ -177,6 +202,130 @@ def _generate_image_dataset() -> None:
     print(f"Wrote {_IMG_ROWS:,} rows to {path}  ({path.stat().st_size / 1e3:.0f} KB)")
 
 
+# ── Text dataset ─────────────────────────────────────────────────────
+
+_TEXT_ROWS = 1000  # per split
+
+_SUBJECTS = ["the pump", "the valve", "the conveyor", "the motor", "the operator", "the line"]
+_EVENTS = ["stopped", "overheated", "leaked", "was restarted", "made a loud noise", "slowed down"]
+_PLACES = ["in hall a", "near the dock", "on the night shift", "after maintenance", "during the inspection"]
+_ACTIONS = ["no action needed.", "a ticket was opened.", "the part was replaced.", "the area was cleaned."]
+_DRIFT_SUBJECTS = ["the sensor", "the camera", "the calibration rig"]
+_DRIFT_WORDS = ["recalibrated", "firmware", "telemetry", "thermocouple"]
+
+
+def _report(rng: np.random.Generator, drift: bool) -> str:
+    """Return one short report; with ``drift``, sensors, calibration and new words are more frequent."""
+    subjects = _SUBJECTS + (_DRIFT_SUBJECTS * 3 if drift else [])
+    words = [rng.choice(subjects), rng.choice(_EVENTS), rng.choice(_PLACES)]
+    if drift and rng.random() < 0.6:
+        words.append(f"the {rng.choice(_DRIFT_WORDS)} was checked,")
+    words.append(rng.choice(_ACTIONS))
+    return " ".join(str(word) for word in words)
+
+
+def _generate_text_dataset() -> None:
+    path = _OUTPUT_DIR / "texts.parquet"
+    rng = np.random.default_rng(_SEED + 2)
+    splits = ["train", "test", "val"]
+    texts = [_report(rng, drift=split == "val") for split in splits for _ in range(_TEXT_ROWS)]
+    data = {
+        "report_id": np.arange(len(texts), dtype=np.int64),
+        "report_text": texts,
+        "split": np.repeat(splits, _TEXT_ROWS),
+    }
+    pq.write_table(pa.table(data), path)
+    print(f"Wrote {len(texts):,} rows to {path}  ({path.stat().st_size / 1e3:.0f} KB)")
+
+
+# ── Embedding dataset (t-SNE examples) ──────────────────────────────
+
+_EMBEDDING_ROWS = 2_000
+_EMBEDDING_WIDTH = 16
+_EMBEDDING_CLASSES = ["elephant", "lion", "giraffe", "zebra", "rhino", "hippo"]
+
+
+def _generate_embedding_dataset() -> None:
+    path = _OUTPUT_DIR / "embeddings.parquet"
+    rng = np.random.default_rng(_SEED + 3)
+    centres = rng.normal(0.0, 4.0, size=(len(_EMBEDDING_CLASSES) + 1, _EMBEDDING_WIDTH))
+    classes, splits = [], []
+    for split in ("train", "test", "val"):
+        known = _EMBEDDING_ROWS // 2 if split == "val" else _EMBEDDING_ROWS
+        classes += list(rng.choice(_EMBEDDING_CLASSES, size=known))
+        classes += ["unknown"] * (_EMBEDDING_ROWS - known)
+        splits += [split] * _EMBEDDING_ROWS
+    index = [len(_EMBEDDING_CLASSES) if c == "unknown" else _EMBEDDING_CLASSES.index(c) for c in classes]
+    vectors = (centres[index] + rng.normal(0.0, 1.0, size=(len(index), _EMBEDDING_WIDTH))).astype(np.float32)
+    data = {
+        "sample_id": np.arange(len(index), dtype=np.int64),
+        "class_name": classes,
+        "split": splits,
+        "embedding": pa.FixedSizeListArray.from_arrays(pa.array(vectors.reshape(-1)), _EMBEDDING_WIDTH),
+    }
+    pq.write_table(pa.table(data), path)
+    print(f"Wrote {len(index):,} rows to {path}  ({path.stat().st_size / 1e3:.0f} KB)")
+
+
+# ── Null-free tabular dataset ────────────────────────────────────────
+
+_TABULAR_ROWS = 100_000
+
+
+def _generate_null_free_tabular_dataset() -> None:
+    path = _OUTPUT_DIR / "tabular.parquet"
+    rng = np.random.default_rng(_SEED + 4)
+    split = rng.choice(["train", "test"], size=_TABULAR_ROWS, p=[0.7, 0.3])
+    test = split == "test"
+
+    def _beta(train: tuple[float, float], shifted: tuple[float, float]) -> np.ndarray:
+        values = rng.beta(*train, size=_TABULAR_ROWS)
+        values[test] = rng.beta(*shifted, size=int(test.sum()))
+        return values.astype(np.float64)
+
+    # Photometric pair: the test split is shifted (brightness mean +0.1).
+    brightness = _beta((2.0, 2.0), (3.0, 2.0))  # mean 0.50 -> 0.60
+    contrast = _beta((2.0, 5.0), (2.5, 4.5))  # mean 0.29 -> 0.36
+    # Focus pair: same distribution in both splits.
+    blur_score = _beta((0.5, 0.5), (0.5, 0.5))
+    sharpness = _beta((0.8, 0.8), (0.8, 0.8))
+    quality_score = _beta((0.8, 0.8), (0.8, 0.8))
+
+    data = {
+        "sample_id": np.arange(_TABULAR_ROWS, dtype=np.int64),
+        "split": split,
+        "brightness": brightness,
+        "contrast": contrast,
+        "blur_score": blur_score,
+        "sharpness": sharpness,
+        "quality_score": quality_score,
+    }
+    pq.write_table(pa.table(data), path)
+    print(f"Wrote {_TABULAR_ROWS:,} rows to {path}  ({path.stat().st_size / 1e6:.1f} MB)")
+
+
+# ── t-SNE map ────────────────────────────────────────────────────────
+
+_TSNE_MAP_ROWS = 1_000
+
+
+def _generate_tsne_map() -> None:
+    path = _OUTPUT_DIR / "tsne_map.pkl"
+    try:
+        from openTSNE import TSNE
+    except ImportError:
+        print(f'Skipped {path}: openTSNE is not installed (pip install "dqm-ml[encoders]")')
+        return
+    table = pq.read_table(_OUTPUT_DIR / "embeddings.parquet", columns=["split", "embedding"])
+    train = table.filter(pc.equal(table["split"], "train")).slice(0, _TSNE_MAP_ROWS)
+    width = train.schema.field("embedding").type.list_size
+    rows = train["embedding"].combine_chunks().flatten().to_numpy().reshape(-1, width).astype(np.float64)
+    embedding = TSNE(perplexity=30, neighbors="annoy", random_state=_SEED).fit(rows)
+    with path.open("wb") as handle:
+        pickle.dump(embedding, handle)
+    print(f"Wrote a t-SNE map of {len(rows):,} rows (width {width}) to {path}")
+
+
 # ── Entry point ──────────────────────────────────────────────────────
 
 
@@ -184,6 +333,10 @@ def main() -> None:
     _OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     _generate_tabular_dataset()
     _generate_image_dataset()
+    _generate_text_dataset()
+    _generate_embedding_dataset()
+    _generate_null_free_tabular_dataset()
+    _generate_tsne_map()
 
 
 if __name__ == "__main__":

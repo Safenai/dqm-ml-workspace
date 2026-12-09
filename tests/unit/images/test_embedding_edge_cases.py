@@ -9,7 +9,7 @@ from unittest.mock import MagicMock
 
 from dqm_ml_pytorch.image_embedding import ImageEmbeddingProcessor
 import numpy as np
-from PIL import Image
+from PIL import Image, UnidentifiedImageError
 import pyarrow as pa
 import pytest
 import torch
@@ -94,7 +94,7 @@ def test_large_image_transform(huge_image_bytes: bytes) -> None:
 
 
 def test_corrupted_image_bytes(corrupted_bytes: bytes) -> None:
-    """Verify corrupted image bytes returns empty result.
+    """Bytes that are no image format follow ``on_unsupported_format`` (``fail_fast`` by default).
 
     Args:
         corrupted_bytes: Fixture providing invalid image bytes.
@@ -109,8 +109,8 @@ def test_corrupted_image_bytes(corrupted_bytes: bytes) -> None:
     feat_ext.eval = MagicMock()
     proc.feature_extractor = feat_ext
     batch = pa.RecordBatch.from_pydict({"img": pa.array([corrupted_bytes])})
-    result = proc.compute_features(batch)
-    assert result == {}
+    with pytest.raises(UnidentifiedImageError):
+        proc.compute_features(batch)
 
 
 def test_norm_std_zero_produces_inf() -> None:

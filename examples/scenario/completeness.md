@@ -13,6 +13,7 @@ dataloaders:
     - name: source_dataset
       type: parquet
       path: examples/outputs/story_visual_features.parquet
+      id_column: sample_id
       batch_size: 50000
 ```
 

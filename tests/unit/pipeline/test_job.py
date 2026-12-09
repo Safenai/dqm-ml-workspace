@@ -136,22 +136,22 @@ class TestParseMemoryString:
         assert job._parse_memory_string("1gb") == 1024 * 1024 * 1024
 
 
-class TestInjectDataloaderColumn:
-    """Tests for _inject_dataloader_column method."""
+class TestInjectSelectionColumn:
+    """Tests for _inject_selection_column method."""
 
     def test_no_features_output(self):
         """Verify no column added when features_output is None."""
         job = DatasetJob(dataloaders={})
         features = {"col1": pa.array([1, 2])}
-        job._inject_dataloader_column("selection", features)
-        assert "dataloader" not in features
+        job._inject_selection_column("selection", features)
+        assert "selection" not in features
 
     def test_add_dataloader_column_empty_features(self):
         """Verify no column added when features dict is empty."""
         writer = MagicMock()
         job = DatasetJob(dataloaders={}, features_output=writer)
         features = {}
-        job._inject_dataloader_column("selection", features)
+        job._inject_selection_column("selection", features)
         assert features == {}
 
     def test_add_dataloader_column_success(self):
@@ -159,9 +159,9 @@ class TestInjectDataloaderColumn:
         writer = MagicMock()
         job = DatasetJob(dataloaders={}, features_output=writer)
         features = {"col1": pa.array([1, 2])}
-        job._inject_dataloader_column("selection", features)
-        assert "dataloader" in features
-        assert features["dataloader"].to_pylist() == ["selection", "selection"]
+        job._inject_selection_column("selection", features)
+        assert "selection" in features
+        assert features["selection"].to_pylist() == ["selection", "selection"]
 
 
 class TestBuildDependencyGraph:
@@ -227,7 +227,7 @@ class TestDebugLogging:
         mock_metric.compute_batch_metric.return_value = {"bm": pa.array([1.0])}
         batch = pa.RecordBatch.from_pydict({"col": pa.array([1.0])})
         with caplog.at_level(logging.DEBUG):
-            DatasetJob._process_batch(batch, [mock_metric], [mock_metric], [])
+            DatasetJob(dataloaders={})._process_batch(batch, [mock_metric], [mock_metric], [])
         assert "Available batch_metrics" in caplog.text
         assert "features" in caplog.text
 
@@ -279,3 +279,156 @@ class TestMaybeFlushFeatures:
         )
         assert result == 0
         assert "col1" in features_accumulator
+
+
+class TestComputeDeltaMetricsPairs:
+    """The resolved selection pairs drive the delta rows of _compute_delta_metrics."""
+
+    _SELECTIONS = ["gapsrc_a", "gapsrc_b", "gapsrc_c"]
+    _METRICS = {name: {"gap_mock": {"m": 1.0}} for name in _SELECTIONS}
+
+    def _make_processor(self):
+        """Return a mock gap processor producing a single delta metric."""
+        proc = MagicMock(spec=GapProcessor)
+        proc.name = "gap_mock"
+        proc.compute_delta.return_value = {"mmd": 0.5}
+        return proc
+
+    def test_no_pairs_computes_all_combinations(self):
+        """Without resolved pairs, every unique pair is computed (C(3,2) = 3)."""
+        job = DatasetJob(dataloaders={})
+        table = job._compute_delta_metrics([self._make_processor()], self._METRICS)
+        assert table.num_rows == 3
+
+    def test_pairs_restrict_rows(self):
+        """Only the given pair gets a delta row, with its source and target."""
+        job = DatasetJob(dataloaders={})
+        table = job._compute_delta_metrics([self._make_processor()], self._METRICS, [("gapsrc_a", "gapsrc_c")])
+        row = table.to_pydict()
+        assert row["selection_source"] == ["gapsrc_a"]
+        assert row["selection_target"] == ["gapsrc_c"]
+
+
+class TestProcessorIsolation:
+    """Tests for per-processor namespaced metric accumulation (processor isolation)."""
+
+    def test_process_batch_namespaces_metrics_per_processor(self):
+        """Verify batch metrics are keyed by processor name, never merged."""
+        mock_metric = MagicMock(spec=MetricsProcessor)
+        mock_metric.name = "metrics_a"
+        mock_metric.select_columns.return_value = {}
+        mock_metric.compute_batch_metric.return_value = {"count": pa.array([1])}
+        mock_gap = MagicMock(spec=GapProcessor)
+        mock_gap.name = "gap_b"
+        mock_gap.select_features.return_value = {}
+        mock_gap.compute_batch_metric.return_value = {"count": pa.array([2])}
+        batch = pa.RecordBatch.from_pydict({"col": pa.array([1.0])})
+
+        _, batch_metrics = DatasetJob(dataloaders={})._process_batch(
+            batch, [mock_metric, mock_gap], [mock_metric], [mock_gap]
+        )
+
+        assert set(batch_metrics) == {"metrics_a", "gap_b"}
+        assert batch_metrics["metrics_a"]["count"].to_pylist() == [1]
+        assert batch_metrics["gap_b"]["count"].to_pylist() == [2]
+
+    def test_compute_selection_metrics_passes_own_subtree(self):
+        """Verify each processor's compute() receives only its own subtree."""
+        job = DatasetJob(dataloaders={})
+        mock_metric = MagicMock(spec=MetricsProcessor)
+        mock_metric.name = "metrics_a"
+        mock_metric.compute.return_value = {"score": 1.0}
+        batches_metrics = {"metrics_a": {"count": pa.array([1])}, "gap_b": {"count": pa.array([2])}}
+        subtree = batches_metrics["metrics_a"]
+
+        out = job._compute_selection_metrics("sel1", batches_metrics, [mock_metric])
+
+        assert mock_metric.compute.call_args.kwargs["batch_metrics"] is subtree
+        assert out == {"metrics_a": {"score": 1.0}}
+
+    def test_build_pair_tables_passes_own_subtree_and_prefixes_columns(self):
+        """Verify delta subtrees and processor-name prefixes with two gap processors."""
+        job = DatasetJob(dataloaders={})
+        gap_a, gap_b = MagicMock(spec=GapProcessor), MagicMock(spec=GapProcessor)
+        gap_a.name = "gap_a"
+        gap_a.compute_delta.return_value = {"mmd": 0.1}
+        gap_b.name = "gap_b"
+        gap_b.compute_delta.return_value = {"mmd": 0.2}
+        src = {"gap_a": {"s": 1}, "gap_b": {"s": 2}}
+        tgt = {"gap_a": {"s": 3}, "gap_b": {"s": 4}}
+
+        tables = job._build_pair_tables("src", "tgt", src, tgt, [gap_a, gap_b])
+
+        gap_a.compute_delta.assert_called_once_with({"s": 1}, {"s": 3})
+        gap_b.compute_delta.assert_called_once_with({"s": 2}, {"s": 4})
+        assert "gap_a_mmd" in tables[0].column_names
+        assert "gap_b_mmd" in tables[1].column_names
+        assert "mmd" not in tables[0].column_names
+        assert "mmd" not in tables[1].column_names
+
+    def test_build_pair_tables_single_processor_keeps_column_names(self):
+        """Verify single-processor configs keep today's unprefixed columns."""
+        job = DatasetJob(dataloaders={})
+        gap_a = MagicMock(spec=GapProcessor)
+        gap_a.name = "gap_a"
+        gap_a.compute_delta.return_value = {"mmd": 0.1}
+
+        tables = job._build_pair_tables("src", "tgt", {"gap_a": {"s": 1}}, {"gap_a": {"s": 3}}, [gap_a])
+
+        assert "mmd" in tables[0].column_names
+        assert "gap_a_mmd" not in tables[0].column_names
+
+
+class TestConfigTimeValidation:
+    """Tests for the config-time uniqueness checks in DatasetJob.__init__."""
+
+    @staticmethod
+    def _mock_metrics_processor() -> MagicMock:
+        mock = MagicMock(spec=MetricsProcessor)
+        mock.needed_columns.return_value = []
+        mock.generated_metrics.return_value = []
+        return mock
+
+    def test_duplicate_processor_names_across_sections_raise(self):
+        """Verify a name reused across two sections fails with guidance."""
+        mock = self._mock_metrics_processor()
+        with pytest.raises(ValueError, match="used in both the 'metrics' and 'gap' sections"):
+            DatasetJob(dataloaders={}, metrics_processors={"dup": mock}, gap_processors={"dup": mock})
+
+    def test_duplicate_generated_columns_raise(self):
+        """Verify two features processors emitting one column fail with guidance."""
+        fuse_a = MagicMock(spec=FeaturesProcessor)
+        fuse_a.needed_columns.return_value = []
+        fuse_a.generated_features.return_value = ["emb"]
+        fuse_a.generated_columns.return_value = ["emb"]
+        fuse_b = MagicMock(spec=FeaturesProcessor)
+        fuse_b.needed_columns.return_value = []
+        fuse_b.generated_features.return_value = ["emb"]
+        fuse_b.generated_columns.return_value = ["emb"]
+
+        with pytest.raises(ValueError, match="'fuse_a' and 'fuse_b' both generate the column 'emb'"):
+            DatasetJob(dataloaders={}, features_processors={"fuse_a": fuse_a, "fuse_b": fuse_b})
+
+
+class TestInjectCompute:
+    """The job hands the compute settings to every processor."""
+
+    def test_threads_seed_and_device_reach_the_processors(self):
+        """compute.threads, seed and device are set on each processor."""
+        mock_metric = MagicMock(spec=MetricsProcessor)
+        mock_metric.needed_columns.return_value = []
+        mock_metric.generated_metrics.return_value = []
+        DatasetJob(
+            dataloaders={},
+            metrics_processors={"mock": mock_metric},
+            threads=7,
+            compute_seed=3,
+            compute_device="cpu",
+        )
+        assert mock_metric.compute_threads == 7
+        assert mock_metric.compute_seed == 3
+        assert mock_metric.compute_device == "cpu"
+
+    def test_processor_default_is_one_thread(self):
+        """A processor built outside a job computes on one thread."""
+        assert Processor("p", {}).compute_threads == 1

@@ -17,6 +17,7 @@ WHEEL_GLOBS: dict[str, str] = {
     "dqm-ml-images": "dqm_ml_images-*.whl",
     "dqm-ml-job": "dqm_ml_job-*.whl",
     "dqm-ml-pytorch": "dqm_ml_pytorch-*.whl",
+    "dqm-ml-encoders": "dqm_ml_encoders-*.whl",
     "dqm-ml": "dqm_ml-*.whl",
 }
 
@@ -34,6 +35,7 @@ def _build_all_wheels(tmp_path: Path) -> Path:
         "dqm-ml-images",
         "dqm-ml-job",
         "dqm-ml-pytorch",
+        "dqm-ml-encoders",
         "dqm-ml",
     ]
 

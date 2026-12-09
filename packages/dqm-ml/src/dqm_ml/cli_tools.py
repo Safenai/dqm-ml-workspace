@@ -63,7 +63,7 @@ class CustomFormatter(logging.Formatter):
         # TODO : forward generic parameters of init_log to basicConfig
         logging.basicConfig(format=format, level=level)
 
-        # We upgrade format for our color console formater
+        # We upgrade format for our color console formatter
         cls.MSG_FMT = format
 
         # Adding color format to stream handler

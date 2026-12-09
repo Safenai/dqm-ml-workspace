@@ -1,0 +1,1338 @@
+# This file contains the configuration for unit tests of DQM-ML library
+# For each metrics each col_name present in "columns_names" field shall be present as key in expected_scores
+
+completeness:
+
+    params:
+        tolerance: 0.01
+    columns_names:
+        completeness: [
+            "completeness_column_1",
+            "completeness_column_3",
+            "completeness_column_6",
+            "completeness_column_9",
+            "completeness_overall",
+        ]
+        completeness_batch: [
+            "completeness_column_1",
+            "completeness_column_3",
+            "completeness_column_6",
+            "completeness_column_9",
+            "completeness_overall",
+        ]
+        completeness_no_per_column: [
+            "completeness_overall",
+        ]
+        completeness_no_overall: [
+            "completeness_column_1",
+            "completeness_column_3",
+            "completeness_column_6",
+            "completeness_column_9",
+        ]
+
+    expected_scores:
+        completeness_column_1: 0.939
+        completeness_column_3: 0.920
+        completeness_column_6: 0.927
+        completeness_column_9: 1.0
+        completeness_overall: 0.947
+
+representativeness_not_normal_distribution:
+    params:
+        tolerances: [
+            None,
+            0.1,
+            0.1,
+            None
+        ]
+        distribution: normal
+        columns_names: ["data_1", "data_2", "data_3"]
+        metrics: [
+            "chi-square",
+            "grte",
+            "shannon-entropy",
+            "kolmogorov-smirnov"
+        ]
+        value_names: [
+            "p_value",
+            "grte_value",
+            "entropy",
+            "p_value"
+        ]
+        thresholds: [
+            0.05,
+            0.5,
+            2.0,
+            0.05
+        ]
+        interpretations: [
+            ["follows_distribution", "does_not_follow_distribution"],
+            ["high_representativeness", "low_representativeness"],
+            ["high_diversity", "low_diversity"],
+            ["follows_distribution", "does_not_follow_distribution"],
+        ]
+    expected_scores:
+        chi-square:
+            data_1: None
+            data_2: None
+            data_3: None
+
+        kolmogorov-smirnov:
+            data_1: None
+            data_2: None
+            data_3: None
+
+        shannon-entropy:
+            data_1: 1.5
+            data_2: 1.5
+            data_3: 1.5
+
+        grte:
+            data_1: 0.2
+            data_2: 0.2
+            data_3: 0.2
+
+
+representativeness_not_uniform_distribution:
+    params:
+        tolerances: [
+            None,
+            0.1,
+            0.1,
+            None
+        ]
+        distribution: uniform
+        columns_names: ["data_1", "data_2", "data_3"]
+        metrics: [
+            "chi-square",
+            "grte",
+            "shannon-entropy",
+            "kolmogorov-smirnov"
+        ]
+        value_names: [
+            "p_value",
+            "grte_value",
+            "entropy",
+            "p_value"
+        ]
+        thresholds: [
+            0.05,
+            0.5,
+            2.0,
+            0.05
+        ]
+        interpretations: [
+            ["follows_distribution", "does_not_follow_distribution"],
+            ["high_representativeness", "low_representativeness"],
+            ["high_diversity", "low_diversity"],
+            ["follows_distribution", "does_not_follow_distribution"],
+        ]
+    expected_scores:
+        chi-square:
+            data_1: None
+            data_2: None
+            data_3: None
+
+        kolmogorov-smirnov:
+            data_1: None
+            data_2: None
+            data_3: None
+
+        shannon-entropy:
+            data_1: 1.7
+            data_2: 2.26
+            data_3: 2.26
+
+        grte:
+            data_1: 0.3
+            data_2: 0.9
+            data_3: 0.9
+
+representativeness_normal_distribution:
+    params:
+        tolerances: [
+            None,
+            0.1,
+            0.1,
+            None
+        ]
+        distribution: normal
+        columns_names: ["data_1", "data_2", "data_3"]
+        metrics: [
+            "chi-square",
+            "grte",
+            "shannon-entropy",
+            "kolmogorov-smirnov"
+        ]
+        value_names: [
+            "p_value",
+            "grte_value",
+            "entropy",
+            "p_value"
+        ]
+        thresholds: [
+            0.05,
+            0.5,
+            2.0,
+            0.05
+        ]
+        interpretations: [
+            ["follows_distribution", "does_not_follow_distribution"],
+            ["high_representativeness", "low_representativeness"],
+            ["high_diversity", "low_diversity"],
+            ["follows_distribution", "does_not_follow_distribution"],
+        ]
+    expected_scores:
+        chi-square:
+            data_1: None
+            data_2: None
+            data_3: None
+
+        kolmogorov-smirnov:
+            data_1: None
+            data_2: None
+            data_3: None
+
+        shannon-entropy:
+            data_1: 2.3
+            data_2: 2.3
+            data_3: 2.3
+
+        grte:
+            data_1: 0.9
+            data_2: 0.9
+            data_3: 0.9
+
+
+representativeness_uniform_distribution:
+    params:
+        tolerances: [
+            None,
+            0.1,
+            0.1,
+            None
+        ]
+        distribution: uniform
+        columns_names: ["data_1", "data_2", "data_3"]
+        metrics: [
+            "chi-square",
+            "grte",
+            "shannon-entropy",
+            "kolmogorov-smirnov"
+        ]
+        value_names: [
+            "p_value",
+            "grte_value",
+            "entropy",
+            "p_value"
+        ]
+        thresholds: [
+            0.05,
+            0.5,
+            2.0,
+            0.05
+        ]
+        interpretations: [
+            ["follows_distribution", "does_not_follow_distribution"],
+            ["high_representativeness", "low_representativeness"],
+            ["high_diversity", "low_diversity"],
+            ["follows_distribution", "does_not_follow_distribution"],
+        ]
+    expected_scores:
+        chi-square:
+            data_1: None
+            data_2: None
+            data_3: None
+
+        kolmogorov-smirnov:
+            data_1: None
+            data_2: None
+            data_3: None
+
+        shannon-entropy:
+            data_1: 2.3
+            data_2: 2.3
+            data_3: 2.3
+
+        grte:
+            data_1: 0.9
+            data_2: 0.9
+            data_3: 0.9
+
+representativeness_normal_distribution_custom_interpretations:
+    params:
+        tolerances: [
+            None,
+            0.1,
+            0.1,
+            None
+        ]
+        distribution: normal
+        columns_names: ["data_1", "data_2", "data_3"]
+        metrics: [
+            "chi-square",
+            "grte",
+            "shannon-entropy",
+            "kolmogorov-smirnov"
+        ]
+        value_names: [
+            "p_value",
+            "grte_value",
+            "entropy",
+            "p_value"
+        ]
+        thresholds: [
+            0.05,
+            0.5,
+            2.0,
+            0.05
+        ]
+        interpretations: [
+            ["matches expected", "deviates from expected"],
+            ["well represented", "poorly represented"],
+            ["diverse", "uniform values"],
+            ["matches expected", "deviates from expected"],
+        ]
+    expected_scores:
+        chi-square:
+            data_1: None
+            data_2: None
+            data_3: None
+
+        kolmogorov-smirnov:
+            data_1: None
+            data_2: None
+            data_3: None
+
+        shannon-entropy:
+            data_1: 2.3
+            data_2: 2.3
+            data_3: 2.3
+
+        grte:
+            data_1: 0.9
+            data_2: 0.9
+            data_3: 0.9
+
+representativeness_normal_distribution_shannon_threshold:
+    params:
+        tolerances: [
+            None,
+            0.1,
+            0.1,
+            None
+        ]
+        distribution: normal
+        columns_names: ["data_1", "data_2", "data_3"]
+        metrics: [
+            "chi-square",
+            "grte",
+            "shannon-entropy",
+            "kolmogorov-smirnov"
+        ]
+        value_names: [
+            "p_value",
+            "grte_value",
+            "entropy",
+            "p_value"
+        ]
+        thresholds: [
+            0.05,
+            0.5,
+            100.0,
+            0.05
+        ]
+        interpretations: [
+            ["follows_distribution", "does_not_follow_distribution"],
+            ["high_representativeness", "low_representativeness"],
+            ["high_diversity", "low_diversity"],
+            ["follows_distribution", "does_not_follow_distribution"],
+        ]
+    expected_scores:
+        chi-square:
+            data_1: None
+            data_2: None
+            data_3: None
+
+        kolmogorov-smirnov:
+            data_1: None
+            data_2: None
+            data_3: None
+
+        shannon-entropy:
+            data_1: 2.3
+            data_2: 2.3
+            data_3: 2.3
+
+        grte:
+            data_1: 0.9
+            data_2: 0.9
+            data_3: 0.9
+
+diversity:
+    params:
+        tolerance: 0.0005
+        columns_names: ["column_2", "column_4", "column_6"]
+        metrics: ["simpson", "gini", "shannon", "richness"]
+    expected_scores:
+        simpson:
+            column_2: 0.9733
+            column_4: 0.9522
+            column_6: 0.8766
+        gini:
+            column_2: 0.9685
+            column_4: 0.9474
+            column_6: 0.8722
+        shannon:
+            column_2: 3.5398
+            column_4: 2.9698
+            column_6: 2.0681
+        richness:
+            column_2: 38
+            column_4: 20
+            column_6: 8
+
+    diversity_single_metric:
+        params:
+            tolerance: 0.0005
+            columns_names: ["column_2", "column_4", "column_6"]
+            metrics: ["simpson"]
+        expected_scores:
+            simpson:
+                column_2: 0.9733
+                column_4: 0.9522
+                column_6: 0.8766
+
+visual_features:
+    params:
+        tolerance: 0.0001
+    columns_names:
+        visual_features: [
+            "image_bytes_luminosity",
+            "image_bytes_contrast",
+            "image_bytes_blur",
+            "image_bytes_entropy",
+        ]
+        visual_features_batch: [
+            "image_bytes_luminosity",
+            "image_bytes_contrast",
+            "image_bytes_blur",
+            "image_bytes_entropy",
+        ]
+        visual_features_path: [
+            "image_path_luminosity",
+            "image_path_contrast",
+            "image_path_blur",
+            "image_path_entropy",
+        ]
+        visual_features_prefix: [
+            "vf_image_bytes_luminosity",
+            "vf_image_bytes_contrast",
+            "vf_image_bytes_blur",
+            "vf_image_bytes_entropy",
+        ]
+        visual_features_grayscale_false: [
+            "image_bytes_luminosity",
+            "image_bytes_contrast",
+            "image_bytes_blur",
+            "image_bytes_entropy",
+        ]
+
+    expected_scores:
+        visual_features:
+            image_bytes_luminosity: [
+                0.2072,
+                0.3833,
+                0.2440,
+                0.3376,
+                0.1641,
+                0.3488,
+                0.2670,
+                0.2502,
+                0.3438,
+                0.3530,
+                0.2149,
+                0.4104,
+                0.2732,
+                0.3560,
+                0.4445,
+                0.1514,
+                0.5243,
+                0.1478,
+                0.3337,
+                0.4954,
+                0.2166,
+                0.2210,
+                0.3004,
+                0.3953,
+                0.3610,
+                0.6151,
+                0.3968,
+                0.4364,
+                0.4410,
+                0.3363,
+            ]
+            image_bytes_contrast: [
+                0.3455,
+                0.4166,
+                0.3240,
+                0.4204,
+                0.3138,
+                0.4034,
+                0.3882,
+                0.3518,
+                0.3664,
+                0.3576,
+                0.3723,
+                0.4551,
+                0.3829,
+                0.4424,
+                0.4341,
+                0.3061,
+                0.4469,
+                0.2559,
+                0.4144,
+                0.4086,
+                0.3692,
+                0.2847,
+                0.3710,
+                0.3905,
+                0.3777,
+                0.4322,
+                0.4732,
+                0.3763,
+                0.4022,
+                0.4298,
+            ]
+            image_bytes_blur: [
+                0.0392,
+                0.0483,
+                0.0464,
+                0.0437,
+                0.0369,
+                0.0498,
+                0.0667,
+                0.0334,
+                0.0628,
+                0.0446,
+                0.0346,
+                0.0500,
+                0.0490,
+                0.0503,
+                0.0494,
+                0.0423,
+                0.0598,
+                0.0205,
+                0.0763,
+                0.0487,
+                0.0617,
+                0.0180,
+                0.0367,
+                0.0625,
+                0.0619,
+                0.0478,
+                0.0453,
+                0.0534,
+                0.0434,
+                0.0321,
+            ]
+            image_bytes_entropy: [
+                1.7493,
+                1.4768,
+                1.9657,
+                1.5798,
+                1.5031,
+                2.3023,
+                2.0087,
+                1.6204,
+                2.0779,
+                2.3366,
+                1.3383,
+                1.6349,
+                2.0694,
+                1.4725,
+                1.7830,
+                1.4740,
+                1.6081,
+                1.6941,
+                2.2896,
+                1.8680,
+                1.7219,
+                1.8112,
+                1.3523,
+                2.2095,
+                2.2436,
+                2.1562,
+                1.8858,
+                1.7892,
+                1.9685,
+                2.0168,
+            ]
+
+        visual_features_batch:
+            image_bytes_luminosity: [
+                0.2072,
+                0.3833,
+                0.2440,
+                0.3376,
+                0.1641,
+                0.3488,
+                0.2670,
+                0.2502,
+                0.3438,
+                0.3530,
+                0.2149,
+                0.4104,
+                0.2732,
+                0.3560,
+                0.4445,
+                0.1514,
+                0.5243,
+                0.1478,
+                0.3337,
+                0.4954,
+                0.2166,
+                0.2210,
+                0.3004,
+                0.3953,
+                0.3610,
+                0.6151,
+                0.3968,
+                0.4364,
+                0.4410,
+                0.3363,
+            ]
+            image_bytes_contrast: [
+                0.3455,
+                0.4166,
+                0.3240,
+                0.4204,
+                0.3138,
+                0.4034,
+                0.3882,
+                0.3518,
+                0.3664,
+                0.3576,
+                0.3723,
+                0.4551,
+                0.3829,
+                0.4424,
+                0.4341,
+                0.3061,
+                0.4469,
+                0.2559,
+                0.4144,
+                0.4086,
+                0.3692,
+                0.2847,
+                0.3710,
+                0.3905,
+                0.3777,
+                0.4322,
+                0.4732,
+                0.3763,
+                0.4022,
+                0.4298,
+            ]
+            image_bytes_blur: [
+                0.0392,
+                0.0483,
+                0.0464,
+                0.0437,
+                0.0369,
+                0.0498,
+                0.0667,
+                0.0334,
+                0.0628,
+                0.0446,
+                0.0346,
+                0.0500,
+                0.0490,
+                0.0503,
+                0.0494,
+                0.0423,
+                0.0598,
+                0.0205,
+                0.0763,
+                0.0487,
+                0.0617,
+                0.0180,
+                0.0367,
+                0.0625,
+                0.0619,
+                0.0478,
+                0.0453,
+                0.0534,
+                0.0434,
+                0.0321,
+            ]
+            image_bytes_entropy: [
+                1.7493,
+                1.4768,
+                1.9657,
+                1.5798,
+                1.5031,
+                2.3023,
+                2.0087,
+                1.6204,
+                2.0779,
+                2.3366,
+                1.3383,
+                1.6349,
+                2.0694,
+                1.4725,
+                1.7830,
+                1.4740,
+                1.6081,
+                1.6941,
+                2.2896,
+                1.8680,
+                1.7219,
+                1.8112,
+                1.3523,
+                2.2095,
+                2.2436,
+                2.1562,
+                1.8858,
+                1.7892,
+                1.9685,
+                2.0168,
+            ]
+
+        visual_features_path:
+            image_path_luminosity: [
+                0.2072,
+                0.3833,
+                0.2440,
+                0.3376,
+                0.1641,
+                0.3488,
+                0.2670,
+                0.2502,
+                0.3438,
+                0.3530,
+                0.2149,
+                0.4104,
+                0.2732,
+                0.3560,
+                0.4445,
+                0.1514,
+                0.5243,
+                0.1478,
+                0.3337,
+                0.4954,
+                0.2166,
+                0.2210,
+                0.3004,
+                0.3953,
+                0.3610,
+                0.6151,
+                0.3968,
+                0.4364,
+                0.4410,
+                0.3363,
+            ]
+            image_path_contrast: [
+                0.3455,
+                0.4166,
+                0.3240,
+                0.4204,
+                0.3138,
+                0.4034,
+                0.3882,
+                0.3518,
+                0.3664,
+                0.3576,
+                0.3723,
+                0.4551,
+                0.3829,
+                0.4424,
+                0.4341,
+                0.3061,
+                0.4469,
+                0.2559,
+                0.4144,
+                0.4086,
+                0.3692,
+                0.2847,
+                0.3710,
+                0.3905,
+                0.3777,
+                0.4322,
+                0.4732,
+                0.3763,
+                0.4022,
+                0.4298,
+            ]
+            image_path_blur: [
+                0.0392,
+                0.0483,
+                0.0464,
+                0.0437,
+                0.0369,
+                0.0498,
+                0.0667,
+                0.0334,
+                0.0628,
+                0.0446,
+                0.0346,
+                0.0500,
+                0.0490,
+                0.0503,
+                0.0494,
+                0.0423,
+                0.0598,
+                0.0205,
+                0.0763,
+                0.0487,
+                0.0617,
+                0.0180,
+                0.0367,
+                0.0625,
+                0.0619,
+                0.0478,
+                0.0453,
+                0.0534,
+                0.0434,
+                0.0321,
+            ]
+            image_path_entropy: [
+                1.7493,
+                1.4768,
+                1.9657,
+                1.5798,
+                1.5031,
+                2.3023,
+                2.0087,
+                1.6204,
+                2.0779,
+                2.3366,
+                1.3383,
+                1.6349,
+                2.0694,
+                1.4725,
+                1.7830,
+                1.4740,
+                1.6081,
+                1.6941,
+                2.2896,
+                1.8680,
+                1.7219,
+                1.8112,
+                1.3523,
+                2.2095,
+                2.2436,
+                2.1562,
+                1.8858,
+                1.7892,
+                1.9685,
+                2.0168,
+            ]
+
+        visual_features_prefix:
+            vf_image_bytes_luminosity: [
+                0.2072,
+                0.3833,
+                0.2440,
+                0.3376,
+                0.1641,
+                0.3488,
+                0.2670,
+                0.2502,
+                0.3438,
+                0.3530,
+                0.2149,
+                0.4104,
+                0.2732,
+                0.3560,
+                0.4445,
+                0.1514,
+                0.5243,
+                0.1478,
+                0.3337,
+                0.4954,
+                0.2166,
+                0.2210,
+                0.3004,
+                0.3953,
+                0.3610,
+                0.6151,
+                0.3968,
+                0.4364,
+                0.4410,
+                0.3363,
+            ]
+            vf_image_bytes_contrast: [
+                0.3455,
+                0.4166,
+                0.3240,
+                0.4204,
+                0.3138,
+                0.4034,
+                0.3882,
+                0.3518,
+                0.3664,
+                0.3576,
+                0.3723,
+                0.4551,
+                0.3829,
+                0.4424,
+                0.4341,
+                0.3061,
+                0.4469,
+                0.2559,
+                0.4144,
+                0.4086,
+                0.3692,
+                0.2847,
+                0.3710,
+                0.3905,
+                0.3777,
+                0.4322,
+                0.4732,
+                0.3763,
+                0.4022,
+                0.4298,
+            ]
+            vf_image_bytes_blur: [
+                0.0392,
+                0.0483,
+                0.0464,
+                0.0437,
+                0.0369,
+                0.0498,
+                0.0667,
+                0.0334,
+                0.0628,
+                0.0446,
+                0.0346,
+                0.0500,
+                0.0490,
+                0.0503,
+                0.0494,
+                0.0423,
+                0.0598,
+                0.0205,
+                0.0763,
+                0.0487,
+                0.0617,
+                0.0180,
+                0.0367,
+                0.0625,
+                0.0619,
+                0.0478,
+                0.0453,
+                0.0534,
+                0.0434,
+                0.0321,
+            ]
+            vf_image_bytes_entropy: [
+                1.7493,
+                1.4768,
+                1.9657,
+                1.5798,
+                1.5031,
+                2.3023,
+                2.0087,
+                1.6204,
+                2.0779,
+                2.3366,
+                1.3383,
+                1.6349,
+                2.0694,
+                1.4725,
+                1.7830,
+                1.4740,
+                1.6081,
+                1.6941,
+                2.2896,
+                1.8680,
+                1.7219,
+                1.8112,
+                1.3523,
+                2.2095,
+                2.2436,
+                2.1562,
+                1.8858,
+                1.7892,
+                1.9685,
+                2.0168,
+            ]
+
+        # BT.709 weights on 8-bit levels (default since 2026-12-02); was BT.709, unrounded, before the luminosity fix
+        visual_features_grayscale_false:
+            image_bytes_luminosity: [
+                0.2072,
+                0.3833,
+                0.2440,
+                0.3376,
+                0.1641,
+                0.3488,
+                0.2670,
+                0.2502,
+                0.3438,
+                0.3530,
+                0.2149,
+                0.4104,
+                0.2732,
+                0.3560,
+                0.4445,
+                0.1514,
+                0.5243,
+                0.1478,
+                0.3337,
+                0.4954,
+                0.2166,
+                0.2210,
+                0.3004,
+                0.3953,
+                0.3610,
+                0.6151,
+                0.3968,
+                0.4364,
+                0.4410,
+                0.3363,
+            ]
+            image_bytes_contrast: [
+                0.3455,
+                0.4166,
+                0.3240,
+                0.4204,
+                0.3138,
+                0.4034,
+                0.3882,
+                0.3518,
+                0.3664,
+                0.3576,
+                0.3723,
+                0.4551,
+                0.3829,
+                0.4424,
+                0.4341,
+                0.3061,
+                0.4469,
+                0.2559,
+                0.4144,
+                0.4086,
+                0.3692,
+                0.2847,
+                0.3710,
+                0.3905,
+                0.3777,
+                0.4322,
+                0.4732,
+                0.3763,
+                0.4022,
+                0.4298,
+            ]
+            image_bytes_blur: [
+                0.0392,
+                0.0483,
+                0.0464,
+                0.0437,
+                0.0369,
+                0.0498,
+                0.0667,
+                0.0334,
+                0.0628,
+                0.0446,
+                0.0346,
+                0.0500,
+                0.0490,
+                0.0503,
+                0.0494,
+                0.0423,
+                0.0598,
+                0.0205,
+                0.0763,
+                0.0487,
+                0.0617,
+                0.0180,
+                0.0367,
+                0.0625,
+                0.0619,
+                0.0478,
+                0.0453,
+                0.0534,
+                0.0434,
+                0.0321,
+            ]
+            image_bytes_entropy: [
+                1.7493,
+                1.4768,
+                1.9657,
+                1.5798,
+                1.5031,
+                2.3023,
+                2.0087,
+                1.6204,
+                2.0779,
+                2.3366,
+                1.3383,
+                1.6349,
+                2.0694,
+                1.4725,
+                1.7830,
+                1.4740,
+                1.6081,
+                1.6941,
+                2.2896,
+                1.8680,
+                1.7219,
+                1.8112,
+                1.3523,
+                2.2095,
+                2.2436,
+                2.1562,
+                1.8858,
+                1.7892,
+                1.9685,
+                2.0168,
+            ]
+
+
+
+features_embeddings:
+    params:
+        tolerance: 0.01
+    columns_names:
+        features_embeddings: [
+            "image_bytes_embedding",
+        ]
+        features_embeddings_batch: [
+            "image_bytes_embedding",
+        ]
+        features_embeddings_multi_layer: [
+            "image_bytes_emb_maxpool",
+            "image_bytes_emb_maxpool_channels",
+            "image_bytes_emb_layer4_1_relu_1",
+            "image_bytes_emb_layer4_1_relu_1_channels",
+        ]
+        features_embeddings_n_layer_0: [
+            "image_bytes_embedding",
+        ]
+        features_embeddings_custom_norm: [
+            "image_bytes_embedding",
+        ]
+        features_embeddings_prefix: [
+            "pfx_image_bytes_embedding",
+        ]
+        features_embeddings_suffix: [
+            "image_bytes_embedding_sfx",
+        ]
+        features_embeddings_infer_batch_size: [
+            "image_bytes_embedding",
+        ]
+
+    expected_scores:
+        features_embeddings:
+            first_element: -1.055341362953186
+        features_embeddings_batch:
+            first_element: -1.055341362953186
+        features_embeddings_multi_layer:
+            first_element: null
+        features_embeddings_n_layer_0:
+            first_element: null
+        features_embeddings_custom_norm:
+            first_element: null
+        features_embeddings_prefix:
+            first_element: null
+        features_embeddings_suffix:
+            first_element: null
+        features_embeddings_infer_batch_size:
+            first_element: null
+
+
+domain_gap:
+    wasserstein_bytes:
+        params:
+            tolerance: 0.001
+            columns_names: [
+                "metric",
+                "value",
+            ]
+
+        expected_scores:
+            metric: "wasserstein_1d"
+            value: 0.40322420634920636
+
+    wasserstein_1d:
+        params:
+            tolerance: 0.001
+            columns_names: [
+                "metric",
+                "value",
+            ]
+
+        expected_scores:
+            metric: "wasserstein_1d"
+            value: 0.24404662658549175
+
+    fid:
+        params:
+            tolerance: 0.001
+            columns_names: [
+                "metric",
+                "value",
+            ]
+
+        expected_scores:
+            metric: "fid"
+            value: 429.54561987310296
+
+    klmvn_diag:
+        params:
+            tolerance: 100.0
+            columns_names: [
+                "metric",
+                "value",
+            ]
+
+        expected_scores:
+            metric: "klmvn_diag"
+            value: 52641745.94957027
+
+    mmd_linear:
+        params:
+            tolerance: 0.01
+            columns_names: [
+                "metric",
+                "value",
+            ]
+
+        expected_scores:
+            metric: "mmd_linear"
+            value: 254.5589993403182
+
+    mmd_rbf:
+        params:
+            tolerance: 0.01
+            columns_names: [
+                "metric",
+                "value",
+            ]
+
+        expected_scores:
+            metric: "mmd_rbf"
+            value: 0.0
+
+    mmd_poly:
+        params:
+            tolerance: 1000.0
+            columns_names: [
+                "metric",
+                "value",
+            ]
+
+        expected_scores:
+            metric: "mmd_poly"
+            value: 766149334.4894876
+
+    pad:
+        params:
+            tolerance: 0.001
+            columns_names: [
+                "metric",
+                "value",
+            ]
+
+        expected_scores:
+            metric: "pad"
+            value: 1.9997904754257876
+
+    cmd:
+        params:
+            tolerance: 0.001
+            columns_names: [
+                "metric",
+                "value",
+            ]
+
+        expected_scores:
+            metric: "cmd"
+            # was 0.10683683447688161 before the per-dimension fix (2026-11-27)
+            value: 0.5112083872533696
+
+    pad_mae:
+        params:
+            tolerance: 0.001
+            columns_names: [
+                "metric",
+                "value",
+            ]
+
+        expected_scores:
+            metric: "pad"
+            value: 1.982192229581225
+
+    mmd_rbf_gamma2:
+        params:
+            tolerance: 0.01
+            columns_names: [
+                "metric",
+                "value",
+            ]
+
+        expected_scores:
+            metric: "mmd_rbf"
+            value: 0.0
+
+    wasserstein_custom_hist:
+        params:
+            tolerance: 0.001
+            columns_names: [
+                "metric",
+                "value",
+            ]
+
+        expected_scores:
+            metric: "wasserstein_1d"
+            value: 0.16429958476885043
+
+
+pandas_welding:
+    params:
+        tolerance: 0.1
+        distribution: normal
+        columns_names: ["blur_level","luminosity_level"]
+        metrics: [
+            "chi-square",
+            "grte",
+            "shannon-entropy",
+            "kolmogorov-smirnov"
+        ]
+        value_names: [
+            "p_value",
+            "grte_value",
+            "entropy",
+            "p_value"
+        ]
+        thresholds: [
+            0.05,
+            0.5,
+            2.0,
+            0.05
+        ]
+        interpretations: [
+            ["follows_distribution", "does_not_follow_distribution"],
+            ["high_representativeness", "low_representativeness"],
+            ["high_diversity", "low_diversity"],
+            ["follows_distribution", "does_not_follow_distribution"],
+        ]
+    expected_scores:
+       chi-square:
+           blur_level: 0
+           luminosity_level: 0
+
+
+       kolmogorov-smirnov:
+           blur_level: 0
+           luminosity_level: 0
+
+       shannon-entropy:
+           blur_level: 2.3
+           luminosity_level: 2.3       
+
+       grte:
+           blur_level: 0.86658204454891
+           luminosity_level: 0.8927838432119461

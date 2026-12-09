@@ -10,6 +10,7 @@ uv run nox -s test
 ```
 - Runs all tests in `tests/`
 - Includes coverage reporting
+- Generates test data (`large_test_2m.parquet`) automatically if missing
 
 **test_custom** — Runs specific tests without coverage (for iteration):
 ```bash
@@ -51,7 +52,7 @@ uv run nox -s test_custom -- -q
 - Warnings treated as errors
 - `xfail_strict = true`
 
-## Writing Integration Tests
+## Writing End-to-end Tests
 
 Pattern — session fixture generates YAML config from template → `execute()` runs pipeline → read output Parquet → assert with `pytest.approx()`.
 
@@ -59,7 +60,7 @@ Fixture scopes:
 - `session`: expensive data generation (COCO download, 1M-row Parquet files)
 - `function`: temp output paths cleaned up after test
 
-Canonical ref: `tests/integration/test_completeness.py:15`.
+Canonical ref: `tests/e2e/test_completeness.py:15`.
 
 Rules:
 - Parametrize by config variant.

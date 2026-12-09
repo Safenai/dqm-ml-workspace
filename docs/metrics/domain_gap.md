@@ -1,6 +1,8 @@
 # Domain Gap Metric
 
-The **Domain Gap** **Metric** measures the statistical distance between a source and a target distribution based on image **Embeddings**. It is used to quantify distribution differences between two datasets.
+The **Domain Gap** **Metric** measures the statistical distance between a source and a target distribution based on **Embeddings** — one numerical vector per sample, produced by any features processor that emits them. It is used to quantify distribution differences between two datasets.
+
+> **Domain Gap or Representativeness?** Domain Gap measures the **shift between two selections of the same run**. To check whether a column follows an expected distribution, use [Representativeness](representativeness.md).
 
 > **See also:** [Concepts](../formal_concepts.md) for definitions of **Domain Gap**, **Metric**, **Embedding**, and related terminology.
 
@@ -16,14 +18,14 @@ Domain Gap measures how different two datasets are from each other. Use it to:
 
 | Metric | Full Name | Best For |
 |--------|-----------|----------|
-| **FID** | Fréchet Inception Distance | Comparing image distributions (assumes Gaussian) |
+| **FID** | Fréchet Inception Distance | Comparing embedding distributions (assumes Gaussian) |
 | **MMD-Linear** | Maximum Mean Discrepancy (linear kernel) | Fast linear comparison |
 | **MMD-RBF** | Maximum Mean Discrepancy (RBF kernel) | Non-linear distribution comparison |
 | **MMD-Poly** | Maximum Mean Discrepancy (polynomial kernel) | Non-linear with polynomial interactions |
 | **Wasserstein-1D** | Earth Mover's Distance (1D projections) | Robust distribution comparison |
 | **KLMVN-Diag** | KL Divergence (diag. Multivariate Normal) | Gaussian distributions with diagonal cov |
 | **PAD** | Proxy A-Distance | Binary classification-based comparison |
-| **CMD** | Central Moment Discrepancy | Multi-layer feature distribution comparison |
+| **CMD** | Central Moment Discrepancy | Per-dimension moment comparison, any embedding (one or several columns) |
 
 ### Use Cases
 
@@ -37,6 +39,22 @@ Domain Gap measures how different two datasets are from each other. Use it to:
 - **Class**: `DomainGapProcessor`
 - **Package**: `dqm-ml-pytorch`
 - **Type Name**: `domain_gap`
+
+## Input Contract: Embeddings
+
+Domain Gap consumes **embeddings**: one numerical vector per sample, stored as a fixed-size list of a numeric type (PyArrow `FixedSizeListArray` with float or int items). `FixedSizeList<float32>` is the canonical embedding type — the producers below emit it — but any numeric item type is accepted. Every statistic (sums, sums of squares, outer products, kernels, moments) is computed in float64, whatever the input type, so float32 embeddings lose no precision in the result. The vector does **not** need to come from a learned model — a vector of plain numeric columns, stored in the data as one fixed-size list column, is a valid embedding too. These features processors produce embedding columns:
+
+- **[Embedding Features](features_embeddings.md)** — extracts deep-learning vectors from images.
+- **[PCA Encoder](pca.md)** — projects columns or an embedding on principal components given inline.
+- **[Text Tokens Encoder](text_tokens.md)** — turns a text column into token frequencies over the vocabulary of a tokenizer. See [which gap metrics suit token vectors](text_tokens.md#gap-metrics-on-token-vectors).
+- **[Text Hashing Encoder](text_hashing.md)** — turns a text column into hashed n-gram counts of a chosen width.
+- **[Text Embedding Encoder](text_embedding.md)** — turns a text column into sentence embeddings of a pinned model. See [which gap metrics suit them](text_embedding.md#gap-metrics-on-text-embeddings).
+
+> **Reduce the dimension first?** The cost of some metrics, and the value of `cmd`, grow with the embedding width. The [PCA encoder](pca.md) shortens an embedding with a basis usually fitted on the reference. A gap on the projection only sees shifts inside the kept components. See [what a projection cannot see](pca.md#read-this-first-what-a-projection-cannot-see).
+
+Input validation is strict: a `domain_gap` processor whose input column is missing, scalar, a list of strings, or otherwise not a fixed-size numeric list fails immediately with an error naming the column, describing what was found, and listing the features processors to chain before it. A silently-empty or silently-wrong run is never produced.
+
+> **Vocabulary note:** "embedding" here means *numerical vector per sample*, learned or not. Whether the vector carries the information you care about is a modelling question the metric cannot answer — encoder-based results are only as good as the encoder (see [Assumptions](#assumptions-and-honest-interpretation)).
 
 ## Computation Modes
 
@@ -52,7 +70,56 @@ Stores raw embeddings (via `summary.store_embeddings`) and computes the metric f
 
 ### Streaming CMD (CMD)
 
-Accumulates per-batch raw moments (`sum(X^j)`) for each embedding layer, then derives central moments at the end using moment identities. Single-pass, memory proportional to number of moments × feature dimensions.
+Accumulates per-batch raw power sums (`sum(X^j)`, one value per embedding dimension and order) for each embedding column, then derives central moments at the end using moment identities. Single-pass, no stored embeddings: each batch contributes `k × D` values per column (`D` = embedding width), held until the selection is reduced. This is small for typical embeddings; for very wide inputs (for example an early ResNet layer at full resolution, `D` in the hundreds of thousands) it grows with the number of batches.
+
+## Width and Cost
+
+The cost of a gap depends on the number of rows *n* of each selection and on
+the embedding width *d* (the number of values per row). dqm-ml sets no limit
+on either: a wide embedding or a large selection is slow or runs out of
+memory rather than being refused.
+
+| Metric | Time | Memory held per selection | What grows first |
+|--------|------|---------------------------|------------------|
+| `mmd_linear`, `klmvn_diag` | n × d | 2 × d values per batch (sums, sums of squares) | Nothing in practice |
+| `cmd` | n × d × k | k × d values per batch and column (power sums) | The number of batches, for a very wide input |
+| `wasserstein_1d` | n × min(d, `dims`) | `bins` × min(d, `dims`) counts per batch | Nothing in practice: only the first `dims` (64) dimensions are histogrammed |
+| `fid` | n × d² to accumulate, then d³ for the matrix square root | d × d values per batch (outer products) | The width: d² memory, d³ time |
+| `mmd_rbf`, `mmd_poly` | n² × d | every row (n × d), then three n × n kernel matrices | The rows: n² memory, whatever the width |
+| `pad` | a linear SVM trained on both selections, about n² × d or more, six fits (calibration) | every row (n × d) | The rows, then the width |
+
+Per-batch values are held until the selection is reduced, so their total
+also grows with the number of batches.
+
+Orders of magnitude for n = 10,000 rows per selection, 64-bit values:
+
+| | d = 64 | d = 512 | d = 2048 |
+|---|---|---|---|
+| `fid`: outer products, per batch | 33 KB | 2.1 MB | 34 MB |
+| `fid`: matrix square root, operations | ~3 × 10⁵ | ~10⁸ | ~10¹⁰ |
+| `mmd_rbf` / `mmd_poly`: rows stored (float32 input) | 2.6 MB | 20 MB | 82 MB |
+| `mmd_rbf` / `mmd_poly`: kernel matrices | 2.4 GB | 2.4 GB | 2.4 GB |
+| `mmd_rbf` / `mmd_poly`: operations | ~6 × 10⁹ | ~5 × 10¹⁰ | ~2 × 10¹¹ |
+| `mmd_linear`, `klmvn_diag`, `cmd` (k = 5): values per batch | 128 to 320 | 1,024 to 2,560 | 4,096 to 10,240 |
+
+Doubling the rows multiplies the `mmd_rbf`, `mmd_poly` kernel memory by four;
+doubling the width multiplies the `fid` square root by eight.
+
+When a gap is too slow or too large:
+
+- **Fewer values per row:** project the embedding with the
+  [PCA encoder](pca.md), keeping fewer components (a gap on the projection
+  only sees the kept components), or keep a smaller `n_features` with
+  [Text Hashing](text_hashing.md).
+- **A smaller model:** an embedding model or layer with a smaller output
+  gives a narrower vector from the start.
+- **One processor per embedding:** compare several embedding columns with
+  one gap processor each (see
+  [Comparing Several Embedding Columns](#comparing-several-embedding-columns))
+  rather than one wide vector built from all of them.
+- **Fewer rows for the full-embedding metrics:** `mmd_rbf`, `mmd_poly` and
+  `pad` grow with n²; compare a filtered or sampled subset, or use
+  `mmd_linear`, which keeps sums only.
 
 ## Supported Distance Metrics
 
@@ -63,7 +130,71 @@ Accumulates per-batch raw moments (`sum(X^j)`) for each embedding layer, then de
 * `wasserstein_1d`: 1D Wasserstein distance aggregated over embedding dimensions via histograms.
 * `klmvn_diag`: KL-Divergence assuming diagonal Multivariate Normal distribution.
 * `pad`: Proxy A-Distance — trains a linear SVM (`SVC(C=1, probability=True)`), returns `2·(1-2·error)` where error is MSE or MAE of predicted probabilities.
-* `cmd`: Central Moment Discrepancy — per-layer RMSE of up to 5 central moments, weighted and averaged.
+* `cmd`: Central Moment Discrepancy — per-dimension central moments up to order `k` (default 5), compared with a Euclidean distance per order, averaged over the orders, then weighted across columns.
+
+## Assumptions and Honest Interpretation
+
+Every distance metric encodes assumptions. None of them are requirements about *where* the embedding came from — the statistical assumptions decide applicability.
+
+| Metric | Hidden assumption | Watch out for |
+|--------|-------------------|---------------|
+| `fid` | Embedding distribution is roughly Gaussian, with enough samples relative to dimension | Small samples, high dimensions, or multi-modal embeddings inflate the score |
+| `mmd_*` | Depends on the chosen kernel and sample size | Kernel choice changes the ranking; lock parameters once chosen (see the per-metric sections below) |
+| `wasserstein_1d` | Depends on the histogram range; averages per-dimension distances | Values outside the range pile into the edge bins; the runtime warning below flags this |
+| `klmvn_diag` | Diagonal Gaussians — blind to correlation | See [Limitations](#limitations) |
+| `pad` | Classifier capacity and training stability | A weak classifier can miss real gaps; see the evaluator discussion |
+| `cmd` | Per-dimension (marginal) moments of sigmoid-squashed values | Large-magnitude embeddings saturate the sigmoid — normalize upstream (the runtime warning below flags this); the score grows with embedding width (about √D), so compare it only across runs on the same embedding, or [reduce the width first](pca.md); `feature_weights` has no effect on other metrics (a config-time warning says so) |
+| any encoder-based metric | The encoder preserves the differences you care about | Embeddings only see what the encoder saw |
+
+### Wasserstein-1D range warning
+
+`wasserstein_1d` histograms values into `summary.histogram.range` (default `[-3.0, 3.0]`, which targets roughly normalized embeddings). When **more than half** of the histogrammed values fall outside the configured range, the processor logs a warning once per run: set `summary.histogram.range` to your embeddings' scale, or normalize the embeddings upstream, so the metric remains meaningful.
+
+### CMD saturation warning
+
+`cmd` squashes every value through a sigmoid (`1 / (1 + e^-x)`) before computing moments. Values with `|x| > 4.6` land within 0.01 of the 0/1 plateaus, where the moments carry almost no information. When **more than half** of an embedding column's values in a batch are beyond that bound, the processor logs a warning once per run, naming the column: normalize the embeddings upstream so the metric remains meaningful.
+
+### Metric honesty for vectors of several columns
+
+When the input embedding concatenates several columns, the metrics differ in what they actually measure:
+
+| Metric | What it measures on such a vector |
+|--------|-------------------------------------|
+| `fid`, `mmd_*`, `pad` | The full vector — a genuinely **joint** distance |
+| `wasserstein_1d` | Per-dimension distances, averaged — **averaged marginals**, not a joint distance |
+| `klmvn_diag` | Diagonal Gaussians — blind to correlation between the concatenated columns |
+| `cmd` | Per-dimension moments — **averaged marginals**, blind to correlation between the concatenated columns |
+
+Report which one you used: a small `wasserstein_1d` or `cmd` does not prove the joint distribution is unchanged.
+
+### No gap on t-SNE coordinates
+
+A gap measured on the coordinates of a [t-SNE map](tsne.md) has no stable meaning: the map distorts distances non-uniformly. It is not supported; measure the gap on the embedding the map was fitted on, or on a [PCA projection](pca.md).
+
+### Gaps on text vectors
+
+The three text encoders give vectors of different natures; the same metric
+does not read them the same way.
+
+- **[`text_tokens`](text_tokens.md)** — sparse counts as wide as the
+  tokenizer's vocabulary (30,000 to 120,000 values). `fid` models the
+  vectors as Gaussian with a full covariance, which is slow and large at
+  that width (see [Width and Cost](#width-and-cost)); `mmd_rbf` and
+  `pad` hold every vector in memory, so their cost grows with the width
+  times the number of rows (see [Memory](text_tokens.md#memory)).
+  `mmd_linear` and `cmd` keep per-dimension sums only. Compare only
+  selections encoded with the same tokenizer.
+- **[`text_hashing`](text_hashing.md)** — each dimension mixes the n-grams
+  that hash to it. With `alternate_sign: true` and `norm: null`, the signs
+  cancel the collisions on average, so inner products (`mmd_linear`,
+  `mmd_*` kernels) stay close to those of the unhashed counts. The
+  per-dimension metrics (`cmd`, `wasserstein_1d`) describe mixed columns,
+  not n-grams. Values computed with different `n_features` (or other
+  settings) are not comparable.
+- **[`text_embedding`](text_embedding.md)** — dense vectors of length 1
+  whose values are small (about ±0.05). `cmd` flattens them after its
+  sigmoid; `wasserstein_1d` needs `summary.histogram.range` set to their
+  scale (for example `[-0.2, 0.2]`). `mmd_rbf` is the usual choice.
 
 ## Configuration Parameters
 
@@ -71,17 +202,17 @@ Accumulates per-batch raw moments (`sum(X^j)`) for each embedding layer, then de
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
-| `input` | list[string] | `["embedding"]` | Column(s) containing pre-computed feature embeddings |
+| `input` | list[string] | — (required) | Column(s) containing pre-computed feature embeddings: exactly one for every metric but `cmd`, which compares several |
 
 ### `distance`
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
-| `metric` | string | `"klmvn_diag"` | Target metric name (see supported metrics above) |
+| `metric` | string | — (required) | One of `mmd_linear`, `mmd_rbf`, `mmd_poly`, `cmd`, `wasserstein_1d`, `pad`, `fid`, `klmvn_diag` (case-insensitive); any other value is rejected at startup |
 | `k` | int | 5 | Number of moments (CMD only) |
-| `feature_weights` | list[float] | `[1.0, ...]` | Per-layer weights, one per `columns.input` entry (CMD only) |
+| `feature_weights` | list[float] | `[1.0, ...]` | Per-column weights, one per `columns.input` entry (CMD only); the columns must be written by name, not as a pattern |
 | `kernel_params` | dict | `{}` | Kernel parameters for MMD-RBF (`gamma`) and MMD-Poly (`degree`, `gamma`, `coefficient0`) |
-| `evaluator` | string | `"mse"` | Error metric for PAD: `"mse"` or `"mae"` (PAD only) |
+| `evaluator` | string | `"mse"` | Error metric for PAD: `"mse"` or `"mae"` (PAD only); any other value is rejected at startup |
 | `epsilon` | float | `1e-6` | Regularization epsilon for covariance-based metrics (FID). Increase if you encounter singular matrix warnings. |
 | `klmvn_var_eps` | float | `0.0` | Variance regularization for klmvn_diag. When > 0, var is replaced by `var + klmvn_var_eps * mean(var)`. Set to e.g. `1e-6` when comparing datasets with near-constant embedding dimensions. |
 
@@ -89,14 +220,13 @@ Accumulates per-batch raw moments (`sum(X^j)`) for each embedding layer, then de
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
-| `collect_sum_outer` | bool | auto | Compute outer products (auto-enabled for FID) |
-| `collect_hist_1d` | bool | auto | Compute 1D histograms (auto-enabled for Wasserstein-1D) |
-| `store_embeddings` | bool | auto | Store raw embeddings (auto-enabled for MMD-RBF, MMD-Poly, PAD) |
-| `hist_dims` | int | 64 | Number of embedding dimensions to histogram (Wasserstein) |
-| `hist_bins` | int | 32 | Number of bins per dimension (Wasserstein) |
-| `hist_range` | list[float] | `[-3.0, 3.0]` | Histogram range (Wasserstein) |
+| `collect_sum_outer` | bool | auto | Compute outer products (auto-enabled for FID). `false` with `fid` is rejected at startup |
+| `store_embeddings` | bool | auto | Store raw embeddings (auto-enabled for MMD-RBF, MMD-Poly, PAD). `false` with `mmd_rbf`, `mmd_poly` or `pad` is rejected at startup |
+| `histogram.dims` | int | 64 | Embedding dimensions histogrammed (`wasserstein_1d`): the first 64, or all of them if fewer. Set above the embedding width, it logs one warning at the first batch and uses every dimension. Source and target embeddings of different widths stop the job with both widths |
+| `histogram.bins` | int | 32 | Number of bins per dimension (`wasserstein_1d`) |
+| `histogram.range` | list[float] | `[-3.0, 3.0]` | Histogram range (`wasserstein_1d`) |
 
-Auto-detection: `collect_sum_outer`, `collect_hist_1d`, and `store_embeddings` default to `true` automatically when the selected metric requires them. Explicitly setting them overrides the auto-detection.
+Auto-detection: `collect_sum_outer` and `store_embeddings` default to `true` when the selected metric requires them; the 1D histograms are always collected for `wasserstein_1d`. Setting either to `false` for a metric that reads it stops the job at startup, and `histogram` is only accepted with `wasserstein_1d`.
 
 ## Algorithm Details
 
@@ -238,8 +368,8 @@ PAD trains a linear SVM to distinguish source from target, then measures how wel
 
 ### CMD (Central Moment Discrepancy)
 
-1. Per batch, per layer: accumulate raw moment sums `Σ(X^j)` for `j = 1..k`.
-2. Aggregate across batches: `E[X^j] = Σ(X^j) / N`.
+1. Per batch, per embedding column: apply the sigmoid, then accumulate raw moment sums `Σ(X^j)` over the samples for `j = 1..k`, separately for each embedding dimension.
+2. Aggregate across batches: `E[X^j] = Σ(X^j) / N` (one vector of length `D` per order).
 3. Derive central moments from raw moments using exact identities:
 
 | Order | Central Moment Identity |
@@ -250,10 +380,12 @@ PAD trains a linear SVM to distinguish source from target, then measures how wel
 | 4 | `E[(X-μ)⁴] = E[X⁴] - 4μE[X³] + 6μ²E[X²] - 3μ⁴` |
 | 5 | `E[(X-μ)⁵] = E[X⁵] - 5μE[X⁴] + 10μ²E[X³] - 10μ³E[X²] + 4μ⁵` |
 
-4. Per layer: `loss = sum(RMSE(src_cm_j, tgt_cm_j) for j in 0..k-1) / k`.
-5. Final score: weighted average across layers.
+4. Per column: `loss = sum(‖src_cm_j − tgt_cm_j‖₂ for j in 1..k) / k` — the Euclidean distance between the source and target moment vectors, one per order, averaged over the orders.
+5. Final score: weighted average across columns (`feature_weights`).
 
-This single-pass streaming approach is mathematically equivalent to the standard two-pass centered computation and is numerically stable for typical ResNet embedding magnitudes.
+Because the per-order distance is a Euclidean norm over `D` dimensions, the score grows with the embedding width (roughly `√D` for a shift spread over all dimensions). Compare `cmd` values only across runs on the same embedding.
+
+This single-pass streaming approach is mathematically equivalent to the standard two-pass centered computation and is numerically stable because the sigmoid bounds every value to `[0, 1]`.
 
 ### Practical Effect of `k`
 
@@ -262,7 +394,7 @@ The number of moments `k` controls how much distributional shape information is 
 > **Small k (= 2)** = compare only mean and spread — like describing a mountain by its position and width.
 > **Large k (= 10)** = also capture finer shape — peak sharpness, tail heaviness, asymmetry.
 
-Internally, each embedding column (e.g. a ResNet layer) is treated as per-channel spatial maps, sigmoid is applied (mapping values to 0–1), and power sums for orders 1..k are accumulated. Central moments are derived via binomial expansion, then averaged across channels via RMSE.
+Internally, each embedding dimension is treated as one variable with one value per sample: the sigmoid maps values to 0–1, power sums for orders 1..k are accumulated per dimension, central moments are derived via binomial expansion, and each order is compared across all dimensions with a Euclidean distance. Any fixed-size numeric embedding works — image, tabular, or any other features processor output. The moments are marginal: a change in how dimensions co-vary, with every single dimension's distribution unchanged, scores zero.
 
 #### Effect on common data quality tasks
 
@@ -300,7 +432,7 @@ Synthetic data often matches real data on mean and variance (k=2) but differs on
 
 ### Practical Effect of `feature_weights`
 
-CMD can operate on multiple embedding columns simultaneously (e.g. five ResNet layers). Each layer is assigned a weight in the final weighted average.
+CMD can operate on multiple embedding columns simultaneously — any embeddings, for example five ResNet layers for a multi-scale image comparison. Each column is assigned a weight in the final weighted average.
 
 | `feature_weights` pattern | Effect |
 |---|---|
@@ -315,49 +447,49 @@ CMD can operate on multiple embedding columns simultaneously (e.g. five ResNet l
 
 The 1D Wasserstein distance (Earth Mover's Distance) measures how much probability mass must be moved to turn one distribution into another. For high-dimensional embeddings, it is computed per dimension and averaged — like slicing the embedding space into 1D projections and measuring each separately.
 
-1. For each of the first `hist_dims` embedding dimensions, build a 1D histogram with `hist_bins` equal-width bins spanning `[hist_range[0], hist_range[1]]`.
+1. For each of the first `histogram.dims` embedding dimensions, build a 1D histogram with `histogram.bins` equal-width bins spanning `histogram.range`.
 2. Normalise counts to probability distributions.
 3. Compute cumulative distribution functions (CDFs).
 4. Per-dimension Wasserstein = `sum(|CDF_src - CDF_tgt|) · bin_width`.
 5. Final score: mean across all non-empty dimensions.
 
-Histograms are accumulated per batch and aggregated at the end (summary mode, no raw embeddings stored). Values outside `hist_range` are silently assigned to the outermost bins.
+Histograms are accumulated per batch and aggregated at the end (summary mode, no raw embeddings stored). Values outside `histogram.range` are silently assigned to the outermost bins.
 
 ### Practical Effect of histogram parameters
 
-> **`hist_bins`** = how fine-grained your measurement ruler is.
-> **`hist_range`** = where you place the ruler — values outside it land in the edge bins without warning.
-> **`hist_dims`** = how many of the 512 embedding dimensions you measure.
+> **`histogram.bins`** = how fine-grained your measurement ruler is.
+> **`histogram.range`** = where you place the ruler — values outside it land in the edge bins without warning.
+> **`histogram.dims`** = how many of the 512 embedding dimensions you measure.
 
 #### Effect on common data quality tasks
 
 **1. Comparing classes for regrouping**
 
-| `hist_bins` | Effect on class separation |
+| `histogram.bins` | Effect on class separation |
 |---|---|
 | 8–16 | Coarse — only big differences register; may over-merge fine-grained classes |
 | 32 (default) | Good resolution for typical ResNet embeddings |
 | 64–128 | Finer discrimination — needs enough samples per bin for reliable estimation |
 
-*Heuristic:* With < 100 samples per class, keep `hist_bins ≤ 16`. With > 1000 samples per class, `hist_bins=64` is safe.
+*Heuristic:* With < 100 samples per class, keep `histogram.bins ≤ 16`. With > 1000 samples per class, `histogram.bins: 64` is safe.
 
-**2. Comparing acquisition subsets (critical: `hist_range`)**
+**2. Comparing acquisition subsets (critical: `histogram.range`)**
 
 This is the most important parameter — and the most common trap:
 
-| `hist_range` scenario | Result |
+| `histogram.range` scenario | Result |
 |---|---|
 | Too narrow (e.g. `[-1, 1]` for `[-5, 5]` data) | Values crammed into edge bins → **falsely small gap** — "clipping collapse" |
 | Too wide (e.g. `[-10, 10]` for `[-1, 1]` data) | Bins are coarse → **underestimates the gap** — "resolution starved" |
 | Default `[-3.0, 3.0]` appropriate | Typical for ResNet-18 avgpool embeddings |
 
-*Critical:* If your embedding model produces different scales (e.g. ViT, CLIP), you **must** adjust `hist_range`. Run `min()` / `max()` on a sample of embeddings to verify. If values overflow, the metric silently degrades without warning.
+*Critical:* If your embedding model produces different scales (e.g. ViT, CLIP), you **must** adjust `histogram.range`. Run `min()` / `max()` on a sample of embeddings to verify. If values overflow, the metric silently degrades without warning.
 
-**How to set `hist_range` correctly:**
+**How to set `histogram.range` correctly:**
 
 1. Compute embeddings for a sample (100–1000 images).
 2. Find global min and max across all dimensions.
-3. Set `hist_range: [min - 0.5, max + 0.5]` (add a margin).
+3. Set `histogram.range: [min - 0.5, max + 0.5]` (add a margin).
 4. Or use percentiles: `[p1, p99]` to clip extreme outliers.
 
 **3. Comparing synthetic vs real data**
@@ -366,17 +498,17 @@ Synthetic data often has narrower distributions than real data:
 
 | Parameter | Risk | Mitigation |
 |---|---|---|
-| `hist_range` too narrow | Both distributions look clipped → gap under-estimated | Use wide enough range to cover both |
-| `hist_bins` too low | Both look similar to bin resolution | Increase until the gap stabilises |
+| `histogram.range` too narrow | Both distributions look clipped → gap under-estimated | Use wide enough range to cover both |
+| `histogram.bins` too low | Both look similar to bin resolution | Increase until the gap stabilises |
 
-*Tip:* Double `hist_bins` and see if the Wasserstein distance changes significantly. If not, your bin count is adequate.
+*Tip:* Double `histogram.bins` and see if the Wasserstein distance changes significantly. If not, your bin count is adequate.
 
 #### Choosing Wasserstein-1D parameters in practice
 
-1. Start with defaults (`hist_dims=64`, `hist_bins=32`, `hist_range=[-3.0, 3.0]`).
-2. Validate `hist_range` against actual embedding values. Adjust if needed.
+1. Start with defaults (`histogram.dims: 64`, `histogram.bins: 32`, `histogram.range: [-3.0, 3.0]`).
+2. Validate `histogram.range` against actual embedding values. Adjust if needed.
 3. Quick convergence check: run with 16, 32, and 64 bins. If the value stabilises, you're fine. If it keeps changing, increase further.
-4. `hist_dims` at 64 is sufficient for most purposes — beyond that, extra dimensions add marginal information at linear compute cost.
+4. `histogram.dims` at 64 is sufficient for most purposes — beyond that, extra dimensions add marginal information at linear compute cost.
 5. Lock all parameters once chosen — the ranking matters, not the absolute value.
 
 #### Interpretation rules of thumb
@@ -387,7 +519,45 @@ Synthetic data often has narrower distributions than real data:
 | **0.05 – 0.3** | Moderate gap — investigate further; may still be usable |
 | **> 0.3** | Significant gap — separate models or data filtering recommended |
 
-> **Important:** These thresholds are guidelines for typical ResNet-18 embeddings at `hist_bins=32`, `hist_range=[-3.0, 3.0]`. Calibrate on known-good vs known-bad pairs from your own pipeline.
+> **Important:** These thresholds are guidelines for typical ResNet-18 embeddings at `histogram.bins: 32`, `histogram.range: [-3.0, 3.0]`. Calibrate on known-good vs known-bad pairs from your own pipeline.
+
+## Comparing Several Embedding Columns
+
+When your selections carry more than one embedding column (several sensors, several model layers, several column groups), there are three complementary questions — and no single number answers all three.
+
+### Marginal (per-column): "which column drifted?"
+
+Configure **one `domain_gap` processor per embedding column**. Each processor accumulates its own statistics — the numbers are exactly those of a single-processor run on the same column, so results are attributable and reproducible.
+
+```yaml
+gap:
+  processors:
+    - name: gap_photometric
+      type: domain_gap
+      columns:
+        input: [emb_photometric]
+      distance:
+        metric: mmd_linear
+
+    - name: gap_focus
+      type: domain_gap
+      columns:
+        input: [emb_focus]
+      distance:
+        metric: mmd_linear
+```
+
+With more than one gap processor configured, delta output columns are prefixed with the processor name (`gap_photometric_mmd_linear`, `gap_focus_mmd_linear`) so each row stays attributable; a single gap processor keeps the bare metric names.
+
+*Reading N marginal results is N separate tests* — with many columns, a few will look shifted by chance. Treat marginal results as a scan for interesting columns, not as independent confirmations.
+
+### Joint (record-level): "did the joint distribution drift?"
+
+Concatenate the columns into one embedding column of the data, then run **one** gap processor on it. Normalise the columns upstream when their scales differ — otherwise the widest-scale block dominates the distance. `fid`, `mmd_*` and `pad` measure the vector jointly (see the [honesty table](#metric-honesty-for-vectors-of-several-columns) above).
+
+### Dependence shift: "did the relationship between columns change?"
+
+If every marginal is unchanged but the columns' *association* changed, both of the above can miss it. The diagnostic lives on the reporting side: compare the joint result with the sum (or average) of the marginal results — a joint distance clearly larger than its marginals suggests a dependence shift. There is no built-in dependence metric in this release; an unweighted average of marginal distances is **not** a joint distance and should not be reported as one.
 
 ## YAML Configuration Examples
 
@@ -457,7 +627,7 @@ gap:
         evaluator: "mse"
 ```
 
-### CMD (multi-layer streaming)
+### CMD (streaming, one or several columns)
 
 ```yaml
 gap:
@@ -482,8 +652,9 @@ gap:
       columns:
         input: ["embedding"]
       summary:
-        hist_dims: 64
-        hist_bins: 32
+        histogram:
+          dims: 64
+          bins: 32
       distance:
         metric: "wasserstein_1d"
 ```
@@ -524,7 +695,7 @@ gap:
 
 The following example runs all eight domain gap metrics in a single pipeline, sharing a common `image_embedding` processor for efficiency.
 
-**CMD requires a separate image processor.** CMD needs multi-resolution features from five ResNet-18 layers (maxpool, layer1–layer4), while the other seven metrics use a single avgpool embedding. Adding those five layers to the shared processor would produce five large embedding columns for every metric, increasing memory and I/O cost. Instead, a dedicated `image_embedding_cmd` processor runs an independent inference pass that outputs the five multi-layer columns.
+**This example gives CMD its own image processor, by choice.** CMD also runs on the shared avgpool `image_embedding`. Here it compares multi-resolution features from five ResNet-18 layers (maxpool, layer1–layer4) for a multi-scale view. Adding those five layers to the shared processor would produce five large embedding columns for every metric, increasing memory and I/O cost, so a dedicated `image_embedding_cmd` processor runs an independent inference pass that outputs the five multi-layer columns.
 
 | Metric | Computation Mode | Image Processor |
 |--------|-----------------|-----------------|
@@ -535,7 +706,7 @@ The following example runs all eight domain gap metrics in a single pipeline, sh
 | Wasserstein-1D | Summary-based (histograms) | `image_embedding` |
 | KLMVN-Diag | Summary-based | `image_embedding` |
 | PAD | Full-embedding (SVM) | `image_embedding` |
-| CMD | Streaming (per-layer moments) | `image_embedding_cmd` |
+| CMD | Streaming (per-dimension moments) | `image_embedding_cmd` |
 
 Values will differ from the per-metric examples above because all metrics here use ResNet-18 (e.g. FID normally uses Inception-v3). This config demonstrates pipeline structure, not exact equivalence.
 
@@ -654,8 +825,6 @@ gap:
           - emb_layer2_1_relu_1
           - emb_layer3_1_relu_1
           - emb_layer4_1_relu_1
-      summary:
-        store_embeddings: true
       distance:
         metric: "cmd"
         k: 5
@@ -673,6 +842,11 @@ The processor returns the computed distance value:
 | `mmd_rbf` | float | MMD with RBF kernel |
 | `mmd_poly` | float | MMD with polynomial kernel |
 | `wasserstein_1d` | float | Average 1D Wasserstein distance across dimensions |
+| `wasserstein_1d_dims` | int | Number of dimensions compared (`histogram.dims`, or the embedding width if smaller) |
 | `klmvn_diag` | float | KL divergence (diagonal Multivariate Normal) |
 | `pad` | float | Proxy A-Distance |
 | `cmd` | float | Central Moment Discrepancy |
+
+### Multiple gap processors
+
+Batch and dataset statistics are accumulated **per processor** — two gap processors in one job never read each other's numbers. The delta table carries one row per (selection pair, processor); with more than one gap processor configured, metric columns are prefixed with the processor name (`{name}_{metric}`, e.g. `gap_focus_mmd_linear`). A single gap processor keeps the bare metric names (`mmd_linear`).

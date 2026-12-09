@@ -8,7 +8,13 @@ from pathlib import Path
 
 from dqm_ml_job.dataloaders.pandas import PandasDataLoader, PandasDataSelection, _apply_pandas_transforms
 import pandas as pd
+import pyarrow as pa
 import pytest
+
+
+def _rows(selection: PandasDataSelection) -> dict[str, list[object]]:
+    """All the rows a bootstrapped selection yields, by column."""
+    return pa.Table.from_batches(list(selection)).to_pydict()
 
 
 @pytest.fixture
@@ -43,6 +49,17 @@ def test_get_selections_no_split(csv_path: Path) -> None:
     assert len(selections) == 1
     assert selections[0].name == "test"
     assert isinstance(selections[0], PandasDataSelection)
+
+
+def test_split_selection_names(csv_path: Path) -> None:
+    """Split selections are named ``<loader>_<value>``.
+
+    Args:
+        csv_path: Fixture providing path to test CSV file.
+    """
+    loader = PandasDataLoader("test", {"path": str(csv_path), "split": {"by": "category", "values": ["a", "c"]}})
+    selections = loader.get_selections()
+    assert [s.name for s in selections] == ["test_a", "test_c"]
 
 
 def test_split_auto_discover(csv_path: Path) -> None:
@@ -167,9 +184,9 @@ def test_bootstrap_applies_filter(csv_path: Path) -> None:
         filters_dict={"category": ["a"]},
     )
     selection.bootstrap()
-    assert selection.data is not None
-    assert list(selection.data["category"]) == ["a", "a"]
-    assert list(selection.data["value"]) == [1, 5]
+    rows = _rows(selection)
+    assert rows["category"] == ["a", "a"]
+    assert rows["value"] == [1, 5]
 
 
 def test_iter_yields_filtered_batch(csv_path: Path) -> None:
@@ -193,9 +210,8 @@ def test_iter_yields_filtered_batch(csv_path: Path) -> None:
 def test_iter_handles_chunked_string_columns(tmp_path: Path) -> None:
     """Iteration handles pandas 3 Arrow string columns split into chunks.
 
-    Regression test for ``pa.RecordBatch.from_pandas`` raising
-    ``TypeError: Cannot convert pyarrow.lib.ChunkedArray to pyarrow.lib.Array``
-    when a pandas string column spans multiple Arrow chunks.
+    A filter keeps one row in two, so each batch joins rows of two chunks
+    read from the file: its string column spans several Arrow chunks.
 
     Args:
         tmp_path: Pytest fixture providing a temporary directory.
@@ -203,21 +219,19 @@ def test_iter_handles_chunked_string_columns(tmp_path: Path) -> None:
     csv = tmp_path / "chunked.csv"
     pd.DataFrame(
         {
-            "category": ["a", "b", "c", "d"],
-            "value": [1, 2, 3, 4],
+            "category": ["a", "x", "b", "x", "c", "x", "d", "x"],
+            "value": [1, 0, 2, 0, 3, 0, 4, 0],
         }
     ).to_csv(csv, index=False)
-
-    # Reading with chunksize and concatenating preserves multiple Arrow chunks.
-    chunked_df = pd.concat(list(pd.read_csv(csv, chunksize=2)), ignore_index=True)
-    selection = PandasDataSelection(name="test", path=str(csv))
-    selection.data = chunked_df
+    selection = PandasDataSelection(
+        name="test", path=str(csv), filters_dict={"category": ["a", "b", "c", "d"]}, batch_size=2
+    )
+    selection.bootstrap()
 
     batches = list(selection)
 
-    assert len(batches) == 1
-    assert batches[0].num_rows == 4
-    assert batches[0].column("category").to_pylist() == ["a", "b", "c", "d"]
+    assert [batch.num_rows for batch in batches] == [2, 2]
+    assert [v for batch in batches for v in batch.column("category").to_pylist()] == ["a", "b", "c", "d"]
 
 
 def test_bootstrap_applies_filter_with_multiple_values(csv_path: Path) -> None:
@@ -232,9 +246,9 @@ def test_bootstrap_applies_filter_with_multiple_values(csv_path: Path) -> None:
         filters_dict={"category": ["a", "b"]},
     )
     selection.bootstrap()
-    assert selection.data is not None
-    assert set(selection.data["category"]) == {"a", "b"}
-    assert len(selection.data) == 4
+    rows = _rows(selection)
+    assert set(rows["category"]) == {"a", "b"}
+    assert len(rows["category"]) == 4
 
 
 def test_bootstrap_applies_filter_with_wildcard(csv_path: Path) -> None:
@@ -259,9 +273,9 @@ def test_bootstrap_applies_filter_with_wildcard(csv_path: Path) -> None:
         filters_dict={"category": ["meta_*"]},
     )
     selection.bootstrap()
-    assert selection.data is not None
-    assert set(selection.data["category"]) == {"meta_a", "meta_b"}
-    assert len(selection.data) == 2
+    rows = _rows(selection)
+    assert set(rows["category"]) == {"meta_a", "meta_b"}
+    assert len(rows["category"]) == 2
 
 
 def test_loader_filters_with_wildcard(csv_path: Path) -> None:
@@ -287,7 +301,7 @@ def test_loader_filters_with_wildcard(csv_path: Path) -> None:
     assert len(selections) == 1
     selection = selections[0]
     selection.bootstrap()
-    assert set(selection.data["category"]) == {"dog_brown", "dog_black"}
+    assert set(_rows(selection)["category"]) == {"dog_brown", "dog_black"}
 
 
 # ---- _apply_pandas_transforms unit tests ----
@@ -411,7 +425,7 @@ def test_transform_through_selection_iter(csv_path: Path) -> None:
 
 
 def test_transform_does_not_mutate_original(csv_path: Path) -> None:
-    """__iter__ does not modify the underlying DataFrame when transforms are set.
+    """A second iteration gives the same batches: transforms are not applied twice.
 
     Args:
         csv_path: Fixture providing path to test CSV file.
@@ -422,7 +436,29 @@ def test_transform_does_not_mutate_original(csv_path: Path) -> None:
         transforms=[{"column": "value", "to_type": "float64"}],
     )
     selection.bootstrap()
-    original_dtypes = selection.data.dtypes.to_dict()
-    list(selection)  # consume iterator
-    after_dtypes = selection.data.dtypes.to_dict()
-    assert original_dtypes == after_dtypes
+    first = _rows(selection)
+    assert _rows(selection) == first
+
+
+def test_image_path_column_decoded_to_bytes(tmp_path: Path) -> None:
+    """Configured image columns are replaced by file bytes before iteration.
+
+    Args:
+        tmp_path: Pytest fixture providing a temporary directory.
+    """
+    image_path = tmp_path / "image.bin"
+    image_path.write_bytes(b"image-bytes")
+    csv_path = tmp_path / "data.csv"
+    pd.DataFrame({"image_path": [str(image_path)]}).to_csv(csv_path, index=False)
+
+    loader = PandasDataLoader(
+        "test",
+        {"path": str(csv_path), "decoders": [{"column": "image_path", "type": "image"}]},
+    )
+    selection = loader.get_selections()[0]
+    selection.bootstrap()
+    batch = next(iter(selection))
+
+    assert batch.column("image_path").to_pylist() == [b"image-bytes"]
+    assert batch.schema.field("image_path").type == pa.binary()
+    assert selection.decoders == {"image_path": {"column": "image_path", "type": "image"}}

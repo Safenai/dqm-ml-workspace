@@ -4,15 +4,15 @@
 import argparse
 import fnmatch
 import json
-import sys
 from pathlib import Path
-
+import sys
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_REPORT = REPO_ROOT / "docs" / "reports" / "coverage.json"
 
 
 def load_report(path: Path) -> dict:
+    """Load the coverage JSON report, refusing a path outside the repository."""
     resolved = path.resolve()
     if REPO_ROOT not in resolved.parents and resolved != REPO_ROOT:
         print(f"Error: report path {resolved} is outside the repository root", file=sys.stderr)
@@ -21,6 +21,7 @@ def load_report(path: Path) -> dict:
 
 
 def read_source_line(src_path: Path, line_num: int) -> str:
+    """Return line ``line_num`` of ``src_path``, or an empty string if the file or the line is missing."""
     try:
         with src_path.open() as f:
             for i, line in enumerate(f, 1):
@@ -51,16 +52,14 @@ def format_block(
     src_path: Path,
     context: int,
 ) -> list[str]:
+    """Format the missed lines of one file with their source context."""
     if not missing_lines:
         return []
 
     missing_set = set(missing_lines)
     all_show_lines = _build_show_lines(missing_lines, context)
 
-    output: list[str] = []
-    output.append(f"{'=' * 72}")
-    output.append(f"File: {file_path}")
-    output.append(f"{'=' * 72}")
+    output: list[str] = [f"{'=' * 72}", f"File: {file_path}", f"{'=' * 72}"]
 
     prev_was_gap = False
     for ln in sorted(all_show_lines):
@@ -156,6 +155,7 @@ def _print_no_source(missing_lines: list[int]) -> str:
 
 
 def main() -> None:
+    """Print the missed lines of the selected files of the coverage report."""
     args = _parse_args()
 
     report = load_report(args.report)

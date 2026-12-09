@@ -2,7 +2,8 @@
 
 This module contains the DomainGapProcessor class that computes statistical
 distances (KL divergence, MMD variants, FID, Wasserstein, PAD, CMD) between
-source and target datasets using image embeddings.
+source and target datasets using embeddings — numerical vectors produced by
+a features processor (e.g. ``features_embeddings``) or read from the data.
 """
 
 from __future__ import annotations
@@ -12,11 +13,12 @@ from math import comb
 import os
 from pathlib import Path
 import tempfile
-from typing import Any
+from typing import Any, Final
 
 from dqm_ml_core import GapProcessor
 from dqm_ml_core.models.processors import DomainGapProcessorConfig
-from dqm_ml_core.utils.matching import has_pattern, resolve_include_exclude
+from dqm_ml_core.utils.matching import has_pattern
+from dqm_ml_core.utils.vectors import to_float64_matrix
 import numpy as np
 import pyarrow as pa
 import torch
@@ -25,6 +27,11 @@ import torch
 from typing_extensions import override
 
 _MISSING_EMB_MSG = "missing __emb__ — set summary.store_embeddings=true"
+
+# Features processors that produce embedding columns today.  The embedding
+# contract error names them so a misconfigured input points at a fix;
+# extend this tuple when new encoders land.
+_EMBEDDING_PRODUCERS: Final[tuple[str, ...]] = ("features_embeddings",)
 
 logger = logging.getLogger(__name__)
 
@@ -42,29 +49,12 @@ def _debug_enabled() -> bool:
     }
 
 
-# Known ResNet-18 layer embedding dimensions (C*H*W) mapped to channel counts (C).
-# Used in _compute_batch_metric_cmd to spatially pool flattened features
-# so CMD moments match the per-channel computation of v1.
-_CMD_RESNET18_EMBDIM_CHANNELS: dict[int, int] = {
-    200704: 64,  # maxpool / layer1.1.relu_1:    64 * 56 * 56
-    100352: 128,  # layer2.1.relu_1:  128 * 28 * 28
-    50176: 256,  # layer3.1.relu_1:  256 * 14 * 14
-    25088: 512,  # layer4.1.relu_1:  512 * 7  * 7
-}
-
-
-def _fixed_to_matrix(arr: pa.FixedSizeListArray) -> np.ndarray:
-    """Convert a FixedSizeListArray to a (N, D) numpy float64 matrix.
-
-    Args:
-        arr: Input FixedSizeListArray with entries of equal length.
-
-    Returns:
-        A 2D numpy array of shape (N, D).
-    """
-    vals = np.asarray(arr.values.to_numpy(), dtype=np.float64)
-    dim = len(arr[0])
-    return vals.reshape(-1, dim)
+# CMD squashes embeddings through a sigmoid before computing moments.  Values
+# with |x| above this bound land within 0.01 of the 0/1 plateaus
+# (sigmoid(4.6) ~= 0.990), where the moments carry almost no information.
+_CMD_SATURATION_ABS: Final[float] = 4.6
+# Share of saturated values above which the cmd saturation warning fires.
+_CMD_SATURATION_SHARE: Final[float] = 0.5
 
 
 def _sum_fixed(
@@ -179,7 +169,7 @@ def _mmd_poly(
     return float(max(mmd2, 0.0))
 
 
-def _pad_distance(src_emb: np.ndarray, tgt_emb: np.ndarray, evaluator: str) -> float:
+def _pad_distance(src_emb: np.ndarray, tgt_emb: np.ndarray, evaluator: str, seed: int = 42) -> float:
     """Compute Proxy A-Distance (PAD) using a linear SVM.
 
     Trains an SVM to discriminate source vs target, then returns
@@ -189,6 +179,7 @@ def _pad_distance(src_emb: np.ndarray, tgt_emb: np.ndarray, evaluator: str) -> f
         src_emb: Source embeddings, shape (N, D).
         tgt_emb: Target embeddings, shape (M, D).
         evaluator: Error metric, "mse" or "mae".
+        seed: Seed of the classifier (``compute.seed``).
 
     Returns:
         PAD scalar value.
@@ -203,7 +194,7 @@ def _pad_distance(src_emb: np.ndarray, tgt_emb: np.ndarray, evaluator: str) -> f
     y = np.hstack([np.zeros(len(src_emb)), np.ones(len(tgt_emb))])
 
     svm = CalibratedClassifierCV(
-        SVC(C=1, kernel="linear", random_state=42, verbose=0, gamma="auto"),
+        SVC(C=1, kernel="linear", random_state=seed, verbose=0, gamma="auto"),
         ensemble=False,
     )
     svm.fit(x_svm, y)
@@ -218,8 +209,13 @@ def _pad_distance(src_emb: np.ndarray, tgt_emb: np.ndarray, evaluator: str) -> f
 
 
 class DomainGapProcessor(GapProcessor):
-    """Computes statistical distances between source and target
-    dataselections using image embeddings.
+    """Computes statistical distances between source and target dataselections using embeddings.
+
+    Inputs are embeddings — one numerical vector per sample, produced by a
+    features processor (e.g. ``features_embeddings``) or read from the data.
+    The contract is validated at the first batch: a missing column, a
+    scalar, a string, or a variable-length list fails with a guidance
+    error naming the producers instead of silently skipping.
 
     This processor works in two stages:
     1. Dataset Summary: Aggregates high-dimensional embeddings into
@@ -237,7 +233,9 @@ class DomainGapProcessor(GapProcessor):
       - ``wasserstein_1d``: Average 1D Wasserstein distance across
         embedding dimensions, approximated via histograms.
       - ``pad``: Proxy A-Distance via linear SVM.
-      - ``cmd``: Central Moment Discrepancy (multi-layer only).
+      - ``cmd``: Central Moment Discrepancy — per-dimension central
+        moments up to order k, compared with a Euclidean distance per
+        order; works on any embedding, one or several columns.
     """
 
     def __init__(
@@ -283,6 +281,7 @@ class DomainGapProcessor(GapProcessor):
             raise ValueError("columns.input is required for domain_gap processor")
         self.embedding_col = cfg.columns.input[0]
         self.embedding_cols = list(cfg.columns.input)
+        self._columns_resolved = not (any(has_pattern(c) for c in cfg.columns.input) or cfg.columns.exclude)
 
     def _resolve_summary_bool(self, cfg: DomainGapProcessorConfig, attr: str, default: bool) -> bool:
         """Resolve a summary boolean config value with a fallback default."""
@@ -291,8 +290,15 @@ class DomainGapProcessor(GapProcessor):
         return default
 
     def _configure_summary(self, cfg: DomainGapProcessorConfig) -> None:
-        """Configure summary collection flags and histogram parameters."""
-        full_data_metrics = {"mmd_rbf", "mmd_poly", "pad", "cmd"}
+        """Configure summary collection flags and histogram parameters.
+
+        The default histogram range (-3, 3) targets roughly normalised
+        embeddings; embeddings on another scale should set
+        ``summary.histogram.range`` — out-of-range values are clipped by
+        the wasserstein_1d histograms, and a warning fires once when
+        most values fall outside.
+        """
+        full_data_metrics = {"mmd_rbf", "mmd_poly", "pad"}
         auto_store_emb = self.delta_metric in full_data_metrics
         auto_sum_outer = self.delta_metric == "fid"
 
@@ -302,7 +308,10 @@ class DomainGapProcessor(GapProcessor):
         self.hist_dims = 64
         self.hist_bins = 32
         self.hist_range = (-3.0, 3.0)
+        self._hist_dims_explicit = False
+        self._hist_dims_warned = False
         if cfg.summary and cfg.summary.histogram:
+            self._hist_dims_explicit = "dims" in cfg.summary.histogram.model_fields_set
             self.collect_hist_1d = True
             self.hist_dims = cfg.summary.histogram.dims
             self.hist_bins = cfg.summary.histogram.bins
@@ -312,10 +321,17 @@ class DomainGapProcessor(GapProcessor):
             )
         else:
             self.collect_hist_1d = self.delta_metric == "wasserstein_1d"
+        self._hist_range_warned = False
 
     def _configure_cmd(self, cfg: DomainGapProcessorConfig) -> None:
         """Configure CMD-specific parameters."""
+        self._cmd_saturation_warned = False
         if not self.is_cmd:
+            if cfg.distance.feature_weights is not None:
+                logger.warning(
+                    f"[{self.name}] distance.feature_weights is set but only the "
+                    f"'cmd' metric uses it; it has no effect on metric '{self.delta_metric}'."
+                )
             return
         self.cmd_k = cfg.distance.k or 5
         self.cmd_embedding_cols = cfg.columns.input if cfg.columns and cfg.columns.input else [self.embedding_col]
@@ -366,24 +382,132 @@ class DomainGapProcessor(GapProcessor):
         return device
 
     def _resolve_embedding_patterns(self, available: list[str]) -> None:
-        """Resolve wildcard patterns in embedding column config against available columns.
-        Updates ``embedding_col`` and ``embedding_cols`` / ``cmd_embedding_cols`` in place.
+        """Resolve ``columns.input`` (patterns, then ``exclude``) on the first batch.
+
+        Updates ``embedding_col`` and ``embedding_cols`` / ``cmd_embedding_cols`` in place;
+        ``cmd`` keeps the weight of each column written by name.
+
+        Raises:
+            ValueError: If a metric other than ``cmd`` is left with another
+                number of columns than one.
         """
-        if has_pattern(self.embedding_col):
-            matched = resolve_include_exclude([self.embedding_col], None, available)
-            if matched:
-                self.embedding_col = matched[0]
-                self.embedding_cols = matched
-                if self.is_cmd:
-                    self.cmd_embedding_cols = list(matched)
-                    self.cmd_feature_weights = [1.0] * len(matched)
+        if self._columns_resolved:
+            return
+        matched = self.resolve_input(available)
+        if self.is_cmd:
+            weights = dict(zip(self.cmd_embedding_cols, self.cmd_feature_weights, strict=True))
+            self.cmd_embedding_cols = matched
+            self.cmd_feature_weights = [weights.get(c, 1.0) for c in matched]
+        elif len(matched) != 1:
+            raise ValueError(
+                f"[{self.name}] domain_gap '{self.delta_metric}' compares one embedding column; "
+                f"columns.input resolved to {matched}"
+            )
+        if matched:
+            self.embedding_col = matched[0]
+        self.embedding_cols = matched
+        self._columns_resolved = True
+
+    def _require_embedding(self, col: str, features: dict[str, pa.Array]) -> pa.FixedSizeListArray:
+        """Return the column as a fixed-size numeric-list array, or raise.
+
+        Args:
+            col: Embedding column name (after pattern resolution).
+            features: Feature arrays from the batch.
+
+        Returns:
+            The column as a ``FixedSizeListArray`` whose value type is
+            floating or integer.
+
+        Raises:
+            ValueError: If the column is missing or is not an embedding
+                (embeddings: one numerical vector per sample).
+        """
+        available = list(features)
+        arr = features.get(col)
+        if arr is None:
+            raise self._embedding_contract_error(
+                col, "the column is not present among the computed features", available
+            )
+        if isinstance(arr, pa.ChunkedArray):
+            combined = arr.combine_chunks()
+            arr = combined.chunk(0) if isinstance(combined, pa.ChunkedArray) else combined
+        if not isinstance(arr, pa.FixedSizeListArray):
+            raise self._embedding_contract_error(col, f"Arrow type {arr.type} (not a fixed-size list)", available)
+        value_type = arr.type.value_type
+        if not (pa.types.is_floating(value_type) or pa.types.is_integer(value_type)):
+            raise self._embedding_contract_error(col, f"Arrow type {arr.type} (non-numeric elements)", available)
+        return arr
+
+    def _embedding_contract_error(self, col: str, found: str, available: list[str]) -> ValueError:
+        """Build the guidance error for a non-embedding gap input.
+
+        Args:
+            col: Embedding column name.
+            found: Description of what was actually found.
+            available: Feature columns available in the batch.
+
+        Returns:
+            The error to raise, naming the contract and the features
+            processors that produce embeddings.
+        """
+        producers = " or ".join(f"'type: {p}'" for p in _EMBEDDING_PRODUCERS)
+        return ValueError(
+            f"[{self.name}] column '{col}' is not an embedding: found {found}. "
+            f"Domain gap metrics consume embeddings — one numerical vector per "
+            f"sample (a fixed-size list of a numeric type) produced by a features "
+            f"processor; chain {producers} before the domain_gap processor. "
+            f"Available feature columns: {available}."
+        )
+
+    def _warn_if_dims_above_width(self, embed_dim: int) -> None:
+        """Warn once when ``summary.histogram.dims`` is set above the embedding width.
+
+        The default ``dims`` stays silent: it means the first 64 dimensions,
+        or all of them if fewer.
+        """
+        if self._hist_dims_warned or not self._hist_dims_explicit or self.hist_dims <= embed_dim:
+            return
+        logger.warning(
+            f"[{self.name}] summary.histogram.dims is {self.hist_dims} but '{self.embedding_col}' "
+            f"is {embed_dim} wide: wasserstein_1d uses its {embed_dim} dimensions"
+        )
+        self._hist_dims_warned = True
+
+    def _warn_if_out_of_range(self, emb_matrix: np.ndarray, use_dims: int) -> None:
+        """Warn once when most histogrammed values fall outside the range.
+
+        Args:
+            emb_matrix: Batch embeddings (n, embed_dim).
+            use_dims: Number of leading dimensions being histogrammed.
+        """
+        if self._hist_range_warned:
+            return
+        low, high = self.hist_range
+        tracked = emb_matrix[:, :use_dims]
+        total = tracked.size
+        if total == 0:
+            return
+        share = np.count_nonzero((tracked < low) | (tracked > high)) / total
+        if share <= 0.5:
+            return
+        logger.warning(
+            f"[{self.name}] {share:.0%} of histogrammed embedding values fall outside "
+            f"the configured range {self.hist_range}; the default targets roughly "
+            f"normalised embeddings. Set summary.histogram.range to your embeddings' "
+            f"scale, or normalise them upstream, so wasserstein_1d remains meaningful."
+        )
+        self._hist_range_warned = True
 
     @override
     def compute_batch_metric(self, features: dict[str, pa.Array]) -> dict[str, pa.Array]:
         """Reduce a batch of embeddings into summary statistics.
 
-        For single-column metrics, computes count, sum, sum_sq, and
-        optionally sum_outer, hist_counts, and raw embeddings.
+        For single-column metrics, computes ``count``, ``__sum__``,
+        ``__sum_sq__``, and optionally ``__sum_outer__``,
+        ``__hist_counts__`` and the raw embeddings (``__emb__``). The
+        working totals use ``__x__`` names so the metrics writer never
+        outputs them; ``count`` stays visible.
 
         For CMD, computes raw moments up to order k for each embedding
         column.
@@ -393,43 +517,49 @@ class DomainGapProcessor(GapProcessor):
 
         Returns:
             Dictionary of aggregated statistics per batch.
+
+        Raises:
+            ValueError: If the embedding column is missing or is not an
+                embedding (a fixed-size list of a numeric type), with
+                guidance naming the features processors that produce
+                embeddings.
         """
         self._resolve_embedding_patterns(list(features.keys()))
         if self.is_cmd:
             return self._compute_batch_metric_cmd(features)
 
-        emb = features.get(self.embedding_col)
-        if emb is None or not isinstance(emb, pa.FixedSizeListArray):
-            return {}
+        emb = self._require_embedding(self.embedding_col, features)
 
-        num_samples = len(emb)
-        embed_dim = len(emb[0])
-        flat_values = emb.values
-        emb_matrix = np.asarray(flat_values.to_numpy()).reshape(num_samples, embed_dim)
+        # Convert to float64 before any sum: accumulating in float32 loses the
+        # variance of offset data (__sum_sq__ / n - mean^2 cancels to rounding).
+        emb_matrix = to_float64_matrix(emb, self.embedding_col)
+        num_samples, embed_dim = emb_matrix.shape
 
         out: dict[str, pa.Array] = {}
         out["count"] = pa.array([num_samples], type=pa.int64())
-        sum_vec = emb_matrix.sum(axis=0).astype(np.float64)
-        out["sum"] = pa.FixedSizeListArray.from_arrays(pa.array(sum_vec), embed_dim)
-        sum_sq_vec = (emb_matrix * emb_matrix).sum(axis=0).astype(np.float64)
-        out["sum_sq"] = pa.FixedSizeListArray.from_arrays(pa.array(sum_sq_vec), embed_dim)
+        sum_vec = emb_matrix.sum(axis=0)
+        out["__sum__"] = pa.FixedSizeListArray.from_arrays(pa.array(sum_vec), embed_dim)
+        sum_sq_vec = (emb_matrix * emb_matrix).sum(axis=0)
+        out["__sum_sq__"] = pa.FixedSizeListArray.from_arrays(pa.array(sum_sq_vec), embed_dim)
 
-        # optional: sum_outer for FID
+        # optional: __sum_outer__ for FID
         if self.collect_sum_outer:
-            sum_outer_product = (emb_matrix.T @ emb_matrix).reshape(-1).astype(np.float64)
+            sum_outer_product = (emb_matrix.T @ emb_matrix).reshape(-1)
             outer_dim = embed_dim * embed_dim
-            out["sum_outer"] = pa.FixedSizeListArray.from_arrays(pa.array(sum_outer_product), outer_dim)
+            out["__sum_outer__"] = pa.FixedSizeListArray.from_arrays(pa.array(sum_outer_product), outer_dim)
 
         # optional: histograms for Wasserstein-1D
         if self.collect_hist_1d:
             use_dims = min(embed_dim, self.hist_dims)
+            self._warn_if_dims_above_width(embed_dim)
+            self._warn_if_out_of_range(emb_matrix, use_dims)
             low, high = self.hist_range
             hist_list: list[np.ndarray] = []
             for j in range(use_dims):
                 hist_1d, _ = np.histogram(emb_matrix[:, j], bins=self.hist_bins, range=(low, high))
                 hist_list.append(hist_1d.astype(np.int64))
             hist_all = np.stack(hist_list, axis=0).reshape(-1)
-            out["hist_counts"] = pa.FixedSizeListArray.from_arrays(pa.array(hist_all), self.hist_bins * use_dims)
+            out["__hist_counts__"] = pa.FixedSizeListArray.from_arrays(pa.array(hist_all), self.hist_bins * use_dims)
 
         # optional: raw embeddings for full-data metrics (MMD-RBF, MMD-Poly, PAD)
         if self.store_embeddings:
@@ -438,94 +568,74 @@ class DomainGapProcessor(GapProcessor):
         return out
 
     def _compute_batch_metric_cmd(self, features: dict[str, pa.Array]) -> dict[str, pa.Array]:
-        """Compute per-batch raw moment power sums for CMD.
+        """Compute per-batch raw moment power sums for CMD, per dimension.
 
-        For each CMD column, applies sigmoid and accumulates sum(x^j)
-        for j=1..k (raw moment sums). These are aggregated across batches
-        in _compute_cmd_aggregate and converted to central moments in
-        _compute_delta_cmd.
+        Follows the per-coordinate definition of Central Moment
+        Discrepancy (Zellinger et al., ICLR 2017): each embedding
+        dimension is one coordinate with one value per sample.  For each
+        CMD column, applies a sigmoid (bounding the support to [0, 1])
+        and accumulates ``sum(x^j)`` over the samples, for j=1..k, giving
+        one length-D vector per order.  These are aggregated across
+        batches in ``_compute_cmd_aggregate`` and converted to central
+        moments in ``_compute_delta_cmd``.  Any fixed-size numeric vector
+        is accepted; no channel or spatial structure is read.
 
         Args:
             features: Dictionary of feature arrays from the batch.
 
         Returns:
             Dictionary of power sums and counts per batch.
+
+        Raises:
+            ValueError: If a CMD column is missing or is not an embedding
+                (a fixed-size list of a numeric type).
         """
         out: dict[str, pa.Array] = {}
         for col in self.cmd_embedding_cols:
-            emb = features.get(col)
-            if emb is None or not isinstance(emb, pa.FixedSizeListArray):
-                continue
-            mat = _fixed_to_matrix(emb)
+            emb = self._require_embedding(col, features)
+            mat = to_float64_matrix(emb, col)
             batch_n = len(mat)
             if batch_n == 0:
                 continue
 
-            # Apply sigmoid (matching v1 behavior)
+            self._warn_if_cmd_saturated(col, mat)
+            # Sigmoid squash: bounds the support to [0, 1], as CMD requires.
             mat = 1.0 / (1.0 + np.exp(-mat))
 
-            # Per-channel spatial reshaping to match v1's moment computation.
-            # v1 treats each individual spatial element as a sample, computing
-            # moments over all C x H x W values per channel across all images.
-            # Reshape flattened (N, C*H*W) → (N, C, H*W) so we can sum over
-            # both N and H*W, matching v1's element-wise treatment.
-            channels = self._resolve_cmd_channels(col, mat.shape[1], features)
-            hw = mat.shape[1] // channels
-            mat = mat.reshape(-1, channels, hw)
+            out[f"cmd_{col}_n"] = pa.array([batch_n], type=pa.int64())
 
-            out[f"cmd_{col}_n"] = pa.array([batch_n * hw], type=pa.int64())
-
-            # Raw moment sums: sum(x^j) for j=1..k over all spatial elements
+            # Raw moment sums per dimension: sum over samples of x^j, j=1..k
             for j in range(1, self.cmd_k + 1):
-                power_sum = np.power(mat, j).sum(axis=(0, 2)).astype(np.float64)
-                out[f"cmd_{col}_sum_{j}"] = pa.FixedSizeListArray.from_arrays(pa.array(power_sum), len(power_sum))
+                power_sum = np.power(mat, j).sum(axis=0)
+                out[f"__cmd_{col}_sum_{j}__"] = pa.FixedSizeListArray.from_arrays(pa.array(power_sum), len(power_sum))
 
         return out
 
-    def _resolve_cmd_channels(self, col: str, flattened_dim: int, features: dict[str, pa.Array]) -> int:
-        """Determine number of channels for CMD spatial moment computation.
-
-        Tries to read channel count from metadata column '{col}_channels'.
-        Falls back to legacy ResNet-18 dimension lookup if metadata unavailable.
+    def _warn_if_cmd_saturated(self, col: str, emb_matrix: np.ndarray) -> None:
+        """Warn once when most values sit on the CMD sigmoid plateaus.
 
         Args:
             col: Embedding column name.
-            flattened_dim: Total flattened dimension of embeddings.
-            features: Dictionary of feature arrays (may contain channels column).
-
-        Returns:
-            Number of channels (C) for reshaping (N, C*H*W) -> (N, C, H*W).
-
-        Raises:
-            ValueError: If channels cannot be determined from metadata or lookup.
+            emb_matrix: Batch embeddings (n, embed_dim), before the sigmoid.
         """
-        channels_col = f"{col}_channels"
-        channels_arr = features.get(channels_col)
-        if channels_arr is not None and len(channels_arr) > 0:
-            c = int(channels_arr[0].as_py())
-            if flattened_dim % c == 0:
-                return c
-
-        _c = _CMD_RESNET18_EMBDIM_CHANNELS.get(flattened_dim)
-        if _c is not None and flattened_dim % _c == 0:
-            return _c
-
-        raise ValueError(
-            f"Cannot determine channels for embedding column '{col}' "
-            f"(flattened_dim={flattened_dim}). "
-            f"The image_embedding processor did not produce a "
-            f"'{channels_col}' metadata column, and the dimension "
-            f"is not in the legacy lookup table. "
-            f"Provide 'cmd_channels' in the domain_gap delta config "
-            f"or ensure the image_embedding processor outputs "
-            f"'{channels_col}'."
+        if self._cmd_saturation_warned or emb_matrix.size == 0:
+            return
+        share = np.count_nonzero(np.abs(emb_matrix) > _CMD_SATURATION_ABS) / emb_matrix.size
+        if share <= _CMD_SATURATION_SHARE:
+            return
+        logger.warning(
+            f"[{self.name}] {share:.0%} of the values of embedding column '{col}' "
+            f"have |x| > {_CMD_SATURATION_ABS}: cmd's sigmoid squashes them onto its "
+            f"0/1 plateaus, where the moments carry almost no information. Normalise "
+            f"the embeddings upstream so cmd remains meaningful."
         )
+        self._cmd_saturation_warned = True
 
     @override
     def compute(self, batch_metrics: dict[str, pa.Array]) -> dict[str, pa.Array]:
         """Aggregate batch-level summary statistics into global dataselection statistics.
 
-        For summary-based metrics, aggregates count, sum, sum_sq, etc.
+        For summary-based metrics, aggregates ``count``, ``__sum__``, ``__sum_sq__``, etc.
         For CMD, aggregates per-batch power sums for later central moment
         computation in compute_delta.
         For store_embeddings, concatenates raw embedding arrays.
@@ -550,35 +660,37 @@ class DomainGapProcessor(GapProcessor):
         total_n = _sum_scalar(batch_metrics["count"])
         out["count"] = pa.array([total_n], type=pa.int64())
 
-        # sum / sum_sq
-        if "sum" in batch_metrics:
-            sum_vec, list_size = _sum_fixed(batch_metrics["sum"])
-            out["sum"] = pa.FixedSizeListArray.from_arrays(pa.array(sum_vec), list_size)
-        if "sum_sq" in batch_metrics:
-            sum_sq_vec, list_size2 = _sum_fixed(batch_metrics["sum_sq"])
-            out["sum_sq"] = pa.FixedSizeListArray.from_arrays(pa.array(sum_sq_vec), list_size2)
+        # __sum__ / __sum_sq__
+        if "__sum__" in batch_metrics:
+            sum_vec, list_size = _sum_fixed(batch_metrics["__sum__"])
+            out["__sum__"] = pa.FixedSizeListArray.from_arrays(pa.array(sum_vec), list_size)
+        if "__sum_sq__" in batch_metrics:
+            sum_sq_vec, list_size2 = _sum_fixed(batch_metrics["__sum_sq__"])
+            out["__sum_sq__"] = pa.FixedSizeListArray.from_arrays(pa.array(sum_sq_vec), list_size2)
 
-        # optional sum_outer
-        if "sum_outer" in batch_metrics:
-            so_vals = np.asarray(batch_metrics["sum_outer"].values.to_numpy(), dtype=np.float64)
-            outer_dim = len(batch_metrics["sum_outer"][0])
-            out["sum_outer"] = pa.FixedSizeListArray.from_arrays(
+        # optional __sum_outer__
+        if "__sum_outer__" in batch_metrics:
+            so_vals = np.asarray(batch_metrics["__sum_outer__"].values.to_numpy(), dtype=np.float64)
+            outer_dim = len(batch_metrics["__sum_outer__"][0])
+            out["__sum_outer__"] = pa.FixedSizeListArray.from_arrays(
                 pa.array(so_vals.reshape(-1, outer_dim).sum(axis=0)), outer_dim
             )
 
-        # optional hist_counts
-        if "hist_counts" in batch_metrics:
-            h_vals = np.asarray(batch_metrics["hist_counts"].values.to_numpy(), dtype=np.int64)
-            h_len = len(batch_metrics["hist_counts"][0])
-            out["hist_counts"] = pa.FixedSizeListArray.from_arrays(
+        # optional __hist_counts__
+        if "__hist_counts__" in batch_metrics:
+            h_vals = np.asarray(batch_metrics["__hist_counts__"].values.to_numpy(), dtype=np.int64)
+            h_len = len(batch_metrics["__hist_counts__"][0])
+            out["__hist_counts__"] = pa.FixedSizeListArray.from_arrays(
                 pa.array(h_vals.reshape(-1, h_len).sum(axis=0)), h_len
             )
 
-        # raw embeddings for full-data metrics
+        # raw embeddings for full-data metrics: kept in their input type
+        # (float32 stays float32); delta converts them to float64.
         if self.store_embeddings and "__emb__" in batch_metrics:
-            vals = np.asarray(batch_metrics["__emb__"].values.to_numpy(), dtype=np.float64)
-            dim = len(batch_metrics["__emb__"][0])
-            out["__emb__"] = pa.FixedSizeListArray.from_arrays(pa.array(vals), dim)
+            emb = batch_metrics["__emb__"]
+            if isinstance(emb, pa.ChunkedArray):
+                emb = emb.combine_chunks()
+            out["__emb__"] = emb
 
         return out
 
@@ -603,7 +715,7 @@ class DomainGapProcessor(GapProcessor):
             out[n_key] = pa.array([total_n], type=pa.int64())
 
             for j in range(1, self.cmd_k + 1):
-                sum_key = f"cmd_{col}_sum_{j}"
+                sum_key = f"__cmd_{col}_sum_{j}__"
                 if sum_key in batch_metrics:
                     sum_vec, dim = _sum_fixed(batch_metrics[sum_key])
                     out[sum_key] = pa.FixedSizeListArray.from_arrays(pa.array(sum_vec), dim)
@@ -680,8 +792,8 @@ class DomainGapProcessor(GapProcessor):
     ) -> dict[str, pa.Array]:
         from scipy.linalg import sqrtm
 
-        sum_outer_src = _sum_fixed(source["sum_outer"])[0]
-        sum_outer_tgt = _sum_fixed(target["sum_outer"])[0]
+        sum_outer_src = _sum_fixed(source["__sum_outer__"])[0]
+        sum_outer_tgt = _sum_fixed(target["__sum_outer__"])[0]
         embed_dim = int(np.sqrt(sum_outer_src.size))
         cov_src = (sum_outer_src.reshape(embed_dim, embed_dim) / n_src) - np.outer(mean_src, mean_src)
         cov_tgt = (sum_outer_tgt.reshape(embed_dim, embed_dim) / n_tgt) - np.outer(mean_tgt, mean_tgt)
@@ -712,11 +824,11 @@ class DomainGapProcessor(GapProcessor):
         Returns:
             Dictionary with the metric value.
         """
-        need: set[str] = {"count", "sum"}
+        need: set[str] = {"count", "__sum__"}
         if metric in {"klmvn_diag", "fid"}:
-            need |= {"sum_sq"}
+            need |= {"__sum_sq__"}
         if metric == "fid":
-            need |= {"sum_outer"}
+            need |= {"__sum_outer__"}
         for dataset_stats, name in ((source, "source"), (target, "target")):
             if not need.issubset(dataset_stats.keys()):
                 return {
@@ -732,14 +844,14 @@ class DomainGapProcessor(GapProcessor):
                 "note": pa.array(["empty summaries"]),
             }
 
-        mean_src = _sum_fixed(source["sum"])[0] / n_src
-        mean_tgt = _sum_fixed(target["sum"])[0] / n_tgt
+        mean_src = _sum_fixed(source["__sum__"])[0] / n_src
+        mean_tgt = _sum_fixed(target["__sum__"])[0] / n_tgt
 
         if metric == "mmd_linear":
             return self._compute_mmd_linear(mean_src, mean_tgt)
 
-        var_src = np.maximum(_sum_fixed(source["sum_sq"])[0] / n_src - mean_src * mean_src, 1e-9)
-        var_tgt = np.maximum(_sum_fixed(target["sum_sq"])[0] / n_tgt - mean_tgt * mean_tgt, 1e-9)
+        var_src = np.maximum(_sum_fixed(source["__sum_sq__"])[0] / n_src - mean_src * mean_src, 1e-9)
+        var_tgt = np.maximum(_sum_fixed(target["__sum_sq__"])[0] / n_tgt - mean_tgt * mean_tgt, 1e-9)
 
         if metric == "klmvn_diag":
             return self._compute_klmvn_diag(mean_src, mean_tgt, var_src, var_tgt)
@@ -758,18 +870,27 @@ class DomainGapProcessor(GapProcessor):
             source: Source dataset statistics.
             target: Target dataset statistics.
 
+        The first ``summary.histogram.dims`` dimensions are compared, or all
+        of them if the embedding is narrower; their number is returned with
+        the score.
+
         Returns:
-            Dictionary with wasserstein_1d value.
+            Dictionary with the wasserstein_1d value and the number of
+            dimensions used (``wasserstein_1d_dims``).
+
+        Raises:
+            ValueError: If the source and target embeddings differ in width.
         """
-        if "hist_counts" not in source or "hist_counts" not in target:
+        if "__hist_counts__" not in source or "__hist_counts__" not in target:
             return {
                 "metric": pa.array(["wasserstein_1d"]),
                 "note": pa.array(["missing hist_counts"]),
             }
-        h_src = np.asarray(source["hist_counts"].values.to_numpy(), dtype=np.int64)
-        h_tgt = np.asarray(target["hist_counts"].values.to_numpy(), dtype=np.int64)
-        use_dims = self.hist_dims
+        self._check_same_width(source, target)
+        h_src = np.asarray(source["__hist_counts__"].values.to_numpy(), dtype=np.int64)
+        h_tgt = np.asarray(target["__hist_counts__"].values.to_numpy(), dtype=np.int64)
         bins = self.hist_bins
+        use_dims = h_src.size // bins
         if h_src.size != h_tgt.size or h_src.size != bins * use_dims:
             return {
                 "metric": pa.array(["wasserstein_1d"]),
@@ -790,7 +911,21 @@ class DomainGapProcessor(GapProcessor):
             total += float(np.sum(np.abs(cdf_src - cdf_tgt)) * width)
             used += 1
         val = total / max(1, used)
-        return {"wasserstein_1d": pa.array([val], type=pa.float64())}
+        return {
+            "wasserstein_1d": pa.array([val], type=pa.float64()),
+            "wasserstein_1d_dims": pa.array([use_dims], type=pa.int64()),
+        }
+
+    def _check_same_width(self, source: dict[str, pa.Array], target: dict[str, pa.Array]) -> None:
+        """Raise when the source and target embeddings differ in width."""
+        if "__sum__" not in source or "__sum__" not in target:
+            return
+        widths = (source["__sum__"].type.list_size, target["__sum__"].type.list_size)
+        if widths[0] != widths[1]:
+            raise ValueError(
+                f"[{self.name}] wasserstein_1d compares embeddings of one width: "
+                f"the source '{self.embedding_col}' is {widths[0]} wide, the target {widths[1]} wide"
+            )
 
     def _compute_delta_mmd_rbf(self, source: dict[str, pa.Array], target: dict[str, pa.Array]) -> dict[str, pa.Array]:
         """Compute MMD with RBF kernel from stored embeddings.
@@ -807,8 +942,8 @@ class DomainGapProcessor(GapProcessor):
                 "metric": pa.array(["mmd_rbf"]),
                 "note": pa.array([_MISSING_EMB_MSG]),
             }
-        src = _fixed_to_matrix(source["__emb__"])
-        tgt = _fixed_to_matrix(target["__emb__"])
+        src = to_float64_matrix(source["__emb__"], self.embedding_col)
+        tgt = to_float64_matrix(target["__emb__"], self.embedding_col)
         gamma = float(self.kernel_params.get("gamma", 1.0))
         val = _mmd_rbf(src, tgt, gamma)
         return {"mmd_rbf": pa.array([val], type=pa.float64())}
@@ -828,8 +963,8 @@ class DomainGapProcessor(GapProcessor):
                 "metric": pa.array(["mmd_poly"]),
                 "note": pa.array([_MISSING_EMB_MSG]),
             }
-        src = _fixed_to_matrix(source["__emb__"])
-        tgt = _fixed_to_matrix(target["__emb__"])
+        src = to_float64_matrix(source["__emb__"], self.embedding_col)
+        tgt = to_float64_matrix(target["__emb__"], self.embedding_col)
         degree = float(self.kernel_params.get("degree", 3.0))
         gamma = float(self.kernel_params.get("gamma", 1.0))
         coefficient0 = float(self.kernel_params.get("coefficient0", 1.0))
@@ -851,24 +986,28 @@ class DomainGapProcessor(GapProcessor):
                 "metric": pa.array(["pad"]),
                 "note": pa.array([_MISSING_EMB_MSG]),
             }
-        src = _fixed_to_matrix(source["__emb__"])
-        tgt = _fixed_to_matrix(target["__emb__"])
-        val = _pad_distance(src, tgt, self.pad_evaluator)
+        src = to_float64_matrix(source["__emb__"], self.embedding_col)
+        tgt = to_float64_matrix(target["__emb__"], self.embedding_col)
+        seed = self.compute_seed if self.compute_seed is not None else 42
+        val = _pad_distance(src, tgt, self.pad_evaluator, seed)
         return {"pad": pa.array([val], type=pa.float64())}
 
     def _compute_delta_cmd(self, source: dict[str, pa.Array], target: dict[str, pa.Array]) -> dict[str, pa.Array]:
         """Compute Central Moment Discrepancy between source and target.
 
-        Computes per-layer raw moments from power sums, converts to central
-        moments, and compares them using Euclidean distance (matching v1's
-        RMSELoss). Weighted averaging follows v1's formula:
-            layer_loss = (1/k) * sum(rmse(moment) for moment in 0..k-1)
-            total_loss = sum(weight * layer_loss for each layer)
-            cmd = total_loss / sum(weights)
+        For each embedding column, computes per-dimension raw moments from
+        the power sums, converts them to central moments (the mean for
+        order 1), and compares source and target with the Euclidean
+        distance between the length-D moment vectors, one per order.  The
+        score therefore grows with the embedding width (about sqrt(D)):
+        compare cmd values only across runs on the same embedding.
+        Columns are combined with a weighted average:
+            layer_loss = (1/k) * sum(||cm_src[t] - cm_tgt[t]||_2 for t in 1..k)
+            cmd = sum(weight * layer_loss) / sum(weights)
 
         Args:
             source: Source dataset statistics including cmd_{col}_n and
-                    cmd_{col}_sum_{j} for j=1..k.
+                    __cmd_{col}_sum_{j}__ for j=1..k.
             target: Target dataset statistics (same keys as source).
 
         Returns:
@@ -931,8 +1070,8 @@ class DomainGapProcessor(GapProcessor):
         src_raw: list[np.ndarray] = []
         tgt_raw: list[np.ndarray] = []
         for j in all_j:
-            src_sum, _ = _sum_fixed(source[f"cmd_{col}_sum_{j}"])
-            tgt_sum, _ = _sum_fixed(target[f"cmd_{col}_sum_{j}"])
+            src_sum, _ = _sum_fixed(source[f"__cmd_{col}_sum_{j}__"])
+            tgt_sum, _ = _sum_fixed(target[f"__cmd_{col}_sum_{j}__"])
             src_raw.append(src_sum / n_src)
             tgt_raw.append(tgt_sum / n_tgt)
         return src_raw, tgt_raw
@@ -945,6 +1084,10 @@ class DomainGapProcessor(GapProcessor):
         mu_tgt: np.ndarray,
     ) -> float:
         """Convert raw moments to central moments and compute CMD distance.
+
+        Moments are per dimension (vectors of length D).  For each order,
+        the source/target difference is measured with the Euclidean norm
+        over the D dimensions; the k per-order distances are averaged.
 
         Args:
             src_raw: Source raw moments.
@@ -961,15 +1104,15 @@ class DomainGapProcessor(GapProcessor):
             cm_src = np.zeros_like(mu_src)
             cm_tgt = np.zeros_like(mu_tgt)
             for i in range(order + 1):
-                coeff = float(comb(order, i))
+                coefficient = float(comb(order, i))
                 if i == 0:
                     raw_src = np.array(1.0)
                     raw_tgt = np.array(1.0)
                 else:
                     raw_src = src_raw[i - 1]
                     raw_tgt = tgt_raw[i - 1]
-                cm_src += coeff * raw_src * ((-mu_src) ** (order - i))
-                cm_tgt += coeff * raw_tgt * ((-mu_tgt) ** (order - i))
+                cm_src += coefficient * raw_src * ((-mu_src) ** (order - i))
+                cm_tgt += coefficient * raw_tgt * ((-mu_tgt) ** (order - i))
             src_cm.append(cm_src)
             tgt_cm.append(cm_tgt)
         layer_loss = 0.0
@@ -1009,7 +1152,7 @@ class DomainGapProcessor(GapProcessor):
             return None
 
         all_j = list(range(1, self.cmd_k + 1))
-        if not all(f"cmd_{col}_sum_{j}" in source and f"cmd_{col}_sum_{j}" in target for j in all_j):
+        if not all(f"__cmd_{col}_sum_{j}__" in source and f"__cmd_{col}_sum_{j}__" in target for j in all_j):
             return None
 
         src_raw, tgt_raw = self._collect_raw_moments(col, source, target, all_j, n_src, n_tgt)

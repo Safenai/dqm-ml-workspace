@@ -2,7 +2,7 @@
 # Test packaging scenarios with pre-release packages from test.pypi.org.
 #
 # Usage:
-#   scripts/packaging/test_testpypi_prerelease.sh        # run all 13 scenarios
+#   scripts/packaging/test_testpypi_prerelease.sh        # run all 16 scenarios
 #   scripts/packaging/test_testpypi_prerelease.sh 3      # run scenario 3 only
 
 set -euo pipefail
@@ -12,6 +12,7 @@ CORE="dqm-ml-core"
 IMAGES="dqm-ml-images"
 JOB="dqm-ml-job"
 PYTORCH="dqm-ml-pytorch"
+ENCODERS="dqm-ml-encoders"
 
 setup_tmpdir
 
@@ -34,5 +35,5 @@ run() {
     summary
 }
 
-scenario=$(parse_scenario_arg "${1:-0}" 13)
+scenario=$(parse_scenario_arg "${1:-0}" 16)
 run "$scenario"

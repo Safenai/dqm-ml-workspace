@@ -31,12 +31,16 @@ python examples/script/generate_data.py
 
 > See the generation script at [`examples/script/generate_data.py`](script/generate_data.py).
 
-This creates two files in `examples/data/`:
+This creates these files in `examples/data/`:
 
 | File | Rows | Content |
 |------|------|---------|
 | `large_test_2m.parquet` | 2,000,000 | Tabular: quality scores, class labels, ~5 % nulls |
 | `samples_with_images.parquet` | 1,200 | Small synthetic images (32×32 PNG bytes) + metadata |
+| `texts.parquet` | 3,000 | Short synthetic incident reports, split train/test/val (tokenizer examples) |
+| `embeddings.parquet` | 6,000 | A 16-wide embedding of six class clusters, split train/test/val; half of `val` is a seventh, unseen cluster (t-SNE examples) |
+| `tabular.parquet` | 100,000 | Null-free tabular scores, split train/test; `test` is brighter and more contrasted, blur and sharpness are unchanged (PCA and gap examples) |
+| `tsne_map.pkl` | — | An openTSNE map built on 1,000 training rows of `embeddings.parquet` (t-SNE example); written only when openTSNE is installed (`dqm-ml[encoders]`) |
 
 ## Running a Config
 
@@ -51,3 +55,26 @@ dqm-ml process -p examples/config/scenario/full_story.yaml
 ```
 
 > See the full pipeline config at [`examples/config/scenario/full_story.yaml`](config/scenario/full_story.yaml).
+
+## Feature Examples
+
+Outside the scenario, each config in `examples/config/` shows one feature on
+the generated data:
+
+| Config | What it shows | Reads | Needs |
+|--------|---------------|-------|-------|
+| `completeness.yaml` | Null rates per column | `large_test_2m.parquet` | — |
+| `representativeness.yaml` | Columns checked against a normal distribution | `large_test_2m.parquet` | — |
+| `distribution_reference.yaml` | Histograms of the training rows, to use as a reference | `large_test_2m.parquet` | — |
+| `representativeness_custom.yaml` | Test and validation rows checked against reference histograms given inline | `large_test_2m.parquet` | — |
+| `pca_gap.yaml` | PCA projection with inline parameters, then `cmd` and `mmd_linear` gaps | `tabular.parquet` | `dqm-ml[encoders]` |
+| `tabular_gap.yaml` | Two PCA encoders, one gap each: a photometric shift found, no focus shift | `tabular.parquet` | `dqm-ml[encoders]` |
+| `tsne_apply.yaml` | Every row placed on a t-SNE map built beforehand | `embeddings.parquet`, `tsne_map.pkl` | `dqm-ml[encoders]` |
+| `text_tokens.yaml` | Gap on the token shares of a built-in tokenizer | `texts.parquet` | `dqm-ml[encoders]` |
+| `text_hashing.yaml` | Gap on hashed words and word pairs | `texts.parquet` | `dqm-ml[encoders]` |
+| `text_embedding.yaml` | Gap on a pretrained sentence embedding (downloads about 140 MB on first run) | `texts.parquet` | `dqm-ml[pytorch]` |
+| `config_v2.yaml` | A full configuration reading from S3 with a GPU (reference, not runnable as is) | S3 | all |
+
+```bash
+dqm-ml process -p examples/config/<config_name>.yaml
+```

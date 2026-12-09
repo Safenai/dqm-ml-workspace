@@ -34,11 +34,12 @@ notebooks = [
     "tabulate>=0.10.0",
 ]
 
-job = ["dqm-ml-job"]
-pytorch = ["dqm-ml-pytorch"]
-images = ["dqm-ml-images"]
+job = ["dqm-ml-job>=2.1.0.dev0"]
+pytorch = ["dqm-ml-pytorch>=2.1.0.dev0"]
+images = ["dqm-ml-images>=2.1.0.dev0"]
+encoders = ["dqm-ml-encoders>=2.1.0.dev0"]
 
-all = ["dqm-ml[notebooks, job, pytorch, images]"]
+all = ["dqm-ml[notebooks, job, pytorch, images, encoders]"]
 
 [project.urls]
 Homepage = "https://irt-systemx.github.io/dqm-ml"

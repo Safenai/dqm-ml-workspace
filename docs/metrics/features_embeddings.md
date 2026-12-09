@@ -8,7 +8,7 @@ It is a **Feature Processor**: its outputs are embedding columns consumed by the
 
 ## What It Produces
 
-A fixed-length float-vector column — one embedding per image. For ResNet-18 (default), each embedding is 512 floats, representing what the model's final pooling layer "understands" about the image.
+A fixed-length float-vector column (`FixedSizeList<float32>`) — one embedding per image. For ResNet-18 (default), each embedding is 512 floats, representing what the model's final pooling layer "understands" about the image.
 
 ### Interpretation
 
@@ -27,7 +27,7 @@ Embeddings are the essential input to all Domain Gap sub-metrics (FID, MMD, CMD,
 
 **2. Compare distributions at different semantic levels (multi-layer mode)**
 
-For the **CMD** metric: extract embeddings from multiple network layers simultaneously. Early layers capture edges and textures (low-level style), late layers capture object parts and scenes (high-level content).
+Extract embeddings from multiple network layers simultaneously — useful for a multi-scale **CMD** comparison (CMD also works on a single-layer embedding). Early layers capture edges and textures (low-level style), late layers capture object parts and scenes (high-level content).
 
 Use this when you suspect domain shift operates at multiple levels — e.g. synthetic vs real images may differ in both texture (early layers) and object layout (late layers).
 
@@ -52,7 +52,7 @@ Use this when you suspect domain shift operates at multiple levels — e.g. synt
 
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
-| `columns.input` | list[string] | `["image_bytes"]` | Column(s) with image data (bytes or file paths) |
+| `columns.input` | list[string] | — (required) | Column(s) with image data (bytes or file paths); at least one |
 | `model.arch` | string | `"resnet18"` | Torchvision model architecture |
 | `model.n_layer_feature` | int or list[string] | `-2` | Target layer: `int`=single layer index, `list[str]`=multi-layer mode |
 | `model.device` | string | `"auto"` | `"auto"`, `"cpu"`, or `"cuda"` |
@@ -94,7 +94,7 @@ Controls which layer's activations become the embedding.
 
 Negative indices count from the end (`-1` = last, `-2` = second-to-last). For ResNet-18, the default `-2` extracts the 512-d pooled feature map, which is the standard choice for image similarity.
 
-**List mode** (multi-layer, for **CMD** metric):
+**List mode** (multi-layer, e.g. for a multi-scale **CMD** comparison):
 
 Specify exact layer names found in the torchvision model graph:
 
@@ -102,7 +102,7 @@ Specify exact layer names found in the torchvision model graph:
 n_layer_feature: ["maxpool", "layer4.1.relu_1"]
 ```
 
-Each named layer produces two output columns (embeddings + channel counts). The CMD metric then compares distributions across all layers jointly, capturing both low-level and high-level differences.
+Each named layer produces two output columns (embeddings + channel counts). Pass the embedding columns to a CMD processor: it compares each layer's per-dimension moments and combines the layers in a weighted average (`feature_weights`), capturing both low-level and high-level differences. The channel-count columns are informational; no domain gap metric reads them.
 
 *When to use multi-layer:* When you suspect domain shift happens at multiple scales. For example, synthetic images may have unrealistic textures (visible in early layers) even if object shapes are correct (visible in late layers). Single-layer CMD or MMD might miss the texture shift.
 
@@ -189,7 +189,7 @@ features:
 
 Output: `image_bytes_embedding` (2048-d).
 
-### Multi-layer for CMD
+### Multi-layer (e.g. for multi-scale CMD)
 
 ```yaml
 features:
@@ -226,6 +226,6 @@ For each input column, the processor generates one or more embedding columns:
 |------|-----------------------|------|
 | Single-layer | `<prefix><input_col>_embedding<suffix>` | `FixedSizeList(float32, N)` where N = feature dimension |
 | Multi-layer | `<prefix><input_col>_emb_<layer_name><suffix>` | `FixedSizeList(float32, layer_dim)` |
-| Multi-layer (channels) | `<prefix><input_col>_emb_<layer_name>_channels<suffix>` | `FixedSizeList(float32, num_channels)` |
+| Multi-layer (channels, informational) | `<prefix><input_col>_emb_<layer_name>_channels<suffix>` | `FixedSizeList(float32, num_channels)` |
 
 These columns are consumed by the Domain Gap metric via `columns.input` in the `domain_gap` processor config.

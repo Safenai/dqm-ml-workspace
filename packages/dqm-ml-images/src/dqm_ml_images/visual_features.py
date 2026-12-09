@@ -7,13 +7,12 @@ blur, and entropy.
 
 import io
 import logging
-from pathlib import Path
 from typing import Any
 
 from dqm_ml_core import FeaturesProcessor
+from dqm_ml_core.api.features_processor import apply_decoder_mode
 from dqm_ml_core.models.columns import ColumnsConfig
 from dqm_ml_core.models.processors import _LUMINOSITY_STANDARDS, ImageFeaturesProcessorConfig
-from dqm_ml_core.utils.image_loading import ImageLoadingMixin
 import numpy as np
 from PIL import Image
 import pyarrow as pa
@@ -24,10 +23,12 @@ from typing_extensions import override
 
 logger = logging.getLogger(__name__)
 
+_GRAY_MODES = ("1", "L", "LA", "La", "I", "I;16", "I;16B", "I;16L", "F")
+"""PIL modes holding one luminance channel: used as they are, without weights."""
 
-class VisualFeaturesProcessor(ImageLoadingMixin, FeaturesProcessor):
-    """
-    Computes basic image quality features per sample.
+
+class VisualFeaturesProcessor(FeaturesProcessor):
+    """Computes basic image quality features per sample.
 
     Features:
       - Luminosity: Mean intensity of the image. By default, it is the
@@ -53,21 +54,20 @@ class VisualFeaturesProcessor(ImageLoadingMixin, FeaturesProcessor):
     output_features: dict[str, str]
 
     def __init__(self, name: str = "image_features", config: dict[str, Any] | None = None) -> None:
-        """
-        Initialize the visual features processor.
+        """Initialize the visual features processor.
 
         Args:
             name: Unique name of the processor instance.
             config: Configuration dictionary containing:
                 - input_columns: List containing the image column name.
                 - output_features: Mapping of feature names to column names.
-                - grayscale: Whether to convert images to grayscale.
+                - luminosity_weights: RGB weights of the grayscale conversion (BT.709 by default).
                 - normalize: Whether to normalize pixel values to [0, 1].
                 - entropy_bins: Number of bins for entropy calculation.
                 - clip_percentiles: Tuple of (low, high) percentiles.
                 - laplacian_kernel: Laplacian kernel size ('3x3' or '5x5').
-                - path_prefix: Base directory for resolving relative paths
-                  (set via dataloader ``mode`` config instead).
+                - features: Features to compute (all four by default).
+                - batch_size: Images decoded at once inside a loader batch.
         """
         super().__init__(name, config)
 
@@ -78,28 +78,9 @@ class VisualFeaturesProcessor(ImageLoadingMixin, FeaturesProcessor):
 
         cfg = ImageFeaturesProcessorConfig.model_validate({**self.config, "name": self.name})
 
-        self._configure_storage(self.config)
         self._configure_columns(cfg)
         self._configure_params(cfg)
         self._validate_output_features()
-
-    def _configure_storage(self, cfg: dict[str, Any]) -> None:
-        """Configure S3 filesystem support from config.
-
-        Args:
-            cfg: Configuration dictionary.
-        """
-        self.s3_fs = None
-        storage_cfg = self.storage_raw
-        if not storage_cfg:
-            return
-
-        from dqm_ml_core.models.global_ import StorageConfig
-        from dqm_ml_job.utils import get_s3_filesystem
-
-        storage_config = StorageConfig.model_validate(storage_cfg)
-        if storage_config.type == "s3":
-            self.s3_fs = get_s3_filesystem(storage_config)
 
     def _configure_columns(self, cfg: ImageFeaturesProcessorConfig) -> None:
         """Configure input and output columns.
@@ -107,9 +88,6 @@ class VisualFeaturesProcessor(ImageLoadingMixin, FeaturesProcessor):
         Args:
             cfg: Configuration dictionary.
         """
-        if not hasattr(self, "input_columns") or "input" not in (self.config.get("columns") or {}):
-            self.input_columns = ["image_bytes"]
-
         if not hasattr(self, "output_features") or not self.output_features:
             self.output_features = self.DEFAULT_OUTPUTS.copy()
 
@@ -119,11 +97,13 @@ class VisualFeaturesProcessor(ImageLoadingMixin, FeaturesProcessor):
         Args:
             cfg: Configuration dictionary.
         """
-        self.grayscale: bool = cfg.grayscale
         self.normalize: bool = cfg.normalize
         self.entropy_bins: int = cfg.histogram.bins if cfg.histogram else 256
         self.clip_percentiles = cfg.clip_percentiles
         self.laplacian_kernel: str = cfg.laplacian_kernel
+        self.features: list[str] = list(cfg.features)
+        self.batch_size: int = cfg.batch_size
+        self._batch_size_checked = False
         raw = cfg.luminosity_weights
         if isinstance(raw, str):
             self._luminosity_weights = _LUMINOSITY_STANDARDS[raw]
@@ -166,41 +146,27 @@ class VisualFeaturesProcessor(ImageLoadingMixin, FeaturesProcessor):
             gray = (gray - lo) / max(1e-12, (hi - lo))
         return gray
 
-    def _handle_image_error(self, exc: Exception, idx: int) -> None:
-        """Check error config and either raise or record the failure.
-
-        Increments failure counters and checks failure rate threshold.
-
-        rate against
-        configured maximum.
-
-        Args:
-            exc: The exception that occurred.
-            idx: Sample index for logging.
-        """
-        self._check_image_fail_fast(exc, "on_transform_error", "on_unsupported_format")
-        self._failure_count += 1
-        self._total_count += 1
-        self._check_failure_rate()
-        logger.exception(f"[{self.name}] failed to process sample {idx}: {exc}")
-
-    def _process_single_image(self, idx: int, v: Any, column: str | None = None) -> np.ndarray | None:
+    def _process_single_image(self, idx: int, v: Any, column: str = "") -> np.ndarray | None:
         """Convert a raw image value to a grayscale numpy array, applying clipping.
+
+        A null value (no image, or a read failure the loader already
+        handled) is skipped without counting as a failure.
 
         Args:
             idx: Position index for error logging.
-            v: Raw image value (bytes, path, PIL Image, or ndarray).
-            column: The input column name (used to resolve path prefix).
+            v: Raw image value (bytes, PIL Image, or ndarray).
+            column: Input column, whose decoder ``mode`` (if any) is applied.
 
         Returns:
             Grayscale numpy array or None if processing fails.
         """
-        try:
-            gray = self._to_gray_np(v, column=column)
-            return self._apply_clip_and_normalize(gray)
-        except Exception as e:
-            self._handle_image_error(e, idx)
+        if v is None:
             return None
+        return self._process_image(
+            idx,
+            lambda: apply_decoder_mode(self._decode_image(v), self._decoder_mode(column)),
+            lambda decoded: self._apply_clip_and_normalize(self._to_gray(decoded)),
+        )
 
     @staticmethod
     def _compute_scalar_feature(
@@ -248,19 +214,64 @@ class VisualFeaturesProcessor(ImageLoadingMixin, FeaturesProcessor):
     def generated_features(self) -> list[str]:
         """Return list of feature column names this processor will generate.
 
-        Combines each input column with each feature key (luminosity, contrast,
-        blur, entropy) applying column modifiers (prefix, suffix, rename).
+        Combines each input column with each listed feature (``features``)
+        applying column modifiers (prefix, suffix, rename).
+        Columns matched by a pattern are known once a batch is read: only the
+        columns written by name are listed here.
 
         Returns:
             List of output feature column names.
         """
-        if not self.input_columns:
-            return []
-        return [
-            self._output_column_name(col, fk)
-            for col in self.input_columns
-            for fk in ("luminosity", "contrast", "blur", "entropy")
-        ]
+        return self.generated_columns_in([])
+
+    @override
+    def generated_columns_in(self, available: list[str]) -> list[str]:
+        """Return the feature column names, the input patterns matched against ``available``.
+
+        Args:
+            available: The columns the input patterns are matched against.
+
+        Returns:
+            List of output feature column names.
+        """
+        return [self._output_column_name(col, fk) for col in self.resolve_input(available) for fk in self.features]
+
+    def _warn_if_batch_size_above(self, rows: int) -> None:
+        """Warn once when ``batch_size`` exceeds the first loader batch: that batch is processed whole."""
+        if self._batch_size_checked:
+            return
+        self._batch_size_checked = True
+        if self.batch_size > rows:
+            logger.warning(
+                "[%s] batch_size %d is larger than the loader batch (%d rows): each loader batch is "
+                "processed whole; set the loader batch_size to process more images at once",
+                self.name,
+                self.batch_size,
+                rows,
+            )
+
+    def _compute_group(self, values: list[Any], offset: int, column: str = "") -> dict[str, pa.Array]:
+        """Decode a group of images and compute the listed features.
+
+        Args:
+            values: Raw image values of the group.
+            offset: Position of the group's first image in the loader batch, for the log.
+            column: Input column the values come from.
+
+        Returns:
+            One float32 array per listed feature.
+        """
+        gray_images = [self._process_single_image(offset + i, v, column) for i, v in enumerate(values)]
+        arrays: dict[str, pa.Array] = {}
+        for fk in self.features:
+            if fk == "blur":
+                arrays[fk] = self._compute_scalar_feature(gray_images, self._variance_of_laplacian, True)
+            elif fk == "entropy":
+                arrays[fk] = self._compute_scalar_feature(gray_images, self._entropy, True)
+            else:
+                func = np.mean if fk == "luminosity" else np.std
+                arrays[fk] = self._compute_scalar_feature(gray_images, func, self.normalize)
+        return arrays
 
     @override
     def compute_features(
@@ -277,29 +288,24 @@ class VisualFeaturesProcessor(ImageLoadingMixin, FeaturesProcessor):
         Returns:
             Dictionary mapping feature names to their computed values.
         """
-        if not self.input_columns:
-            logger.warning(f"[{self.name}] no input_columns configured")
-            return {}
-
         result: dict[str, pa.Array] = {}
-        for image_column in self.input_columns:
+        for image_column in self.resolve_input(batch.schema.names):
             if image_column not in batch.schema.names:
                 logger.warning(f"[{self.name}] column '{image_column}' not found in batch")
                 continue
 
             values = batch.column(image_column).to_pylist()
-            gray_images = [self._process_single_image(idx, v, column=image_column) for idx, v in enumerate(values)]
-
-            for fk in ("luminosity", "contrast", "blur", "entropy"):
-                func = {"luminosity": np.mean, "contrast": np.std}.get(fk)
-                if fk == "blur":
-                    arr = self._compute_scalar_feature(gray_images, self._variance_of_laplacian, True)
-                elif fk == "entropy":
-                    arr = self._compute_scalar_feature(gray_images, self._entropy, True)
-                else:
-                    arr = self._compute_scalar_feature(gray_images, func, self.normalize)
+            self._warn_if_batch_size_above(len(values))
+            groups = [
+                self._compute_group(values[start : start + self.batch_size], start, image_column)
+                for start in range(0, len(values), self.batch_size)
+            ]
+            for fk in self.features:
+                arrays = [group[fk] for group in groups]
+                arr = pa.concat_arrays(arrays) if arrays else pa.array([], type=pa.float32())
                 result[self._output_column_name(image_column, fk)] = arr
 
+        self._check_failure_rate()
         return result
 
     @override
@@ -313,63 +319,39 @@ class VisualFeaturesProcessor(ImageLoadingMixin, FeaturesProcessor):
 
     # --- helpers --------------------------------------------------------------
 
-    def _to_gray_np(self, image_data: Any, column: str | None = None) -> np.ndarray:
-        """Convert various input types to a 2D grayscale numpy array.
+    @staticmethod
+    def _decode_image(image_data: Any) -> Image.Image | np.ndarray:
+        """Open and decode an image value (PIL Image, encoded bytes or numpy array).
+
+        Args:
+            image_data: Input data.
+
+        Returns:
+            The decoded image.
+        """
+        if isinstance(image_data, (Image.Image, np.ndarray)):
+            return image_data
+        if isinstance(image_data, (bytes, bytearray)):
+            img = Image.open(io.BytesIO(image_data))
+            img.load()
+            return img
+        raise ValueError(f"Unsupported type for image input: {type(image_data)}")
+
+    def _to_gray(self, decoded: Image.Image | np.ndarray) -> np.ndarray:
+        """Convert a decoded image to a 2D grayscale numpy array.
 
         If `self.normalize` is True, returns float32 in [0,1].
         Otherwise returns uint8 [0,255].
 
         Args:
-            image_data: Input data (PIL Image, bytes, string path, or numpy array).
-            column: The input column name (used to resolve path prefix).
+            decoded: Decoded image.
 
         Returns:
-            2D grayscale array in grayscale.
+            2D grayscale array.
         """
-        if isinstance(image_data, Image.Image):
-            return self._pil_to_gray(image_data)
-        if isinstance(image_data, (bytes, bytearray)):
-            return self._pil_to_gray(Image.open(io.BytesIO(image_data)))
-        if isinstance(image_data, str):
-            image = self._load_image_from_path(image_data, column=column)
-            if image is None:
-                raise ValueError(f"Failed to load image from path: {image_data}")
-            return self._pil_to_gray(image)
-        if isinstance(image_data, np.ndarray):
-            return self._ndarray_to_gray(image_data)
-        raise ValueError(f"Unsupported type for image input: {type(image_data)}")
-
-    def _load_image_from_path(self, path: str, column: str | None = None) -> Image.Image | None:
-        """Load a PIL Image from a string path (S3 or local).
-
-        Resolves relative paths by looking up the prefix for the configured
-        input column from ``self.current_path_prefix`` (set by the job for
-        each selection).
-
-        Args:
-            path: File path or relative path.
-            column: The input column name (used to resolve the path prefix).
-
-        Returns:
-            PIL Image object.
-
-        Raises:
-            ValueError: If the file does not exist and ``fail_fast`` is configured.
-        """
-        img = super()._open_image_from_path(path, column)
-        if img is not None:
-            return img
-
-        # File not found — check error configuration
-        if (
-            self.errors_config
-            and self.errors_config.tabular
-            and self.errors_config.tabular.on_file_not_found == "fail_fast"
-        ):
-            prefix = self._current_image_prefix(column)
-            img_path = Path(prefix) / path if prefix else Path(path)
-            raise ValueError(f"Path does not exist: {img_path}")
-        return None
+        if isinstance(decoded, np.ndarray):
+            return self._ndarray_to_gray(decoded)
+        return self._pil_to_gray(decoded)
 
     def _pil_to_gray(self, img: Image.Image) -> np.ndarray:
         """Convert a PIL Image to a 2D grayscale numpy array.
@@ -380,17 +362,9 @@ class VisualFeaturesProcessor(ImageLoadingMixin, FeaturesProcessor):
         Returns:
             2D grayscale array.
         """
-        if self.grayscale and img.mode != "L":
-            img = img.convert("L")
-        elif not self.grayscale and img.mode not in ("RGB", "L"):
-            img = img.convert("RGB")
-
-        gray_np = np.array(img)
-        if gray_np.ndim == 3:
-            r, g, b = self._luminosity_weights
-            gray_np = r * gray_np[..., 0] + g * gray_np[..., 1] + b * gray_np[..., 2]
-
-        return self._to_float01(gray_np) if self.normalize else gray_np.astype(np.uint8)
+        if img.mode in _GRAY_MODES:
+            return self._finish_gray(np.asarray(img.convert("L")))
+        return self._finish_gray(self._weighted_gray(np.asarray(img.convert("RGB"))))
 
     def _ndarray_to_gray(self, arr: np.ndarray) -> np.ndarray:
         """Convert a numpy image array to 2D grayscale.
@@ -405,15 +379,21 @@ class VisualFeaturesProcessor(ImageLoadingMixin, FeaturesProcessor):
             ValueError: If the shape is unsupported.
         """
         if arr.ndim == 2:
-            gray = arr
-        elif arr.ndim == 3 and arr.shape[2] in (3, 4):
-            rgb = arr[..., :3].astype(np.float32)
-            r, g, b = self._luminosity_weights
-            gray = r * rgb[..., 0] + g * rgb[..., 1] + b * rgb[..., 2]
-        else:
-            raise ValueError(f"Unsupported ndarray shape {arr.shape}")
+            return self._to_float01(arr) if self.normalize else arr.astype(np.uint8)
+        if arr.ndim == 3 and arr.shape[2] in (3, 4):
+            return self._finish_gray(self._weighted_gray(arr[..., :3]))
+        raise ValueError(f"Unsupported ndarray shape {arr.shape}")
 
-        return self._to_float01(gray) if self.normalize else gray.astype(np.uint8)
+    def _weighted_gray(self, rgb: np.ndarray) -> np.ndarray:
+        """Return the 8-bit luminosity of an RGB array: ``luminosity_weights`` in float32, then rounded."""
+        rgb = rgb.astype(np.float32)
+        r, g, b = self._luminosity_weights
+        gray = r * rgb[..., 0] + g * rgb[..., 1] + b * rgb[..., 2]
+        return np.clip(np.rint(gray), 0, 255).astype(np.uint8)
+
+    def _finish_gray(self, gray: np.ndarray) -> np.ndarray:
+        """Return an 8-bit grayscale array, scaled to [0, 1] with ``normalize``."""
+        return self._to_float01(gray) if self.normalize else gray
 
     @staticmethod
     def _to_float01(arr: np.ndarray) -> np.ndarray:

@@ -1,6 +1,6 @@
 """Test utility fixtures for DQM-ML tests.
 
-This module provides fixtures used in unit and integration tests.
+This module provides fixtures used in unit and end-to-end tests.
 """
 
 from collections.abc import Generator

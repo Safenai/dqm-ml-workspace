@@ -27,7 +27,7 @@ def resolve_patterns(patterns: list[str], available: list[str]) -> list[str]:
     available:
         The set of concrete strings to match against.
 
-    Returns
+    Returns:
     -------
         A deduplicated, ordered list of matching concrete strings.
     """
@@ -61,7 +61,7 @@ def resolve_include_exclude(
     available:
         The set of concrete strings to match against.
 
-    Returns
+    Returns:
     -------
         The filtered list (order preserved).
     """
@@ -78,3 +78,24 @@ def resolve_include_exclude(
             removed.add(p)
 
     return [c for c in candidates if c not in removed]
+
+
+def excluded_literals(include: list[str] | None, exclude: list[str] | None) -> list[str]:
+    """Return the names written in *include* that a literal *exclude* entry removes.
+
+    Such an ``exclude`` is a contradiction in the configuration (the name is
+    asked for and refused), worth a warning.
+
+    Parameters
+    ----------
+    include:
+        Include patterns.
+    exclude:
+        Exclude patterns.
+
+    Returns:
+    -------
+        The literal names present in both lists, in *include* order.
+    """
+    refused = {p for p in exclude or [] if not has_pattern(p)}
+    return [p for p in include or [] if not has_pattern(p) and p in refused]

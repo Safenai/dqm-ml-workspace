@@ -1,18 +1,21 @@
-# Workspace meta-package that ties together the dqm-ml sub-packages (core, images,
-# job, pytorch) and defines shared dev tooling, dependency groups, and CI tasks.
+# Workspace meta-package that ties together the dqm-ml sub-packages (core, encoders,
+# images, job, pytorch) and defines shared dev tooling, dependency groups, and CI tasks.
 [project]
 name = "dqm-workspace"
 dynamic = ["version"]
 requires-python = ">=3.11"
 dependencies = [
-    "dqm-ml>=2.0.0",
-    "dqm-ml-core>=2.0.0",
-    "dqm-ml-images>=2.0.0",
-    "dqm-ml-job>=2.0.0",
-    "dqm-ml-pytorch>=2.0.0",
+    "dqm-ml>=2.1.0.dev0",
+    "dqm-ml-core>=2.1.0.dev0",
+    "dqm-ml-encoders>=2.1.0.dev0",
+    "dqm-ml-images>=2.1.0.dev0",
+    "dqm-ml-job>=2.1.0.dev0",
+    "dqm-ml-pytorch>=2.1.0.dev0",
     "pre-commit>=4.7.0",
     "pycocotools>=2.0.11",
     "ruamel-yaml>=0.19.1",
+    "tabulate>=0.9.0",
+    "matplotlib>=3.10.9",
 ]
 
 
@@ -37,6 +40,7 @@ version_file = "src/dqm_ml_workspace/_version_.py"
 # UV workspace: configure member packages and how they resolve each other.
 [tool.uv.sources]
 dqm-ml-core = { workspace = true }
+dqm-ml-encoders = { workspace = true }
 dqm-ml-job = { workspace = true }
 dqm-ml-images = { workspace = true }
 dqm-ml-pytorch = { workspace = true }
@@ -50,7 +54,9 @@ constraint-dependencies = [
     "bleach>=6.4.0",         # CVEs: URI scheme sanitization bypass, Unicode bypass
     "starlette>=1.3.1",      # CVEs: DoS via ignored form limits, hostname poisoning
     "cryptography>=48.0.1",  # CVE: vulnerable OpenSSL bundled in wheels
-    "tornado>=6.5.7",        # CVEs: credential leak, gzip bomb, OOB memory access
+    "tornado>=6.6.1",        # CVEs: credential leak, gzip bomb, OOB memory access, open redirect
+    "filelock>=4.3.0",       # CVEs: lock overlap and file overwrite in soft and read-write locks
+    "soupsieve>=4.0.0; python_full_version >= '3.11.5'",  # CVEs: ReDoS and recursion in CSS selectors
 ]
 
 # All packages inside packages/ are part of this monorepo workspace.
@@ -77,9 +83,6 @@ test = [
     # improve the test results, and make the output look better
     "pytest-sugar>=1.1.1",
     "pytest-timeout>=2.4.0",
-    # to download open source datasets
-    "fiftyone>=1.22.0",
-    "strawberry-graphql>=0.315.7" # Security: CVE-2026-35526, CVE-2026-35523
 ]
 
 type_check = [
@@ -93,10 +96,6 @@ lint = [
     "ruff>=0.17.3",
 ]
 
-# Spell-check source and documentation files.
-spell = [
-    "cspell"
-]
 
 docs = [
     "mkdocs-material>=9.8.0",
@@ -171,12 +170,13 @@ select = [
     "PTH", # flake8-use-pathlib
     "SIM", # flake8-simplify
     "TID", # flake8-tidy-imports
+    "D", # pydocstyle
 ]
 extend-ignore = [
+    "D200",
     "RUF005",  # Allow `list + [item]` over `[*list, item]` when clearer
     "RUF100",  # Permit unused noqa directives during development
     "RUF012",  # Allow mutable default values (e.g. `x=[]`) where practical
-    "I001",    # Handled by formatter; skip lint-level sorting check
 ]
 unfixable = [
     # Disable removing unused imports by default and only enable within nox so editors don't delete
@@ -190,6 +190,9 @@ force-sort-within-sections = true
 split-on-trailing-comma = false
 # For non-src directory projects, explicitly set top level package names:
 # known-first-party = ["my-app"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
 
 [tool.ruff.lint.flake8-tidy-imports]
 ban-relative-imports = "all"
@@ -216,12 +219,11 @@ filterwarnings = [
     # Add additional warning suppressions as needed here. For example, if a third-party library
     # is throwing a deprecation warning that needs to be fixed upstream:
     # "ignore::DeprecationWarning:typer",
-    "ignore::DeprecationWarning:strawberry",
-    "ignore::DeprecationWarning:fiftyone",
     "ignore::SyntaxWarning",
 ]
 markers = [
     "slow: Marks tests as slow (deselect with '-m \"not slow\"')",
+    "packaging: Marks package-isolation tests (deselect with '-m \"not packaging\"')",
 ]
 
 # Measure branch coverage in addition to line coverage.
@@ -238,6 +240,3 @@ exclude_also = [
     "@abstractmethod",
 ]
 
-# Spell-check all tracked files in the repository.
-[tool.cspell]
-files = ["**/*"]

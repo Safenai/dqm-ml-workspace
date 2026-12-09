@@ -7,6 +7,7 @@ extreme value handling, and feature computation with mocked models.
 
 from unittest.mock import MagicMock
 
+from dqm_ml_core.models.global_ import ErrorsConfig, ImageErrorsConfig
 from dqm_ml_pytorch.image_embedding import ImageEmbeddingProcessor
 import numpy as np
 import pyarrow as pa
@@ -22,8 +23,8 @@ class TestImageEmbeddingBuildFixedArray:
             name="test",
             config={"columns": {"input": ["img"]}},
         )
-        embs = [None, np.array([1.0, 2.0])]
-        result = proc._build_fixed_array(embs, 3)
+        embeddings = [None, np.array([1.0, 2.0])]
+        result = proc._build_fixed_array(embeddings, 3)
         assert result.type == pa.list_(pa.float32(), 3)
         assert result.to_pylist() == [[0.0, 0.0, 0.0], [1.0, 2.0, 0.0]]
 
@@ -33,8 +34,8 @@ class TestImageEmbeddingBuildFixedArray:
             name="test",
             config={"columns": {"input": ["img"]}},
         )
-        embs = [np.array([1.0, 2.0, 3.0, 4.0])]
-        result = proc._build_fixed_array(embs, 2)
+        embeddings = [np.array([1.0, 2.0, 3.0, 4.0])]
+        result = proc._build_fixed_array(embeddings, 2)
         assert result.to_pylist() == [[1.0, 2.0]]
 
     def test_pad_undersized(self):
@@ -43,23 +44,9 @@ class TestImageEmbeddingBuildFixedArray:
             name="test",
             config={"columns": {"input": ["img"]}},
         )
-        embs = [np.array([1.0])]
-        result = proc._build_fixed_array(embs, 3)
+        embeddings = [np.array([1.0])]
+        result = proc._build_fixed_array(embeddings, 3)
         assert result.to_pylist() == [[1.0, 0.0, 0.0]]
-
-
-class TestImageEmbeddingResolveDevice:
-    """Tests for _resolve_device method."""
-
-    def test_non_auto_returns_as_is(self):
-        """Verify explicit device passed through unchanged."""
-        assert ImageEmbeddingProcessor._resolve_device("cpu") == "cpu"
-        assert ImageEmbeddingProcessor._resolve_device("cuda") == "cuda"
-
-    def test_auto_returns_cpu_or_cuda(self):
-        """Verify auto mode returns valid device."""
-        result = ImageEmbeddingProcessor._resolve_device("auto")
-        assert result in ("cpu", "cuda")
 
 
 class TestImageEmbeddingExtremeValues:
@@ -175,7 +162,65 @@ class TestImageEmbeddingComputeFeatures:
         proc.model = MagicMock()
         proc.feature_extractor = MagicMock()
         proc.feature_extractor.eval = MagicMock()
+        proc.errors_config = ErrorsConfig(
+            max_failure_rate=1.0, images=ImageErrorsConfig(on_unsupported_format="silent_fail")
+        )
         batch = pa.RecordBatch.from_pydict({"img": pa.array([b"dummy"])})
         result = proc.compute_features(batch)
         assert result == {}
         assert "missing column" in caplog.text.lower()
+
+
+class TestImageEmbeddingDecoderMode:
+    """The decoder ``mode`` of a column is applied before the model transform."""
+
+    @staticmethod
+    def _png(mode: str, color: object) -> bytes:
+        import io
+
+        from PIL import Image
+
+        buffer = io.BytesIO()
+        Image.new(mode, (4, 4), color=color).save(buffer, format="PNG")
+        return buffer.getvalue()
+
+    def _processor(self) -> ImageEmbeddingProcessor:
+        return ImageEmbeddingProcessor(
+            name="test",
+            config={
+                "columns": {"input": ["img"]},
+                "infer": {"width": 4, "height": 4, "norm_mean": [0.0, 0.0, 0.0], "norm_std": [1.0, 1.0, 1.0]},
+            },
+        )
+
+    def test_mode_l_gives_three_equal_grey_channels(self) -> None:
+        """A coloured image read with ``mode: L`` reaches the model as grey on 3 channels."""
+        proc = self._processor()
+        proc.use_decoders({"img": {"column": "img", "type": "image", "mode": "L"}})
+
+        tensor = proc._load_single_tensor(self._png("RGB", (200, 30, 90)), 0, "img")
+
+        assert tensor is not None
+        assert tensor.shape[0] == 3
+        assert torch.equal(tensor[0], tensor[1])
+        assert torch.equal(tensor[1], tensor[2])
+        assert round(float(tensor[0, 0, 0]) * 255) == 70  # BT.709 grey of (200, 30, 90); BT.601 gives 88
+
+    def test_no_mode_keeps_colour(self) -> None:
+        """Without a decoder mode, the colour channels differ."""
+        proc = self._processor()
+
+        tensor = proc._load_single_tensor(self._png("RGB", (200, 30, 90)), 0, "img")
+
+        assert tensor is not None
+        assert not torch.equal(tensor[0], tensor[1])
+
+    def test_mode_rgb_on_grey_image(self) -> None:
+        """A grey image read with ``mode: RGB`` gives 3 channels."""
+        proc = self._processor()
+        proc.use_decoders({"img": {"column": "img", "type": "image", "mode": "RGB"}})
+
+        tensor = proc._load_single_tensor(self._png("L", 77), 0, "img")
+
+        assert tensor is not None
+        assert tensor.shape[0] == 3

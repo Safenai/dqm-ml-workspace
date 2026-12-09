@@ -1,0 +1,54 @@
+# yaml-language-server: $schema=../../docs/schema/config.json
+## Reference distribution — compute the reference histograms
+##
+## Computes one histogram per column on the training rows, on declared
+## ranges. The histograms are metrics like any other: the job writes them
+## to `metrics.outputs`, as `{column}_count` and `{column}_hist_*` columns.
+##
+## To compare other data against them, print the edges and counts of a
+## column with the script of docs/metrics/representativeness.md (section
+## "Getting the values") and paste them under `reference:` of a
+## `distribution: custom` representativeness processor, as
+## representativeness_custom.yaml does.
+##
+## Before running, generate the data file:
+##     python examples/script/generate_data.py
+##
+## Usage:
+##     dqm-ml process -p examples/config/distribution_reference.yaml
+##
+## See also: docs/metrics/distribution.md
+
+---
+
+dataloaders:
+  loaders:
+    - name: train
+      type: parquet
+      path: examples/data/large_test_2m.parquet
+      id_column: sample_id
+      batch_size: 100000
+      filters:
+        - column: sample_type
+          values: [train]
+
+metrics:
+  outputs:
+    path: examples/outputs/distribution_reference.parquet
+  processors:
+    - name: train_reference
+      type: distribution
+      columns:
+        input: [brightness, contrast, quality_score]
+      histogram:
+        bins: 20
+        ranges:              # one range per input column; values outside are clipped and reported
+          - column: brightness
+            min: 0.0
+            max: 1.0
+          - column: contrast
+            min: 0.0
+            max: 1.0
+          - column: quality_score
+            min: 0.0
+            max: 1.0

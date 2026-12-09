@@ -39,8 +39,8 @@ Usable version of dqm-ml v2 open for comment before official release.
 
 What's in this release:
 
-- [x] **Configuration consitency** - make configuration metrics consistent, and check configuration validity
-- [x] **Comminuty feedback** - implement user feedback quick correction and upgrade roadmap with others
+- [x] **Configuration consistency** - make configuration metrics consistent, and check configuration validity
+- [x] **Community feedback** - implement user feedback quick correction and upgrade roadmap with others
 - [x] **Feature parity** - Port remaining V1 metrics to V2 API
 - [x] **API freeze** - Lock down `dqm-ml-core` for stability
 

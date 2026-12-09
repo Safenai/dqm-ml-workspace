@@ -15,7 +15,7 @@ Four float-valued feature columns per image:
 | **Blur** | Variance of Laplacian (sharpness proxy) | 0 (perfectly flat) – high (sharp edges) | Blurry < 50, sharp > 500 (on 0–255 scale) |
 | **Entropy** | Shannon entropy of the grayscale histogram | 0 (single tone) – ~8 (256 bins, uniform) | Low entropy < 4 — image has little information |
 
-> **Note:** These ranges assume `normalize: true` and default settings. Changing `grayscale`, `clip_percentiles`, or `normalize` shifts the numerical ranges.
+> **Note:** These ranges assume `normalize: true` and default settings. Changing `luminosity_weights`, `clip_percentiles`, or `normalize` shifts the numerical ranges.
 
 ### Use Cases
 
@@ -60,7 +60,7 @@ Visual features are numeric columns that Diversity and Representativeness can an
 | **Diversity** on `blur` | Is there variety in sharpness, or are all images similarly blurry/sharp? |
 | **Representativeness** on `contrast` | Does contrast follow a normal distribution? Skewed or bimodal contrast may indicate multiple acquisition sources. |
 
-> **⚠️ Important:** Changing Visual Features parameters (`grayscale`, `normalize`, `clip_percentiles`, `luminosity_weights`) changes the numerical values of all four output columns. This means **Diversity and Representativeness results will also change** — even with identical image data and metric config. Always document your Visual Features settings alongside downstream metric results for reproducibility.
+> **⚠️ Important:** Changing Visual Features parameters (`normalize`, `clip_percentiles`, `luminosity_weights`) changes the numerical values of all four output columns. This means **Diversity and Representativeness results will also change** — even with identical image data and metric config. Always document your Visual Features settings alongside downstream metric results for reproducibility.
 
 ## Processor Information
 
@@ -72,39 +72,37 @@ Visual features are numeric columns that Diversity and Representativeness can an
 
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
-| `columns.input` | list[string] | `["image_bytes"]` | Column(s) with image data (bytes or file paths) |
-| `features` | list[string] | all four | Which features to compute: `luminosity`, `contrast`, `blur`, `entropy` |
-| `grayscale` | bool | `true` | Convert to grayscale before processing |
+| `columns.input` | list[string] | — (required) | Column(s) with image data (bytes or file paths); at least one |
+| `features` | list[string] | all four | Which features to compute and write: `luminosity`, `contrast`, `blur`, `entropy` |
+| `grayscale` | bool | `true` | Kept for compatibility, no effect: every image is converted to grayscale with `luminosity_weights` |
 | `normalize` | bool | `true` | Normalise pixel values to [0, 1] |
-| `laplacian_kernel` | string | `"3x3"` | Laplacian kernel size for blur: `"3x3"` or `"5x5"` |
+| `laplacian_kernel` | string | `"3x3"` | Laplacian kernel size for blur: `"3x3"` or `"5x5"` (any other value is rejected) |
 | `clip_percentiles` | list[int] | `None` | e.g. `[1, 99]` — clip extreme pixel outliers before normalization |
 | `histogram.bins` | int | `256` | Bins for entropy calculation |
-| `luminosity_weights` | string or list | `"bt709"` | RGB → grayscale weights: `"bt601"`, `"bt709"`, `"bt2020"`, or `[R, G, B]` |
-| `batch_size` | int | `64` | Images processed per batch (performance only) |
+| `luminosity_weights` | string or list | `"bt709"` | RGB → grayscale weights: `"bt601"`, `"bt709"`, `"bt2020"`, or `[R, G, B]`; applied to every RGB image |
+| `batch_size` | int | `64` | Images decoded at once: each loader batch is worked through in groups of this size (bounds memory; results unchanged). Above the loader `batch_size`, the whole loader batch is used and a warning says so |
 
 ## Practical Effect of Parameters
 
 ### `grayscale`
 
-| Setting | Effect |
-|---------|--------|
-| `true` (default) | Converts to luminance via weighted RGB average — single-channel, faster |
-| `false` | Computes all four features on full color data, then reduces to single channel using `luminosity_weights` |
-
-Use `grayscale: false` when you care about color-dependent quality (e.g. color bleeding, chromatic aberration). The processing is ~3x slower.
+Every feature is computed on one grayscale channel. An RGB image is reduced
+to it with `luminosity_weights`, whatever `grayscale`; a grayscale image is
+used as it is. `grayscale` is kept so that existing configurations still
+load, and has no effect.
 
 ### `luminosity_weights`
 
-Controls how RGB channels are weighted to produce the grayscale image. Different standards reflect different display technologies:
+Controls how RGB channels are weighted to produce the grayscale image: the weighted sum is computed in floating point, then rounded to 8-bit gray levels. Different standards reflect different display technologies:
 
 | Standard | Weights (R, G, B) | Emphasis |
 |----------|-------------------|----------|
 | `"bt601"` | (0.299, 0.587, 0.114) | Standard-def TV — older, green-heavy |
-| `"bt709"` (default) | (0.2126, 0.7152, 0.0722) | HDTV — even more green-heavy |
+| `"bt709"` (default) | (0.2126, 0.7152, 0.0722) | HDTV and sRGB — even more green-heavy |
 | `"bt2020"` | (0.2627, 0.6780, 0.0593) | UHD / 4K — less blue sensitivity |
 | Custom | e.g. `[0.33, 0.33, 0.34]` | Equal channel weight |
 
-Only matters when `grayscale: false`. Use BT.709 for general purpose, custom weights for domain-specific needs (e.g. medical: weight green channel higher for tissue contrast).
+BT.709 uses the primaries of sRGB, the color space of most JPEG and PNG images. BT.601 is the usual luminance of image libraries (PIL "L", OpenCV): set `"bt601"` to match their values. Use custom weights for domain-specific needs (e.g. medical: weight green channel higher for tissue contrast).
 
 ### `laplacian_kernel`
 
@@ -159,7 +157,6 @@ features:
       type: image_features
       columns:
         input: ["image_data"]
-      grayscale: false
       luminosity_weights: [0.33, 0.33, 0.34]
 ```
 
@@ -197,6 +194,6 @@ For each image, the processor generates one column per enabled feature:
 | `luminosity` | float | Mean intensity in [0, 1] (after normalization) |
 | `contrast` | float | RMS contrast in [0, ~0.5] |
 | `blur` | float | Variance of Laplacian (higher = sharper) |
-| `entropy` | float | Shannon entropy in bits (depends on `histogram.bins`) |
+| `entropy` | float | Shannon entropy of the grey histogram, natural log: from 0 to ln(`histogram.bins`), 5.55 at 256 bins |
 
 These columns can be used directly as inputs to Diversity (`columns.input: ["luminosity", "blur"]`) or Representativeness (`columns.input: ["contrast"]`).

@@ -18,7 +18,7 @@ def compute_metric() -> None:
     with open(config_path) as f:
         config = yaml.safe_load(f)
 
-        # Execute the job with the loaded configuration, output are directlu saved to disk
+        # Execute the job with the loaded configuration, output are directly saved to disk
         exec_qml_job(config)
 
         # A more granular API will be provided in future releases to access intermediate results

@@ -4,11 +4,24 @@ This module contains unit tests that verify the ParquetDataLoader
 and ParquetDataSelection classes work correctly.
 """
 
+from pathlib import Path
 import re
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 from dqm_ml_job.dataloaders.parquet import ParquetDataLoader, ParquetDataSelection
+from dqm_ml_job.utils.s3 import resolve_bucket_path
 import pyarrow as pa
+import pyarrow.fs as fs
+import pyarrow.parquet as pq
+import pytest
+
+
+@pytest.fixture(autouse=True)
+def dummy_parquet(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A ``dummy.parquet`` file in the working directory: the loader checks that its file exists."""
+    monkeypatch.chdir(tmp_path)
+    pq.write_table(pa.table({"category": ["a", "b"]}), tmp_path / "dummy.parquet")
 
 
 def test_parquet_dataloader_get_selections_no_split() -> None:
@@ -20,6 +33,15 @@ def test_parquet_dataloader_get_selections_no_split() -> None:
     assert len(selections) == 1
     assert isinstance(selections[0], ParquetDataSelection)
     assert selections[0].name == "test"
+
+
+def test_split_selection_names() -> None:
+    """Split selections are named ``<loader>_<value>``."""
+    config = {"path": "dummy.parquet", "split": {"by": "category", "values": ["a", "b"]}}
+    loader = ParquetDataLoader("test", config)
+    selections = loader.get_selections()
+
+    assert [s.name for s in selections] == ["test_a", "test_b"]
 
 
 @patch("pyarrow.parquet.read_table")
@@ -298,3 +320,80 @@ class TestParquetApplyTransforms:
         batch = pa.RecordBatch.from_arrays([pa.array([1, 2, 3])], names=["col1"])
         result = selection._apply_transforms(batch)
         assert result == batch  # unchanged
+
+
+class TestParquetDecodeImageColumns:
+    """Tests for ParquetDataSelection._read_path_columns method."""
+
+    def test_local_path_decoded_to_bytes(self, tmp_path: Path) -> None:
+        """Local image paths are replaced by file bytes.
+
+        Args:
+            tmp_path: Pytest fixture providing a temporary directory.
+        """
+        image_path = tmp_path / "image.bin"
+        image_path.write_bytes(b"image-bytes")
+        selection = ParquetDataSelection("test", "dummy.parquet", decoders=[{"column": "image", "type": "image"}])
+        batch = pa.RecordBatch.from_arrays([pa.array([str(image_path)])], names=["image"])
+
+        result = selection._read_path_columns(batch)
+
+        assert result.column("image").to_pylist() == [b"image-bytes"]
+        assert result.schema.field("image").type == pa.binary()
+
+    def test_prefixed_path_is_read(self, tmp_path: Path) -> None:
+        """A relative path is read with the decoder ``prefix`` prepended.
+
+        Args:
+            tmp_path: Pytest fixture providing a temporary directory.
+        """
+        (tmp_path / "image.bin").write_bytes(b"prefixed")
+        selection = ParquetDataSelection(
+            "test", "dummy.parquet", decoders=[{"column": "image", "type": "image", "prefix": str(tmp_path)}]
+        )
+        batch = pa.RecordBatch.from_arrays([pa.array(["image.bin"])], names=["image"])
+
+        result = selection._read_path_columns(batch)
+
+        assert result.column("image").to_pylist() == [b"prefixed"]
+
+    def test_bytes_pass_through(self) -> None:
+        """A decoder column already holding bytes is kept as is."""
+        selection = ParquetDataSelection("test", "dummy.parquet", decoders=[{"column": "image", "type": "image"}])
+        batch = pa.RecordBatch.from_arrays([pa.array([b"raw"], type=pa.binary())], names=["image"])
+
+        result = selection._read_path_columns(batch)
+
+        assert result.column("image").to_pylist() == [b"raw"]
+
+    def test_decoders_exposed_by_column(self) -> None:
+        """The selection exposes its decoders keyed by column, for the processors."""
+        decoder = {"column": "image", "type": "image", "mode": "L"}
+        selection = ParquetDataSelection("test", "dummy.parquet", decoders=[decoder])
+
+        assert selection.decoders == {"image": decoder}
+
+    def test_missing_column_is_ignored(self) -> None:
+        """Configured columns absent from the batch are skipped."""
+        selection = ParquetDataSelection("test", "dummy.parquet", decoders=[{"column": "image", "type": "image"}])
+        batch = pa.RecordBatch.from_arrays([pa.array(["value"])], names=["other"])
+
+        result = selection._read_path_columns(batch)
+
+        assert result.equals(batch)
+
+
+class TestResolveBucketPath:
+    """Tests for the shared S3 bucket path helper."""
+
+    def test_non_s3_filesystem_is_unchanged(self) -> None:
+        """Local filesystems keep the original path."""
+        assert resolve_bucket_path(None, "images/a.jpg", None) == "images/a.jpg"
+
+    def test_s3_path_is_prefixed_once(self) -> None:
+        """S3 paths receive the bucket name exactly once."""
+        filesystem = fs.S3FileSystem(anonymous=True)
+        storage_config = SimpleNamespace(bucket="my-bucket")
+
+        assert resolve_bucket_path(filesystem, "images/a.jpg", storage_config) == "my-bucket/images/a.jpg"
+        assert resolve_bucket_path(filesystem, "my-bucket/images/a.jpg", storage_config) == "my-bucket/images/a.jpg"

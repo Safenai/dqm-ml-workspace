@@ -10,7 +10,7 @@ import logging
 from typing import Any
 
 import numpy as np
-from pandas import DataFrame, Series
+from pandas import DataFrame
 import pyarrow as pa
 
 from dqm_ml_core.api.gap_processor import GapProcessor
@@ -21,16 +21,14 @@ logger = logging.getLogger(__name__)
 
 
 class ProcessorRunner:
-    """
-    Orchestrator for executing metric processors on in-memory Pandas DataFrames.
+    """Orchestrator for executing metric processors on in-memory Pandas DataFrames.
 
     This class provides a high-level API for users who want to compute metrics
     directly on DataFrames without using the full YAML-driven pipeline.
     """
 
     def __init__(self, config: dict[str, Any] | None = None) -> None:
-        """
-        Initialize the runner.
+        """Initialize the runner.
 
         Args:
             config: Optional configuration for metric default behaviors.
@@ -38,45 +36,28 @@ class ProcessorRunner:
         self.config = config or {}
 
     @staticmethod
-    def _uniform_ndarray_dim(series: Series) -> int | None:
-        """Return the vector length when every value is a same-shape 1-D ndarray.
+    def _try_fixed_size_list(series: Any) -> pa.Array | None:
+        """Convert a series of uniform-size numpy arrays to a FixedSizeListArray.
 
-        Args:
-            series: Pandas Series to inspect.
+        Float32 values stay float32 and float64 values stay float64; any
+        other numeric type becomes float64.
 
         Returns:
-            The shared vector length, or ``None`` when the column does not hold
-            uniform-size numpy arrays.
+            The converted FixedSizeListArray, or None if the series does not
+            contain uniform-size numpy arrays.
         """
-        if series.dtype != object or series.empty:
+        if series.dtype != object or len(series) == 0:
             return None
         first = series.iloc[0]
         if not isinstance(first, np.ndarray):
             return None
-        dim = int(first.shape[0])
-        if all(isinstance(value, np.ndarray) and value.shape == (dim,) for value in series):
-            return dim
-        return None
-
-    @staticmethod
-    def _series_to_pyarrow_array(series: Series) -> pa.Array:
-        """Convert one DataFrame column to a PyArrow array.
-
-        Uniform-size numpy arrays (e.g. embeddings) are converted to
-        ``FixedSizeListArray``, which is required by processors like
-        ``DomainGapProcessor``.
-
-        Args:
-            series: Pandas Series to convert.
-
-        Returns:
-            The converted PyArrow array.
-        """
-        dim = ProcessorRunner._uniform_ndarray_dim(series)
-        if dim is None:
-            return pa.Array.from_pandas(series)
-        flat = np.vstack(series.values).astype(np.float64)
-        return pa.FixedSizeListArray.from_arrays(pa.array(flat.flatten().tolist()), dim)
+        dim = first.shape[0]
+        if not all(isinstance(v, np.ndarray) and v.shape == (dim,) for v in series):
+            return None
+        flat = np.vstack(series.values)
+        if flat.dtype not in (np.float32, np.float64):
+            flat = flat.astype(np.float64)
+        return pa.FixedSizeListArray.from_arrays(pa.array(flat.reshape(-1)), dim)
 
     @staticmethod
     def _df_to_record_batch(df: DataFrame) -> pa.RecordBatch:
@@ -85,14 +66,8 @@ class ProcessorRunner:
         Handles conversion of object columns containing uniform-size numpy
         arrays (e.g. embeddings) to FixedSizeListArray, which is required
         by processors like DomainGapProcessor.
-
-        Args:
-            df: DataFrame to convert.
-
-        Returns:
-            A single RecordBatch containing all rows of the DataFrame.
         """
-        arrays = [ProcessorRunner._series_to_pyarrow_array(df[column]) for column in df.columns]
+        arrays = [ProcessorRunner._try_fixed_size_list(df[col]) or pa.Array.from_pandas(df[col]) for col in df.columns]
         table = pa.table(dict(zip(df.columns, arrays, strict=True)))
         return table.to_batches()[0]
 
@@ -133,8 +108,7 @@ class ProcessorRunner:
         return dataset_metrics
 
     def run(self, df: DataFrame, processors: list[Processor]) -> dict[str, Any]:
-        """
-        Execute the provided processors on a DataFrame.
+        """Execute the provided processors on a DataFrame.
 
         Args:
             df: The input Pandas DataFrame.
@@ -186,8 +160,7 @@ class ProcessorRunner:
         source_selection_name: str = "source",
         target_selection_name: str = "target",
     ) -> dict[str, Any]:
-        """
-        Execute a GapProcessor on two DataFrames and compute the domain gap.
+        """Execute a GapProcessor on two DataFrames and compute the domain gap.
 
         This method handles the two-dataset execution pattern required by GapProcessor:
         1. Optionally compute features (e.g. embeddings) on both DataFrames

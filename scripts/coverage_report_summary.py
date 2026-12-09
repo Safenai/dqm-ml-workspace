@@ -3,15 +3,15 @@
 
 import argparse
 import json
-import sys
 from pathlib import Path
-
+import sys
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_REPORT = REPO_ROOT / "docs" / "reports" / "coverage.json"
 
 
 def load_report(path: Path) -> dict:
+    """Load a coverage.py JSON report, refusing a path outside the repository."""
     resolved = path.resolve()
     if REPO_ROOT not in resolved.parents and resolved != REPO_ROOT:
         print(f"Error: report path {resolved} is outside the repository root", file=sys.stderr)
@@ -20,6 +20,7 @@ def load_report(path: Path) -> dict:
 
 
 def print_table(rows: list[dict]) -> None:
+    """Print one row per file: statements, missed, branch coverage and total coverage."""
     col_file = max((len(r["file"]) for r in rows), default=60)
     col_file = min(col_file, 100)
     header = f"{'File':<{col_file}}  {'Stmts':>5}  {'Miss':>4}  {'Cov%':>5}  {'Branch':>6}  {'Part':>4}  {'Total%':>6}"
@@ -37,6 +38,7 @@ def print_table(rows: list[dict]) -> None:
 
 
 def main() -> None:
+    """Parse the arguments and print the files with missed statements."""
     parser = argparse.ArgumentParser(description="Summarise coverage gaps")
     parser.add_argument(
         "--report",

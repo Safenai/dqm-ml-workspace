@@ -13,32 +13,67 @@ from tests.utils.seeds import get_test_seed
 
 
 def _jpg_bytes(img: Image.Image, quality: int = 95) -> bytes:
+    """Encode a PIL Image as JPEG bytes.
+
+    Args:
+        img: PIL Image to encode.
+        quality: JPEG quality setting 1-100 (default: 95).
+
+    Returns:
+        JPEG-encoded bytes of the image.
+    """
     buf = io.BytesIO()
     img.save(buf, "JPEG", quality=quality)
     return buf.getvalue()
 
 
 def _uniform_image(r: int, g: int, b: int, w: int = 100, h: int = 70) -> bytes:
+    """Create a uniform color image as JPEG bytes.
+
+    Args:
+        r: Red channel value 0-255.
+        g: Green channel value 0-255.
+        b: Blue channel value 0-255.
+        w: Image width (default: 100).
+        h: Image height (default: 70).
+
+    Returns:
+        JPEG-encoded bytes of the uniform image.
+    """
     return _jpg_bytes(Image.new("RGB", (w, h), (r, g, b)))
 
 
 def uniform_black() -> bytes:
+    """Return a pure black (0, 0, 0) JPEG image."""
     return _uniform_image(0, 0, 0)
 
 
 def uniform_white() -> bytes:
+    """Return a pure white (255, 255, 255) JPEG image."""
     return _uniform_image(255, 255, 255)
 
 
 def uniform_gray() -> bytes:
+    """Return a mid-gray (128, 128, 128) JPEG image."""
     return _uniform_image(128, 128, 128)
 
 
 def uniform_series() -> list[bytes]:
+    """Return a series of uniform images: black, white, gray."""
     return [uniform_black(), uniform_white(), uniform_gray()]
 
 
 def checkerboard(w: int = 100, h: int = 70, step: int = 4) -> bytes:
+    """Return a checkerboard pattern JPEG image.
+
+    Args:
+        w: Image width (default: 100).
+        h: Image height (default: 70).
+        step: Size of each checkerboard square (default: 4).
+
+    Returns:
+        JPEG-encoded bytes of the checkerboard image.
+    """
     cb = Image.new("L", (w, h), 0)
     pix = cb.load()
     for x in range(w):
@@ -49,10 +84,32 @@ def checkerboard(w: int = 100, h: int = 70, step: int = 4) -> bytes:
 
 
 def gaussian_noise_images(rng: np.random.Generator, n: int = 2, w: int = 100, h: int = 70) -> list[bytes]:
+    """Return n JPEG images filled with Gaussian noise.
+
+    Args:
+        rng: NumPy random generator.
+        n: Number of images to generate (default: 2).
+        w: Image width (default: 100).
+        h: Image height (default: 70).
+
+    Returns:
+        List of JPEG-encoded bytes.
+    """
     return [_jpg_bytes(Image.fromarray(rng.integers(0, 256, (h, w, 3), dtype=np.uint8), mode="RGB")) for _ in range(n)]
 
 
 def salt_pepper_images(rng: np.random.Generator, n: int = 2, w: int = 100, h: int = 70) -> list[bytes]:
+    """Return n JPEG images with salt-and-pepper noise.
+
+    Args:
+        rng: NumPy random generator.
+        n: Number of images to generate (default: 2).
+        w: Image width (default: 100).
+        h: Image height (default: 70).
+
+    Returns:
+        List of JPEG-encoded bytes.
+    """
     images: list[bytes] = []
     size = w * h
     for _ in range(n):
@@ -68,6 +125,17 @@ def salt_pepper_images(rng: np.random.Generator, n: int = 2, w: int = 100, h: in
 def near_uniform_images(
     rng: np.random.Generator, base_values: tuple[int, ...] = (64, 192), w: int = 100, h: int = 70
 ) -> list[bytes]:
+    """Return near-uniform images with small random noise.
+
+    Args:
+        rng: NumPy random generator.
+        base_values: Tuple of base RGB values for each image (default: (64, 192)).
+        w: Image width (default: 100).
+        h: Image height (default: 70).
+
+    Returns:
+        List of JPEG-encoded bytes, one per base value.
+    """
     images: list[bytes] = []
     for base_val in base_values:
         arr = np.full((h, w, 3), base_val, dtype=np.uint8)
@@ -80,6 +148,17 @@ def near_uniform_images(
 def jpeg_artifact_images(
     colors: list[tuple[int, int, int]], quality: int = 5, w: int = 100, h: int = 70
 ) -> list[bytes]:
+    """Return JPEG images with visible compression artifacts.
+
+    Args:
+        colors: List of (R, G, B) tuples for base colors.
+        quality: JPEG quality 1-100 (default: 5, very low for artifacts).
+        w: Image width (default: 100).
+        h: Image height (default: 70).
+
+    Returns:
+        List of JPEG-encoded bytes.
+    """
     images: list[bytes] = []
     for color in colors:
         img = Image.new("RGB", (w, h), color)
@@ -90,24 +169,62 @@ def jpeg_artifact_images(
 
 
 def thin_image_tall(w: int = 1, h: int = 500) -> bytes:
+    """Return a tall, thin gray JPEG image.
+
+    Args:
+        w: Image width (default: 1).
+        h: Image height (default: 500).
+
+    Returns:
+        JPEG-encoded bytes.
+    """
     return _jpg_bytes(Image.new("RGB", (w, h), (128, 128, 128)))
 
 
 def thin_image_wide(w: int = 500, h: int = 1) -> bytes:
+    """Return a wide, thin gray JPEG image.
+
+    Args:
+        w: Image width (default: 500).
+        h: Image height (default: 1).
+
+    Returns:
+        JPEG-encoded bytes.
+    """
     return _jpg_bytes(Image.new("RGB", (w, h), (128, 128, 128)))
 
 
 def tiny_2x2_image() -> bytes:
+    """Return a tiny 2x2 green JPEG image."""
     return _jpg_bytes(Image.new("RGB", (2, 2), (0, 255, 0)))
 
 
 def single_pixel_contrast_image(w: int = 100, h: int = 70) -> bytes:
+    """Return an image with a single contrasting pixel in the center.
+
+    Args:
+        w: Image width (default: 100).
+        h: Image height (default: 70).
+
+    Returns:
+        JPEG-encoded bytes.
+    """
     img = Image.new("RGB", (w, h), (100, 100, 100))
     img.putpixel((w // 2, h // 2), (255, 0, 0))
     return _jpg_bytes(img)
 
 
 def gradient_images(vertical: bool = True, w: int = 100, h: int = 70) -> list[bytes]:
+    """Return a gradient image (vertical or horizontal).
+
+    Args:
+        vertical: If True, vertical gradient; else horizontal (default: True).
+        w: Image width (default: 100).
+        h: Image height (default: 70).
+
+    Returns:
+        List containing one JPEG-encoded bytes.
+    """
     grad = Image.new("L", (w, h), 0)
     for x in range(w):
         for y in range(h):
@@ -119,6 +236,17 @@ def gradient_images(vertical: bool = True, w: int = 100, h: int = 70) -> list[by
 
 
 def random_rgb_noise_images(rng: np.random.Generator, n: int = 2, w: int = 100, h: int = 70) -> list[bytes]:
+    """Return n images with independent random RGB channels.
+
+    Args:
+        rng: NumPy random generator.
+        n: Number of images to generate (default: 2).
+        w: Image width (default: 100).
+        h: Image height (default: 70).
+
+    Returns:
+        List of JPEG-encoded bytes.
+    """
     images: list[bytes] = []
     for _ in range(n):
         r_ch = rng.integers(0, 256, (h, w), dtype=np.uint8)

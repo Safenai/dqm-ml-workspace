@@ -25,8 +25,6 @@ DOMAIN_GAP_INFER_PARAMS = {
 # Domain gap variant suffixes for testing config parameters.
 # Maps suffix → (base_metric, function_to_apply_to_gap_proc)
 _DOMAIN_GAP_VARIANTS: dict[str, tuple[str, Any]] = {
-    "no_sum_outer": ("fid", lambda p: p.setdefault("summary", {}).__setitem__("collect_sum_outer", False)),
-    "no_store": ("mmd_rbf", lambda p: p.setdefault("summary", {}).__setitem__("store_embeddings", False)),
     "mae": ("pad", lambda p: p["distance"].__setitem__("evaluator", "mae")),
     "gamma2": ("mmd_rbf", lambda p: p["distance"].__setitem__("kernel_params", {"gamma": 2.0})),
     "custom_hist": (
@@ -40,7 +38,7 @@ def _parse_domain_gap_test_name(metric_name: str) -> tuple[str, str | None]:
     """Extract base metric and variant suffix from a domain gap test name.
 
     Args:
-        metric_name: Full test name (e.g. ``"fid_no_sum_outer"``, ``"mmd_rbf"``).
+        metric_name: Full test name (e.g. ``"pad_mae"``, ``"mmd_rbf"``).
 
     Returns:
         Tuple of (base_metric, variant_suffix_or_None).
@@ -240,7 +238,7 @@ def _load_yaml_template(test_path: str, processor_name: str) -> tuple[Any, int, 
     Returns:
         Tuple of (config_dict, indent, block_seq_indent) from ruamel.yaml.
     """
-    template_path = Path(test_path) / f"integration/fixtures/config/templates/{processor_name}.yaml"
+    template_path = Path(test_path) / f"e2e/fixtures/config/templates/{processor_name}.yaml"
     with Path(template_path).open() as file:
         return ruamel.yaml.util.load_yaml_guess_indent(file)  # type: ignore[no-any-return]
 
@@ -308,13 +306,13 @@ def _set_batch_sizes(config: dict, processor_name: str, test_name: str) -> None:
             tgt["batch_size"] = batch_size
 
 
-def _set_sample_path_column(config: dict, test_name: str) -> None:
+def _set_decoder_column(config: dict, test_name: str) -> None:
     src = _find_loader(config, "source_dataset")
     tgt = _find_loader(config, "target_dataset")
     col = "image_bytes" if "bytes" in test_name else "image_path"
     for loader in (src, tgt):
         if loader:
-            loader["sample_path"] = [{"column": col}]
+            loader["decoders"] = [{"column": col, "type": "image"}]
 
 
 def _configure_dataloaders(
@@ -323,7 +321,11 @@ def _configure_dataloaders(
     _set_loader_paths(config, processor_name, parquet_path, parquet_source_path)
     _set_batch_sizes(config, processor_name, test_name)
     if processor_name == "domain_gap":
-        _set_sample_path_column(config, test_name)
+        _set_decoder_column(config, test_name)
+    if processor_name == "visual_features" and "path" in test_name:
+        src = _find_loader(config, "source_dataset")
+        if src:
+            src["decoders"] = [{"column": "image_path", "type": "image"}]
 
 
 def _apply_domain_gap_overrides(gap_proc: dict | None, metric_name: str) -> str | None:
@@ -352,9 +354,9 @@ def _apply_domain_gap_overrides(gap_proc: dict | None, metric_name: str) -> str 
 def _resolve_input_col(config: dict) -> str:
     loaders = config.get("dataloaders", {}).get("loaders", [])
     if loaders:
-        modes = loaders[0].get("sample_path", [])
-        if modes:
-            return modes[0]["column"]
+        decoders = loaders[0].get("decoders", [])
+        if decoders:
+            return decoders[0]["column"]
     return "image_path"
 
 
@@ -494,7 +496,7 @@ def generate_job(
         metric_name: Optional metric name for domain gap tests.
         parquet_source_path: Optional source parquet path for domain gap tests.
     """
-    configs_path = Path(test_path) / "integration/fixtures/config/generated"
+    configs_path = Path(test_path) / "e2e/fixtures/config/generated"
     output_path = Path(test_path) / OUTPUT_DATA
     Path(configs_path).mkdir(exist_ok=True, parents=True)
 

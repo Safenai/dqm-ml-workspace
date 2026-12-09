@@ -12,17 +12,22 @@ Also includes supporting configuration for models, inference, kernels,
 distance metrics, and summary statistics.
 """
 
-from typing import Annotated, Any, Literal
+from difflib import get_close_matches
+import itertools
+import math
+from typing import Annotated, Any, ClassVar, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from dqm_ml_core.models.columns import ColumnsConfig
+from dqm_ml_core.utils.matching import has_pattern
 
 _LUMINOSITY_STANDARDS: dict[str, tuple[float, float, float]] = {
     "bt601": (0.299, 0.587, 0.114),
     "bt709": (0.2126, 0.7152, 0.0722),
     "bt2020": (0.2627, 0.6780, 0.0593),
 }
+BT709_WEIGHTS = _LUMINOSITY_STANDARDS["bt709"]
 
 
 class _ProcessorBase(BaseModel):
@@ -39,6 +44,27 @@ class _ProcessorBase(BaseModel):
     name: str = Field(description="Unique processor name.")
     type: str = Field(description="Processor type discriminator.")
     columns: ColumnsConfig | None = None
+
+    names_outputs_after_inputs: ClassVar[bool] = False
+    """True when the outputs are named ``{input column}_{feature}``: only then do ``prefix`` / ``suffix`` apply."""
+
+    @model_validator(mode="after")
+    def _affixes_where_applied(self) -> "_ProcessorBase":
+        """Reject ``columns.prefix`` / ``suffix`` on a processor whose output names do not use them."""
+        if self.names_outputs_after_inputs or self.columns is None:
+            return self
+        for affix in ("prefix", "suffix"):
+            if getattr(self.columns, affix):
+                raise ValueError(
+                    f"[{self.name}] columns.{affix} is only applied by image_features and features_embeddings; "
+                    f"'{self.type}' does not name its outputs after its input columns: remove it"
+                )
+        return self
+
+    def _require_input(self) -> None:
+        """Raise when ``columns.input`` is missing or empty: the processor does not guess its columns."""
+        if self.columns is None or not self.columns.input:
+            raise ValueError(f"[{self.name}] columns.input is required: list the column(s) holding the images")
 
 
 class HistogramConfig(BaseModel):
@@ -62,25 +88,44 @@ class ImageFeaturesProcessorConfig(_ProcessorBase):
         type: Processor type discriminator ("image_features").
         features: List of image features to compute.
         batch_size: Batch size for image processing.
-        grayscale: Whether to convert images to grayscale.
+        grayscale: Kept for compatibility; images are always converted to grayscale
+            with ``luminosity_weights``.
         normalize: Whether to normalize pixel values to [0, 1].
         laplacian_kernel: Laplacian kernel size for blur detection ("3x3" or "5x5").
         clip_percentiles: Percentile clipping for extreme pixel values, e.g. (1, 99).
         histogram: Histogram configuration for feature computation.
         luminosity_weights: Luminosity weights for grayscale conversion.
             Standard name ('bt601', 'bt709', 'bt2020') or [R, G, B] list/tuple.
-            Defaults to BT.709 when None.
+            Defaults to BT.709 when None; applied to every RGB image.
     """
 
     type: Literal["image_features"] = "image_features"
-    features: list[str] = Field(
+    names_outputs_after_inputs: ClassVar[bool] = True
+
+    @model_validator(mode="after")
+    def _input_required(self) -> "ImageFeaturesProcessorConfig":
+        """The columns holding the images are named, never guessed."""
+        self._require_input()
+        return self
+
+    features: list[Literal["luminosity", "contrast", "blur", "entropy"]] = Field(
         default=["luminosity", "contrast", "blur", "entropy"],
-        description="List of image features to compute.",
+        min_length=1,
+        description="Image features to compute and write.",
     )
-    batch_size: int = Field(default=64, gt=0, description="Batch size for image processing.")
-    grayscale: bool = Field(default=True, description="Convert images to grayscale.")
+    batch_size: int = Field(
+        default=64,
+        gt=0,
+        description="Images decoded at once inside a loader batch (memory only; results unchanged).",
+    )
+    grayscale: bool = Field(
+        default=True,
+        description="Kept for compatibility: images are always converted to grayscale with luminosity_weights.",
+    )
     normalize: bool = Field(default=True, description="Normalise pixel values to [0, 1].")
-    laplacian_kernel: str = Field(default="3x3", description="Laplacian kernel size for blur detection.")
+    laplacian_kernel: Literal["3x3", "5x5"] = Field(
+        default="3x3", description="Laplacian kernel size for blur detection."
+    )
     clip_percentiles: tuple[int, int] | None = Field(
         default=None,
         description="Percentile clipping for extreme pixel values, e.g. (1, 99).",
@@ -90,7 +135,7 @@ class ImageFeaturesProcessorConfig(_ProcessorBase):
         default=None,
         description="Luminosity weights for grayscale conversion. "
         "Standard name ('bt601', 'bt709', 'bt2020') or [R, G, B] list. "
-        "Defaults to BT.709 when None.",
+        "Defaults to BT.709 when None; applied to every RGB image.",
     )
 
     @field_validator("luminosity_weights", mode="before")
@@ -182,6 +227,14 @@ class FeaturesEmbeddingsProcessorConfig(_ProcessorBase):
     """
 
     type: Literal["features_embeddings"] = "features_embeddings"
+    names_outputs_after_inputs: ClassVar[bool] = True
+
+    @model_validator(mode="after")
+    def _input_required(self) -> "FeaturesEmbeddingsProcessorConfig":
+        """The columns holding the images are named, never guessed."""
+        self._require_input()
+        return self
+
     model: ModelConfig = Field(default_factory=ModelConfig)
     infer: InferConfig = Field(default_factory=InferConfig)
     # luminosity_weights: TODO
@@ -208,6 +261,8 @@ class CompletenessProcessorConfig(_ProcessorBase):
 class InterpretationConfig(BaseModel):
     """Human-readable labels for representativeness and diversity results.
 
+    A label left unset keeps its identifier (the field name).
+
     Attributes:
         follows_distribution: Label when data follows the expected distribution.
         does_not_follow_distribution: Label when data diverges from expected distribution.
@@ -220,18 +275,20 @@ class InterpretationConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     follows_distribution: str = Field(
-        default="fits target",
+        default="follows_distribution",
         description="Label when data follows the distribution.",
     )
-    does_not_follow_distribution: str = Field(default="diverges from target", description="Label when data diverges.")
-    high_diversity: str = Field(default="varied", description="Label for high diversity.")
-    low_diversity: str = Field(default="uniform", description="Label for low diversity.")
+    does_not_follow_distribution: str = Field(
+        default="does_not_follow_distribution", description="Label when data diverges."
+    )
+    high_diversity: str = Field(default="high_diversity", description="Label for high diversity.")
+    low_diversity: str = Field(default="low_diversity", description="Label for low diversity.")
     high_representativeness: str = Field(
-        default="representative",
+        default="high_representativeness",
         description="Label for high representativeness.",
     )
     low_representativeness: str = Field(
-        default="under-represented",
+        default="low_representativeness",
         description="Label for low representativeness.",
     )
 
@@ -252,12 +309,16 @@ class ShannonConfig(BaseModel):
     """Shannon-entropy threshold configuration for representativeness.
 
     Attributes:
-        threshold: Entropy threshold for flagging under-represented values.
+        threshold: Entropy of the observed counts above which a column is labelled high diversity.
     """
 
     model_config = ConfigDict(extra="forbid")
 
-    threshold: float = Field(default=2.0, description="Entropy threshold for flagging.")
+    threshold: float = Field(
+        default=2.0,
+        description="Entropy (natural log) of the observed counts above which the label is 'high_diversity'; "
+        "the entropy is at most ln(bins), 2.30 for 10 bins.",
+    )
 
 
 class GrteConfig(BaseModel):
@@ -304,6 +365,35 @@ class ColumnDistributionParams(BaseModel):
     max: float | None = None
 
 
+class ReferenceHistogramConfig(BaseModel):
+    """One reference histogram of ``distribution: custom``, copied from a ``distribution`` processor output.
+
+    Attributes:
+        column: Input column the histogram describes.
+        edges: Bin edges, copied from ``{column}_hist_edges``.
+        counts: Bin counts, copied from ``{column}_hist_counts``.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    column: str = Field(min_length=1, description="Input column the histogram describes.")
+    edges: list[Annotated[float, Field(allow_inf_nan=False)]] = Field(
+        min_length=2,
+        description="Bin edges, increasing; copied from the distribution output ({column}_hist_edges).",
+    )
+    counts: list[Annotated[int, Field(ge=0)]] = Field(
+        description="Bin counts, one fewer than the edges; copied from the distribution output ({column}_hist_counts).",
+    )
+
+
+_CUSTOM_CONFLICTS = ("histogram", "distribution_params", "mean_std_estimation", "expected_counts_method", "ks")
+"""Representativeness options that have no meaning with ``distribution: custom``."""
+
+_RepresentativenessMetric = Literal["chi-square", "grte", "kolmogorov-smirnov", "shannon-entropy"]
+_CUSTOM_DEFAULT_METRICS: list[_RepresentativenessMetric] = ["chi-square", "grte", "shannon-entropy"]
+"""Default ``metrics`` with ``distribution: custom`` (KS needs the reference's values)."""
+
+
 class RepresentativenessProcessorConfig(_ProcessorBase):
     """Configuration for representativeness evaluation against a reference distribution.
 
@@ -315,7 +405,9 @@ class RepresentativenessProcessorConfig(_ProcessorBase):
         metrics: List of representativeness metrics to compute.
         alpha: Significance level for statistical tests.
         epsilon: Small constant to avoid division by zero.
-        distribution: Expected reference distribution ("normal" or "uniform").
+        distribution: Expected reference distribution ("normal", "uniform", or
+            "custom" for reference histograms copied from a ``distribution``
+            processor output).
         interpretation: Human-readable labels for results.
         histogram: Histogram configuration for evaluation.
         shannon: Shannon entropy threshold configuration.
@@ -324,9 +416,12 @@ class RepresentativenessProcessorConfig(_ProcessorBase):
     """
 
     type: Literal["representativeness"] = "representativeness"
-    metrics: list[str] = Field(
+    metrics: list[_RepresentativenessMetric] = Field(
         default=["chi-square", "grte", "kolmogorov-smirnov", "shannon-entropy"],
-        description="List of representativeness metrics to compute.",
+        description=(
+            "Representativeness metrics to compute: chi-square, grte, kolmogorov-smirnov, shannon-entropy "
+            "(default: all four; with custom, chi-square, grte and shannon-entropy)."
+        ),
     )
     alpha: float = Field(default=0.05, description="Significance level for statistical tests.")
     epsilon: float = Field(
@@ -334,18 +429,22 @@ class RepresentativenessProcessorConfig(_ProcessorBase):
         gt=0,
         description="Small constant to avoid division by zero.",
     )
-    distribution: Literal["normal", "uniform"] = Field(
+    distribution: Literal["normal", "uniform", "custom"] = Field(
         default="normal",
-        description="Expected reference distribution.",
+        description=(
+            "Expected reference distribution: normal, uniform, or custom (reference histograms "
+            "copied from the output of a 'distribution' processor)."
+        ),
     )
     mean_std_estimation: Literal["from_first_batch", "per_batch", "from_all_data", "user_provided"] = Field(
         default="from_first_batch",
         description=(
             "How distribution parameters (mean/std for normal, min/max for uniform) are estimated. "
             "'from_first_batch' — estimate from the first batch and reuse (consistent with bin edges). "
-            "'per_batch' — re-estimate on each batch (use with high-variance data, risks insufficient_bins). "
+            "'per_batch' — each batch is compared with the target around its own parameters "
+            "(shared bins; a drift of the mean across batches is not detected). "
             "'user_provided' — use explicit parameters from distribution_params. "
-            "'from_all_data' — estimate from full dataset (not yet implemented)."
+            "'from_all_data' — estimate from the full dataset (not implemented yet: rejected at startup)."
         ),
     )
     expected_counts_method: Literal["cdf", "monte_carlo"] = Field(
@@ -368,6 +467,109 @@ class RepresentativenessProcessorConfig(_ProcessorBase):
     shannon: ShannonConfig | None = None
     grte: GrteConfig | None = None
     ks: KsConfig | None = None
+    reference: list[ReferenceHistogramConfig] | None = Field(
+        default=None,
+        description=(
+            "Reference histograms of distribution: custom, one per input column, as "
+            "[{column, edges, counts}] copied from the output of a 'distribution' processor. "
+            "Required with custom, not allowed otherwise."
+        ),
+    )
+
+    @model_validator(mode="after")
+    def _validate_custom(self) -> "RepresentativenessProcessorConfig":
+        """Check the options against the ``distribution``; set the default ``metrics`` of ``custom``.
+
+        A conflicting option counts as set when it was given with a value
+        other than its default (an explicit default has no effect and is
+        indistinguishable from an unset field once the job re-validates
+        the dumped config).
+        """
+        if self.distribution != "custom":
+            if self.mean_std_estimation == "from_all_data":
+                raise ValueError(
+                    f"[{self.name}] mean_std_estimation: from_all_data is not implemented yet; "
+                    "use user_provided with distribution_params, or from_first_batch"
+                )
+            if self.reference is not None:
+                raise ValueError(
+                    f"[{self.name}] 'reference' is only allowed with distribution: custom "
+                    f"(got distribution: {self.distribution})"
+                )
+            return self
+        if not self.reference:
+            raise ValueError(
+                f"[{self.name}] distribution: custom requires 'reference', the histograms to compare "
+                "against: [{column, edges, counts}], copied from the output of a 'distribution' processor"
+            )
+        self._check_reference_columns(self.reference)
+        conflicts = [
+            name
+            for name in _CUSTOM_CONFLICTS
+            if name in self.model_fields_set and getattr(self, name) != type(self).model_fields[name].default
+        ]
+        if conflicts:
+            raise ValueError(
+                f"[{self.name}] distribution: custom takes its bins and expected counts from "
+                f"'reference'; remove {conflicts}"
+            )
+        if "metrics" not in self.model_fields_set:
+            self.metrics = list(_CUSTOM_DEFAULT_METRICS)
+        elif "kolmogorov-smirnov" in self.metrics:
+            raise ValueError(
+                f"[{self.name}] 'kolmogorov-smirnov' cannot be computed with distribution: custom: "
+                "KS compares the values themselves, so it needs the values of the reference, which a "
+                "custom distribution does not hold. Use chi-square, grte or shannon-entropy, or a "
+                "normal / uniform reference."
+            )
+        return self
+
+    def _check_histogram(self, entry: ReferenceHistogramConfig) -> None:
+        """Check the lengths, the increasing edges and the positive total of one reference histogram."""
+        if len(entry.edges) != len(entry.counts) + 1:
+            raise ValueError(
+                f"[{self.name}] reference of '{entry.column}': edges must have one value more than counts "
+                f"(got {len(entry.edges)} edges and {len(entry.counts)} counts)"
+            )
+        for low, high in zip(entry.edges, entry.edges[1:], strict=False):
+            if high <= low:
+                raise ValueError(
+                    f"[{self.name}] reference of '{entry.column}': edges must be strictly increasing "
+                    f"(got {low} then {high})"
+                )
+        if sum(entry.counts) == 0:
+            raise ValueError(f"[{self.name}] the reference histogram of '{entry.column}' is empty (all counts are 0)")
+
+    def _check_reference_columns(self, reference: list[ReferenceHistogramConfig]) -> None:
+        """Check each histogram and reject duplicate columns; with literal inputs, match inputs and reference.
+
+        Wildcard or excluded inputs are matched on the first batch, by the processor.
+        """
+        for entry in reference:
+            self._check_histogram(entry)
+        names = [r.column for r in reference]
+        duplicates = sorted({n for n in names if names.count(n) > 1})
+        if duplicates:
+            raise ValueError(f"[{self.name}] 'reference' lists column(s) {duplicates} more than once")
+        columns = self.columns
+        if columns is None or not columns.input or columns.exclude or any(has_pattern(c) for c in columns.input):
+            return
+        inputs = columns.input
+        missing = [c for c in inputs if c not in names]
+        if missing:
+            hints = [
+                f"'{c}' (closest: '{m[0]}')" if (m := get_close_matches(c, names, n=1)) else f"'{c}'" for c in missing
+            ]
+            raise ValueError(
+                f"[{self.name}] input column(s) {', '.join(hints)} have no entry in 'reference' "
+                f"(reference columns: {names})"
+            )
+        extra = [n for n in names if n not in inputs]
+        if extra:
+            raise ValueError(
+                f"[{self.name}] 'reference' has entries for column(s) {extra} that are not compared "
+                f"(columns.input: {inputs}): remove them or add them to the inputs"
+            )
 
 
 class DiversityProcessorConfig(_ProcessorBase):
@@ -381,9 +583,9 @@ class DiversityProcessorConfig(_ProcessorBase):
     """
 
     type: Literal["diversity"] = "diversity"
-    metrics: list[str] = Field(
+    metrics: list[Literal["simpson", "gini", "shannon", "richness"]] = Field(
         default=["simpson", "gini", "shannon", "richness"],
-        description="List of diversity metrics to compute.",
+        description="Diversity metrics to compute: simpson, gini, shannon, richness.",
     )
 
 
@@ -421,7 +623,7 @@ class DistanceConfig(BaseModel):
     Attributes:
         metric: Distance metric name (e.g., "mmd", "discriminative", "klmvn_diag").
         evaluator: Optional evaluator type for discriminative metrics.
-        k: Number of nearest neighbours (for k-NN based metrics).
+        k: Number of nearest neighbors (for k-NN based metrics).
         feature_weights: Per-feature weights for weighted distance computation.
         kernel_params: Kernel parameters (RBF or Polynomial) for kernel-based metrics.
         epsilon: Regularization epsilon for numerical stability of covariance-based metrics.
@@ -430,11 +632,22 @@ class DistanceConfig(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    metric: str = Field(description="Distance metric name (e.g. 'mmd', 'discriminative').")
-    evaluator: str | None = Field(default=None, description="Optional evaluator type.")
+    metric: Literal["mmd_linear", "mmd_rbf", "mmd_poly", "cmd", "wasserstein_1d", "pad", "fid", "klmvn_diag"] = Field(
+        description="Distance metric: mmd_linear, mmd_rbf, mmd_poly, cmd, wasserstein_1d, pad, fid or klmvn_diag."
+    )
+    evaluator: Literal["mse", "mae"] | None = Field(
+        default=None, description="Error of the pad classifier: mse (default) or mae."
+    )
+
+    @field_validator("metric", "evaluator", mode="before")
+    @classmethod
+    def _lowercase(cls, value: Any) -> Any:
+        """Metric and evaluator names are case-insensitive."""
+        return value.lower() if isinstance(value, str) else value
+
     k: int | None = Field(
         default=None,
-        description="Number of nearest neighbours (if applicable).",
+        description="Number of nearest neighbors (if applicable).",
     )
     feature_weights: list[float] | None = Field(
         default=None,
@@ -465,14 +678,22 @@ class HistogramSummaryConfig(BaseModel):
     Attributes:
         dims: Number of dimensions to histogram.
         bins: Number of bins per dimension (must be positive).
-        range: Histogram range [min, max] for each dimension.
+        range: Histogram range [min, max] per dimension; the default
+            (-3, 3) targets roughly normalised embeddings — set it to
+            the embeddings' scale, as out-of-range values are clipped.
     """
 
     model_config = ConfigDict(extra="forbid")
 
     dims: int = Field(default=64, gt=0, description="Number of dimensions to histogram.")
     bins: int = Field(default=32, gt=0, description="Number of bins per dimension.")
-    range: list[float] = Field(default=[-3.0, 3.0], description="Histogram range [min, max].")
+    range: list[float] = Field(
+        default=[-3.0, 3.0],
+        description=(
+            "Histogram range [min, max]; the default (-3, 3) targets roughly "
+            "normalised embeddings — set it to your embeddings' scale."
+        ),
+    )
 
 
 class SummaryConfig(BaseModel):
@@ -497,7 +718,10 @@ class SummaryConfig(BaseModel):
 class DomainGapProcessorConfig(_ProcessorBase):
     """Configuration for domain-gap (distribution shift) measurement.
 
-    Measures distribution shift between datasets using a configured distance metric.
+    Measures distribution shift between dataselections from embeddings —
+    numerical vectors produced by a features processor (e.g.
+    ``features_embeddings``) or read from the data — using a configured
+    distance metric.
 
     Attributes:
         type: Processor type discriminator ("domain_gap").
@@ -516,6 +740,20 @@ class DomainGapProcessorConfig(_ProcessorBase):
         """Validate domain-gap configuration constraints."""
         if self.columns and not self.columns.input:
             raise ValueError("'columns.input' is required and must not be empty for domain_gap processors")
+        inputs = self.columns.input
+        metric = self.distance.metric
+        self._check_summary(metric)
+        if metric != "cmd" and len(inputs) > 1:
+            raise ValueError(
+                f"[{self.name}] domain_gap '{metric}' compares one embedding column, got {inputs}: "
+                "use one domain_gap processor per embedding"
+            )
+        patterns = [c for c in inputs if has_pattern(c)]
+        if self.distance.feature_weights is not None and patterns:
+            raise ValueError(
+                f"[{self.name}] distance.feature_weights cannot weight the pattern(s) {patterns}: "
+                "list the columns explicitly to weight them"
+            )
         if self.distance and self.distance.feature_weights is not None and self.columns and self.columns.input:
             n_cols = len(self.columns.input)
             if len(self.distance.feature_weights) != n_cols:
@@ -525,6 +763,616 @@ class DomainGapProcessorConfig(_ProcessorBase):
                 )
         return self
 
+    def _check_summary(self, metric: str) -> None:
+        """Reject summary settings that leave the metric without the statistics it reads."""
+        summary = self.summary
+        if summary is None:
+            return
+        if summary.store_embeddings is False and metric in ("mmd_rbf", "mmd_poly", "pad"):
+            raise ValueError(
+                f"[{self.name}] domain_gap '{metric}' reads the stored embeddings: "
+                "remove summary.store_embeddings: false"
+            )
+        if summary.collect_sum_outer is False and metric == "fid":
+            raise ValueError(
+                f"[{self.name}] domain_gap 'fid' reads the covariance: remove summary.collect_sum_outer: false"
+            )
+        if summary.histogram is not None and metric != "wasserstein_1d":
+            raise ValueError(
+                f"[{self.name}] summary.histogram is only read by the wasserstein_1d metric, "
+                f"not by '{metric}': remove it"
+            )
+
+
+class ColumnRange(BaseModel):
+    """Bins of one column for the distribution histogram: a range or explicit edges.
+
+    Attributes:
+        column: Column name (must be one of ``columns.input``).
+        min: Lower edge of the first bin; with ``max``, the range is cut into
+            ``histogram.bins`` equal-width bins.
+        max: Upper edge of the last bin (must be greater than ``min``).
+        edges: Explicit bin edges, finite and strictly increasing (at least
+            2 values, so at least one bin); replaces ``min`` and ``max``.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    column: str = Field(description="Column name (one of columns.input).")
+    min: float | None = Field(
+        default=None, description="Lower edge of the first bin (with max and histogram.bins; not with edges)."
+    )
+    max: float | None = Field(
+        default=None, description="Upper edge of the last bin (must be greater than min; not with edges)."
+    )
+    edges: list[float] | None = Field(
+        default=None,
+        description="Explicit bin edges, finite and strictly increasing, at least 2 values (instead of min and max).",
+    )
+
+    @model_validator(mode="after")
+    def _validate_range(self) -> "ColumnRange":
+        """Require either finite ``min < max`` or finite, strictly increasing ``edges``."""
+        has_bounds = self.min is not None or self.max is not None
+        if self.edges is not None:
+            if has_bounds:
+                raise ValueError(
+                    f"histogram.ranges: column '{self.column}' gives both 'edges' and 'min'/'max': keep one"
+                )
+            return self._validate_edges(self.edges)
+        if self.min is None or self.max is None:
+            raise ValueError(f"histogram.ranges: column '{self.column}' needs 'min' and 'max', or 'edges'")
+        if not (math.isfinite(self.min) and math.isfinite(self.max)):
+            raise ValueError(f"histogram.ranges: column '{self.column}' needs finite 'min' and 'max'")
+        if self.min >= self.max:
+            raise ValueError(
+                f"histogram.ranges: column '{self.column}' needs min < max (got min={self.min}, max={self.max})"
+            )
+        return self
+
+    def _validate_edges(self, edges: list[float]) -> "ColumnRange":
+        """Require at least 2 finite, strictly increasing edges."""
+        if len(edges) < 2:
+            raise ValueError(
+                f"histogram.ranges: column '{self.column}' needs at least 2 edges (one bin), got {len(edges)}"
+            )
+        if not all(math.isfinite(e) for e in edges):
+            raise ValueError(f"histogram.ranges: column '{self.column}' needs finite 'edges'")
+        if any(b <= a for a, b in itertools.pairwise(edges)):
+            raise ValueError(
+                f"histogram.ranges: column '{self.column}' needs strictly increasing 'edges' (got {edges})"
+            )
+        return self
+
+
+class DistributionHistogramConfig(BaseModel):
+    """Histogram parameters of the distribution processor.
+
+    Attributes:
+        bins: Number of equal-width bins of the columns given with ``min`` and
+            ``max``; required when one is, refused when every column gives ``edges``.
+        ranges: One entry per input column: ``{column, min, max}`` or ``{column, edges}``.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    bins: int | None = Field(
+        default=None,
+        gt=0,
+        description="Number of equal-width bins of the columns given with min and max (same for each of them).",
+    )
+    ranges: list[ColumnRange] = Field(
+        min_length=1,
+        description=(
+            "Bins per input column: a list of {column, min, max} or {column, edges}; columns must equal columns.input."
+        ),
+    )
+
+    @model_validator(mode="after")
+    def _validate_unique_columns(self) -> "DistributionHistogramConfig":
+        """Reject a column declared twice, and ``bins`` missing or unused."""
+        columns = self.range_columns()
+        duplicates = sorted({c for c in columns if columns.count(c) > 1})
+        if duplicates:
+            raise ValueError(f"histogram.ranges: duplicate column(s) {duplicates}")
+        with_bounds = [r.column for r in self.ranges if r.edges is None]
+        if with_bounds and self.bins is None:
+            raise ValueError(f"histogram.bins is required: column(s) {with_bounds} give 'min' and 'max'")
+        if not with_bounds and self.bins is not None:
+            raise ValueError(
+                "histogram.bins is only read for columns given with 'min' and 'max'; "
+                "every column gives 'edges': remove it"
+            )
+        return self
+
+    def range_columns(self) -> list[str]:
+        """Return the declared columns, in declaration order."""
+        return [r.column for r in self.ranges]
+
+    def column_edges(self) -> dict[str, list[float]]:
+        """Return the bin edges of each declared column: its ``edges``, or ``bins`` equal-width bins of its range.
+
+        Equal-width edges are computed as ``numpy.linspace`` does (``min + i * step``, last edge exactly ``max``).
+        """
+        edges: dict[str, list[float]] = {}
+        for r in self.ranges:
+            if r.edges is not None:
+                edges[r.column] = list(r.edges)
+            elif r.min is not None and r.max is not None and self.bins is not None:
+                step = (r.max - r.min) / self.bins
+                edges[r.column] = [r.min + i * step for i in range(self.bins)] + [r.max]
+        return edges
+
+
+def check_range_columns(columns: list[str], range_columns: list[str]) -> None:
+    """Check that the declared range columns equal the input columns.
+
+    Args:
+        columns: Resolved input column names.
+        range_columns: Columns declared in ``histogram.ranges``.
+
+    Raises:
+        ValueError: Listing missing and extra columns on both sides.
+    """
+    missing = [c for c in columns if c not in range_columns]
+    extra = [c for c in range_columns if c not in columns]
+    if missing or extra:
+        raise ValueError(
+            "histogram.ranges must declare exactly the input columns: "
+            f"input columns without a range: {missing}; ranges for columns not in input: {extra} "
+            f"(columns.input: {columns}; histogram.ranges columns: {range_columns})"
+        )
+
+
+class DistributionProcessorConfig(_ProcessorBase):
+    """Configuration of the ``distribution`` processor (histogram reference producer).
+
+    Computes one histogram per (selection, column) on declared ranges. The histograms are ordinary
+    metrics (``{col}_hist_*``), written to ``metrics.outputs``.
+
+    Attributes:
+        type: Processor type discriminator ("distribution").
+        columns: Column input configuration (required).
+        histogram: Bins and declared ranges.
+    """
+
+    type: Literal["distribution"] = "distribution"
+    columns: ColumnsConfig = Field(description="Column input configuration (required).")
+    histogram: DistributionHistogramConfig = Field(description="Bins and declared per-column ranges.")
+
+    @model_validator(mode="before")
+    @classmethod
+    def _reject_removed_output(cls, data: Any) -> Any:
+        """Explain the removed ``output:`` key instead of a generic "extra forbidden" error."""
+        if isinstance(data, dict) and "output" in data:
+            raise ValueError(
+                "'output' was removed from the 'distribution' processor: its histograms are written "
+                "to metrics.outputs as {column}_hist_* columns; remove 'output' and set metrics.outputs.path"
+            )
+        return data
+
+    def has_literal_columns(self) -> bool:
+        """Return True when ``columns.input`` can be checked at startup (no wildcard, no exclude)."""
+        inputs = self.columns.input
+        return bool(inputs) and not any(has_pattern(c) for c in inputs) and not self.columns.exclude
+
+    @model_validator(mode="after")
+    def _validate_ranges_match_columns(self) -> "DistributionProcessorConfig":
+        """Literal inputs must equal the range columns (wildcards are checked at the first batch)."""
+        if self.has_literal_columns():
+            check_range_columns(list(self.columns.input), self.histogram.range_columns())
+        return self
+
+
+OUTPUT_NAME_HINT = "the output column is the processor's name; rename the processor"
+"""Why an encoder rejects an output-name setting."""
+
+
+class _EncoderBase(_ProcessorBase):
+    """Common rules of the encoders (``pca``, ``tsne``, ``text_tokens``, ``text_hashing``, ``text_embedding``).
+
+    An encoder writes one column named after the processor, so
+    ``columns.exclude`` (and ``prefix`` / ``suffix``, rejected by the base)
+    would not apply to it. With ``literal_inputs``, ``columns.input`` must
+    list column names, not patterns: the encoder's parameters are
+    positional, and a pattern's order (the file's column order) could pair
+    a column with the wrong parameter.
+    """
+
+    literal_inputs: ClassVar[bool] = False
+    """True when ``columns.input`` must hold literal column names."""
+
+    removed_keys: ClassVar[dict[str, str]] = {"embedding": OUTPUT_NAME_HINT}
+    """Keys an earlier release accepted, with what to do instead."""
+
+    @model_validator(mode="before")
+    @classmethod
+    def _no_removed_keys(cls, data: Any) -> Any:
+        """Reject a removed key with a message saying what replaces it."""
+        if isinstance(data, dict):
+            removed = cls._removed_key(data)
+            if removed:
+                key, hint = removed
+                raise ValueError(f"[{data.get('name')}] '{key}' was removed: {hint}")
+        return data
+
+    @classmethod
+    def _removed_key(cls, data: dict[str, Any]) -> tuple[str, str] | None:
+        """Return the first removed key ``data`` sets, with its hint, or None."""
+        for key, hint in cls.removed_keys.items():
+            if key in data:
+                return key, hint
+        return None
+
+    @model_validator(mode="after")
+    def _encoder_columns(self) -> "_EncoderBase":
+        """No ``columns.exclude``; literal input names where the parameters are positional."""
+        if self.columns is None:
+            return self
+        if self.columns.exclude:
+            raise ValueError(
+                f"[{self.name}] columns.exclude does not apply to '{self.type}': it writes one column named "
+                "after the processor; list the input columns in columns.input"
+            )
+        if self.literal_inputs:
+            patterns = [column for column in self.columns.input if has_pattern(column)]
+            if patterns:
+                raise ValueError(
+                    f"[{self.name}] columns.input {patterns} is a pattern: '{self.type}' takes column names, "
+                    "in the order of its parameters, and a pattern's order is the file's"
+                )
+        return self
+
+
+class PcaParametersConfig(BaseModel):
+    """Inline parameters of the ``pca`` encoder (``encoder:``).
+
+    With D input values per row and k kept components, the output is
+    ``((x - mean) / scale) @ components.T``, divided by
+    ``sqrt(explained_variance)`` per component with ``whiten``.
+
+    Attributes:
+        mean: D values subtracted from each row.
+        scale: D values (> 0) dividing each centred row; absent: 1.
+        components: k rows of D values, the principal components.
+        whiten: Divide each component by ``sqrt(explained_variance)``.
+        explained_variance: k values (> 0), required with ``whiten``.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    mean: list[float] = Field(min_length=1, description="D values subtracted from each row.")
+    scale: list[float] | None = Field(
+        default=None, description="D values (> 0) dividing each centred row; absent: no scaling."
+    )
+    components: list[list[float]] = Field(min_length=1, description="k rows of D values: the principal components.")
+    whiten: bool = Field(default=False, description="Divide each component by sqrt(explained_variance).")
+    explained_variance: list[float] | None = Field(
+        default=None, description="k values (> 0), one per component; required with whiten."
+    )
+
+
+def _check_lengths(owner: str, parameters: PcaParametersConfig) -> None:
+    """Every row of ``components`` and ``scale`` have ``len(mean)`` values; ``scale`` > 0."""
+    width = len(parameters.mean)
+    for row, values in enumerate(parameters.components):
+        if len(values) != width:
+            raise ValueError(
+                f"{owner} encoder.components row {row} has {len(values)} values, expected {width} "
+                "(the length of encoder.mean)"
+            )
+    if parameters.scale is not None:
+        if len(parameters.scale) != width:
+            raise ValueError(f"{owner} encoder.scale has {len(parameters.scale)} values, expected {width}")
+        if min(parameters.scale) <= 0:
+            raise ValueError(f"{owner} encoder.scale must be > 0 everywhere, got {parameters.scale}")
+
+
+def _check_finite(owner: str, parameters: PcaParametersConfig) -> None:
+    """No NaN or infinity in the parameters."""
+    fields = {
+        "mean": parameters.mean,
+        "scale": parameters.scale or [],
+        "components": [value for row in parameters.components for value in row],
+        "explained_variance": parameters.explained_variance or [],
+    }
+    for field, values in fields.items():
+        if not all(math.isfinite(value) for value in values):
+            raise ValueError(f"{owner} encoder.{field} holds a non-finite value (NaN or infinity)")
+
+
+def _check_whiten(owner: str, parameters: PcaParametersConfig) -> None:
+    """``whiten`` needs one ``explained_variance`` > 0 per component; ``explained_variance`` needs ``whiten``."""
+    variance = parameters.explained_variance
+    if not parameters.whiten:
+        if variance is not None:
+            raise ValueError(
+                f"{owner} encoder.explained_variance is only used with whiten: true; "
+                "remove it or set encoder.whiten: true"
+            )
+        return
+    k = len(parameters.components)
+    if variance is None:
+        raise ValueError(
+            f"{owner} whiten: true needs encoder.explained_variance, one value per row of encoder.components ({k})"
+        )
+    if len(variance) != k:
+        raise ValueError(f"{owner} encoder.explained_variance has {len(variance)} values, expected {k}")
+    if min(variance) <= 0:
+        raise ValueError(f"{owner} encoder.explained_variance must be > 0 everywhere, got {variance}")
+
+
+class PcaEncoderConfig(_EncoderBase):
+    """Configuration of the ``pca`` encoder (features).
+
+    Projects the input rows on principal components given inline. The input
+    is several scalar numeric columns, stacked in the order of
+    ``columns.input``, or one Embedding column. The output column is the
+    processor's name.
+
+    Attributes:
+        type: Processor type discriminator ("pca").
+        columns: The input column names (no pattern).
+        encoder: The inline parameters.
+    """
+
+    literal_inputs: ClassVar[bool] = True
+    removed_keys: ClassVar[dict[str, str]] = {
+        "embedding": OUTPUT_NAME_HINT,
+        "fit": "give the PCA parameters inline under encoder: (mean, components, ...)",
+        "n_components": "encoder.components holds the kept components, one row each",
+        "residual": "the encoder writes only the projection",
+        "whiten": "set encoder.whiten (with encoder.explained_variance)",
+    }
+
+    type: Literal["pca"] = "pca"
+    columns: ColumnsConfig = Field(
+        description="Scalar numeric columns, in the order of encoder.mean, or one Embedding column."
+    )
+    encoder: PcaParametersConfig = Field(description="The inline PCA parameters.")
+
+    @model_validator(mode="after")
+    def _check_encoder(self) -> "PcaEncoderConfig":
+        """The parameters agree with each other, and with the number of input columns."""
+        owner = f"[{self.name}]"
+        inputs = list(self.columns.input)
+        width = len(self.encoder.mean)
+        if len(inputs) > 1 and len(inputs) != width:
+            raise ValueError(
+                f"{owner} encoder.mean has {width} values, but there are {len(inputs)} input columns {inputs}; "
+                "give one value per column, in the order of columns.input"
+            )
+        _check_lengths(owner, self.encoder)
+        _check_finite(owner, self.encoder)
+        _check_whiten(owner, self.encoder)
+        return self
+
+
+def _one_text_column(kind: str, inputs: list[str]) -> None:
+    """Reject anything but one input column for a text encoder."""
+    if len(inputs) != 1:
+        raise ValueError(f"a {kind} takes exactly one text input column, got {inputs}")
+
+
+TEXT_TOKENS_BUILTINS = ("bert-base-uncased", "bert-base-multilingual-cased", "camembert-base")
+"""Built-in tokenizer names of ``text_tokens`` (downloaded at a pinned commit on first use)."""
+
+
+_ONE_TEXT_COLUMN = "Exactly one text input column."
+
+
+class TextTokensConfig(_EncoderBase):
+    """Configuration of the ``text_tokens`` encoder (features).
+
+    Turns each text of one string column into weighted token counts over the
+    whole vocabulary of a Hugging Face tokenizer: one dimension per token id.
+    The output column is the processor's name.
+
+    Attributes:
+        type: Processor type discriminator ("text_tokens").
+        columns: Exactly one text input column.
+        tokenizer: A built-in tokenizer name, or the path of a ``tokenizer.json`` file.
+        mode: Weighting of the per-text token counts.
+    """
+
+    removed_keys: ClassVar[dict[str, str]] = {
+        "embedding": "set mode at the top level; the vector covers the whole vocabulary, and the output column "
+        "is the processor's name",
+        "fit": "text_tokens counts over the tokenizer's whole vocabulary; no fit is read",
+        "max_vocab": "the vector covers the tokenizer's whole vocabulary",
+        "diagnostics": "the encoder writes only the token vector",
+    }
+
+    type: Literal["text_tokens"] = "text_tokens"
+    columns: ColumnsConfig = Field(description=_ONE_TEXT_COLUMN)
+    tokenizer: str = Field(
+        min_length=1,
+        description="A built-in tokenizer (" + ", ".join(TEXT_TOKENS_BUILTINS) + "), downloaded at a pinned commit "
+        "on first use, or the path of a Hugging Face tokenizer.json file.",
+    )
+    mode: Literal["frequency", "sqrt_frequency", "counts"] = Field(
+        default="frequency",
+        description="frequency: share of each token in the text; sqrt_frequency: its square root; counts: raw.",
+    )
+
+    @model_validator(mode="after")
+    def _one_input_column(self) -> "TextTokensConfig":
+        """One text input column."""
+        _one_text_column("text_tokens encoder", list(self.columns.input))
+        return self
+
+
+class TextHashingConfig(_EncoderBase):
+    """Configuration of the ``text_hashing`` encoder (features).
+
+    Applies scikit-learn's ``HashingVectorizer`` to one string column, with
+    the keys below (scikit-learn's names and defaults) and scikit-learn's
+    defaults for the rest. The output column is the processor's name.
+
+    Attributes:
+        type: Processor type discriminator ("text_hashing").
+        columns: Exactly one text input column.
+        n_features: Number of columns of the output vector.
+        analyzer: Whether the features are word n-grams or character n-grams.
+        ngram_range: Lower and upper bound of the n-gram lengths.
+        norm: Norm used to normalise each row, or None.
+        alternate_sign: Whether a hash-dependent sign is applied to each feature.
+        lowercase: Whether the texts are lowercased before tokenizing.
+        binary: Whether every non-zero count is set to 1.
+    """
+
+    type: Literal["text_hashing"] = "text_hashing"
+    columns: ColumnsConfig = Field(description=_ONE_TEXT_COLUMN)
+    n_features: int = Field(gt=0, description="The number of features (columns) in the output vector.")
+    analyzer: Literal["word", "char", "char_wb"] = Field(
+        default="word",
+        description="Whether the feature should be made of word or character n-grams; char_wb creates character "
+        "n-grams only from text inside word boundaries.",
+    )
+    ngram_range: tuple[int, int] = Field(
+        default=(1, 1),
+        description="The lower and upper boundary of the range of n-values for the n-grams to be extracted.",
+    )
+    norm: Literal["l1", "l2"] | None = Field(
+        default="l2", description="Norm used to normalize term vectors; null for no normalization."
+    )
+    alternate_sign: bool = Field(
+        default=True,
+        description="When true, an alternating sign is added to the features to approximately conserve the inner "
+        "product in the hashed space even for small n_features.",
+    )
+    lowercase: bool = Field(default=True, description="Convert all characters to lowercase before tokenizing.")
+    binary: bool = Field(
+        default=False, description="If true, all non-zero counts are set to 1 (before the normalization)."
+    )
+
+    @model_validator(mode="after")
+    def _check(self) -> "TextHashingConfig":
+        """One text input column; 1 <= min <= max n-gram length."""
+        _one_text_column("text_hashing encoder", list(self.columns.input))
+        low, high = self.ngram_range
+        if not 1 <= low <= high:
+            raise ValueError(f"[{self.name}] ngram_range {list(self.ngram_range)}: give 1 <= min <= max")
+        return self
+
+
+TEXT_EMBEDDING_MODELS = ("antoinelouis/french-me5-small",)
+"""Sentence-embedding models the ``text_embedding`` encoder accepts (downloaded at a pinned commit)."""
+
+
+class TextEmbeddingConfig(_EncoderBase):
+    """Configuration of the ``text_embedding`` encoder (features, ``dqm-ml-pytorch``).
+
+    Turns each text of one string column into the sentence embedding of a
+    built-in model, downloaded at a pinned commit on first use. The prompt,
+    the revision and the width are fixed per model. The output column is the
+    processor's name.
+
+    Attributes:
+        type: Processor type discriminator ("text_embedding").
+        columns: Exactly one text input column.
+        model: A model of ``TEXT_EMBEDDING_MODELS``.
+    """
+
+    removed_keys: ClassVar[dict[str, str]] = {
+        "embedding": OUTPUT_NAME_HINT,
+        "revision": "each model is downloaded at a commit pinned by dqm-ml",
+        "prompt": "each model uses the prompt fixed by dqm-ml",
+        "prompt_name": "each model uses the prompt fixed by dqm-ml",
+        "dims": "each model gives vectors of a fixed width",
+        "dtype": "the vectors are float32",
+        "device": "set compute.device (or features.compute.device)",
+    }
+
+    type: Literal["text_embedding"] = "text_embedding"
+    columns: ColumnsConfig = Field(description=_ONE_TEXT_COLUMN)
+    model: str = Field(
+        description="The sentence-embedding model: " + ", ".join(TEXT_EMBEDDING_MODELS) + ".",
+    )
+
+    @model_validator(mode="after")
+    def _check(self) -> "TextEmbeddingConfig":
+        """One text input column; a known model."""
+        _one_text_column("text_embedding encoder", list(self.columns.input))
+        if self.model not in TEXT_EMBEDDING_MODELS:
+            raise ValueError(
+                f"[{self.name}] model '{self.model}' is not supported; use one of: {', '.join(TEXT_EMBEDDING_MODELS)} "
+                "(other names and paths are not accepted)"
+            )
+        return self
+
+
+class TsneTransformConfig(BaseModel):
+    """How the ``tsne`` encoder places new rows on the map (openTSNE's ``transform``).
+
+    Attributes:
+        perplexity: Neighbors of each new row among the reference rows.
+        k: Reference neighbors used for the starting position.
+        n_iter: Optimization iterations.
+        learning_rate: Gradient-descent step.
+        early_exaggeration_iter: Iterations with exaggerated attraction.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    perplexity: float = Field(default=5.0, gt=0.0, description="Neighbors of each new row among the reference rows.")
+    k: int = Field(default=25, ge=1, description="Reference neighbors used for the starting position.")
+    n_iter: int = Field(default=250, ge=1, description="Optimization iterations.")
+    learning_rate: float = Field(default=0.1, gt=0.0, description="Gradient-descent step.")
+    early_exaggeration_iter: int = Field(default=0, ge=0, description="Iterations with exaggerated attraction.")
+
+
+class TsneMapConfig(BaseModel):
+    """The t-SNE map of the ``tsne`` encoder (``encoder:``).
+
+    Attributes:
+        path: Pickle (or joblib dump) of an ``openTSNE.TSNEEmbedding``
+            built by the user. Loading a pickle runs code: load only maps
+            you built or trust.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    path: str = Field(
+        min_length=1,
+        description="Pickle or joblib dump of an openTSNE TSNEEmbedding; load only maps you built or trust.",
+    )
+
+
+TSNE_MAP_HINT = "the map is an openTSNE TSNEEmbedding you build and pickle; set encoder.path"
+
+
+class TsneEncoderConfig(_EncoderBase):
+    """Configuration of the ``tsne`` encoder (features).
+
+    Places each input row on a t-SNE map built by the user with openTSNE
+    and pickled, and emits its map coordinates. The input is several
+    scalar numeric columns, in the order of the map's columns, or one
+    Embedding column. The output column is the processor's name.
+
+    Attributes:
+        type: Processor type discriminator ("tsne").
+        columns: The input column names (no pattern).
+        encoder: The map file.
+        transform: Placement settings (openTSNE's ``transform`` arguments).
+    """
+
+    literal_inputs: ClassVar[bool] = True
+    removed_keys: ClassVar[dict[str, str]] = {
+        "embedding": OUTPUT_NAME_HINT,
+        "fit": TSNE_MAP_HINT,
+        "match_ids": "every row is placed by transform; the original positions stay in the map",
+        "novelty_distance": "the encoder writes only the map coordinates",
+        "novelty_k": "the encoder writes only the map coordinates",
+    }
+
+    type: Literal["tsne"] = "tsne"
+    columns: ColumnsConfig = Field(
+        description="Scalar numeric columns, in the order of the map's columns, or one Embedding column."
+    )
+    encoder: TsneMapConfig = Field(description="The t-SNE map file.")
+    transform: TsneTransformConfig = Field(default_factory=TsneTransformConfig)
+
 
 ProcessorConfig = Annotated[
     ImageFeaturesProcessorConfig
@@ -532,6 +1380,23 @@ ProcessorConfig = Annotated[
     | CompletenessProcessorConfig
     | RepresentativenessProcessorConfig
     | DiversityProcessorConfig
+    | DistributionProcessorConfig
+    | PcaEncoderConfig
+    | TextTokensConfig
+    | TextHashingConfig
+    | TextEmbeddingConfig
+    | TsneEncoderConfig
     | DomainGapProcessorConfig,
     Field(discriminator="type"),
 ]
+
+
+def luminosity_weights_of(proc: ImageFeaturesProcessorConfig) -> tuple[float, float, float]:
+    """The RGB weights an ``image_features`` processor converts to grey with (BT.709 when unset)."""
+    weights = proc.luminosity_weights
+    if weights is None:
+        return BT709_WEIGHTS
+    if isinstance(weights, str):
+        return _LUMINOSITY_STANDARDS[weights]
+    red, green, blue = weights
+    return (red, green, blue)

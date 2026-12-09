@@ -105,6 +105,7 @@ def test_select_columns_exclude_none(caplog):
 
 
 def test_default_implementations():
+    """Test default implementations of MetricsProcessor methods return empty dicts."""
     proc = MetricsProcessor(name="test", config={})
     batch = pa.RecordBatch.from_arrays([], names=[])
     assert proc.select_columns(batch, {}) == {}
@@ -113,6 +114,7 @@ def test_default_implementations():
 
 
 def test_check_failure_rate_exceeds_threshold():
+    """Test that _check_failure_rate raises when failure rate exceeds threshold."""
     proc = MetricsProcessor(name="test", config={"errors": {"max_failure_rate": 0.1}})
     proc.errors_config = ErrorsConfig(max_failure_rate=0.1)
     proc._failure_count = 3
@@ -151,3 +153,32 @@ def test_on_missing_column_silent_fail_logs_and_skips(caplog):
     assert "a" in features
     assert "missing" not in features
     assert "column 'missing' not found in batch" in caplog.text
+
+
+def test_wildcard_matches_generated_column():
+    """A wildcard resolves against generated features as well as batch columns (batch columns first)."""
+    proc = MetricsProcessor(name="test", config={"columns": {"input": ["emb*"]}})
+    batch = pa.RecordBatch.from_arrays([pa.array([1]), pa.array([2])], names=["emb_raw", "other"])
+    prev_features = {"embedding": pa.array([0.5])}
+    assert proc.resolve_columns(batch, prev_features) == ["emb_raw", "embedding"]
+    features = proc.select_columns(batch, prev_features)
+    assert list(features) == ["emb_raw"]
+
+
+def test_resolve_columns_raw_columns_unchanged():
+    """Without generated features, literal, wildcard and exclude resolve as before."""
+    proc = MetricsProcessor(name="test", config={"columns": {"input": ["c", "a*"], "exclude": ["ab"]}})
+    batch = pa.RecordBatch.from_arrays([pa.array([1])] * 4, names=["aa", "ab", "c", "d"])
+    assert proc.resolve_columns(batch, {}) == ["c", "aa"]
+
+
+def test_literal_generated_column_is_not_missing(caplog):
+    """A literal generated column is neither warned about nor fatal with ``fail_fast``; the job supplies it."""
+    errors = ErrorsConfig(tabular=TabularErrorsConfig(on_missing_column="fail_fast"))
+    proc = MetricsProcessor(name="test", config={"columns": {"input": ["embedding", "a"]}})
+    proc.errors_config = errors
+    batch = pa.RecordBatch.from_arrays([pa.array([1])], names=["a"])
+    with caplog.at_level(logging.WARNING):
+        features = proc.select_columns(batch, {"embedding": pa.array([0.5])})
+    assert list(features) == ["a"]
+    assert "not found" not in caplog.text
