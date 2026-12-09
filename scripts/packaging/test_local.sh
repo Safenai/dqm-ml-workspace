@@ -56,6 +56,7 @@ install_packages() {
     done
     uv pip install --python "$python" \
         --index-strategy unsafe-best-match \
+        --find-links "$WHEELS_DIR" \
         --extra-index-url https://download.pytorch.org/whl/cpu \
         "${install_args[@]}" 1>&2
 }
