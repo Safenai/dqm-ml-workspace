@@ -1,6 +1,6 @@
 # Release Notes
 
-## v2.1.0-rc1
+## v2.1.0
 
 Encoders turn tabular columns and texts into embeddings, the domain gap
 works on any embedding, and the configuration is cleaned up: every key does

@@ -1,6 +1,6 @@
 # Changelog
 
-## 2.1.0-rc1 — Encoders, domain gap on any embedding, configuration cleanup
+## 2.1.0 — Encoders, domain gap on any embedding, configuration cleanup
 
 ### Issue ticket number and link
 
