@@ -6,7 +6,19 @@
 
 [tasks.code_quality]
 description = "Lint and type check"
-run = "scripts/code_quality.sh"
+run = """
+#!/bin/bash
+set -e
+mkdir -p logs
+timestamp=$(date +%Y%m%d_%H%M%S)
+exec > >(tee "logs/code_quality_${timestamp}.log") 2>&1
+uv sync --frozen
+if [[ "${CI:-false}" != "true" ]]; then
+    uv run --frozen nox -s fmt
+fi
+uv run --frozen nox -s lint
+uv run --frozen nox -s type_check
+"""
 
 [tasks.complexity]
 description = "Check code complexity with complexipy"

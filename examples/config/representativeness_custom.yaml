@@ -1,0 +1,53 @@
+# yaml-language-server: $schema=../../docs/schema/config.json
+## Reference distribution — compare against reference histograms
+##
+## Checks whether the test and validation rows follow the training
+## distribution, column by column: chi-square, GRTE and Shannon entropy
+## on the bins of a reference histogram given inline under `reference:`.
+## The Kolmogorov-Smirnov test needs the reference values themselves, not
+## a histogram: it is not available with `distribution: custom`.
+##
+## The reference histograms are those of the training rows, computed by
+## distribution_reference.yaml and printed with the script of
+## docs/metrics/representativeness.md (section "Getting the values").
+## No file is read: the reference is part of the configuration.
+##
+## Usage:
+##     dqm-ml process -p examples/config/representativeness_custom.yaml
+##
+## See also: docs/metrics/representativeness.md (section "Comparing
+## against a reference histogram")
+
+---
+
+dataloaders:
+  loaders:
+    - name: source_dataset
+      type: parquet
+      path: examples/data/large_test_2m.parquet
+      id_column: sample_id
+      batch_size: 100000
+      split:
+        by: sample_type
+        values: [test, val]
+
+metrics:
+  outputs:
+    path: examples/outputs/representativeness_custom.parquet
+  processors:
+    - name: train_conformance
+      type: representativeness
+      columns:
+        input: [brightness, contrast, quality_score]
+      distribution: custom
+      # default metrics: chi-square, grte, shannon-entropy
+      reference:                    # the training histograms (20 bins on [0, 1])
+        - column: brightness
+          edges: [0.0, 0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8, 0.85, 0.9, 0.95, 1.0]
+          counts: [10245, 29119, 45810, 60804, 72864, 83374, 92056, 98194, 102654, 104223, 104851, 102318, 98399, 92474, 83756, 73409, 60426, 46096, 29117, 10238]
+        - column: contrast
+          edges: [0.0, 0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8, 0.85, 0.9, 0.95, 1.0]
+          counts: [40399, 100567, 134461, 149695, 149779, 140172, 124608, 105121, 85716, 66462, 49510, 34648, 23038, 13784, 7867, 3635, 1492, 434, 50, 3]
+        - column: quality_score
+          edges: [0.0, 0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8, 0.85, 0.9, 0.95, 1.0]
+          counts: [74492, 95563, 110723, 117036, 116705, 110398, 100860, 88581, 78143, 67526, 57519, 49344, 43173, 38516, 35424, 34746, 34669, 35298, 38970, 51907]

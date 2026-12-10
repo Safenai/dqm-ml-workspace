@@ -70,9 +70,9 @@ features:
           input: [img_crop]
           rename:
             - from: luminosity
-              to: lumi
+              to: luminosity
       # This processor will add these columns to the output:
-      # img_crop_entropy | img_crop_lumi
+      # img_crop_entropy | img_crop_luminosity
 
     - name: crop_embeddings
       type: features_embeddings

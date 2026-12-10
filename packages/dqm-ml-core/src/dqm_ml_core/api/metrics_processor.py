@@ -10,14 +10,12 @@ from typing import Any
 import pyarrow as pa
 
 from dqm_ml_core.api.processor import Processor
-from dqm_ml_core.utils.matching import resolve_include_exclude
 
 logger = logging.getLogger(__name__)
 
 
 class MetricsProcessor(Processor):
-    """
-    Base class for all metric computation processors.
+    """Base class for all metric computation processors.
 
     Metric processors compute dataset-level scores (e.g., completeness,
     diversity, representativeness). The primary lifecycle methods are
@@ -25,9 +23,15 @@ class MetricsProcessor(Processor):
     (batch aggregation), and ``compute`` (final dataset-level computation).
     """
 
+    selected_columns: list[str] | None = None
+    """Columns resolved on the last batch by :meth:`select_columns` (None before the first batch)."""
+
+    def analyzed_columns(self) -> list[str]:
+        """Return the columns resolved on the last batch, or ``columns.input`` as written before any batch."""
+        return list(self.selected_columns) if self.selected_columns is not None else list(self.input_columns)
+
     def generated_metrics(self) -> list[str]:
-        """
-        Return the names of the final metrics produced by this processor.
+        """Return the names of the final metrics produced by this processor.
 
         Returns:
             A list of metric names.
@@ -35,9 +39,28 @@ class MetricsProcessor(Processor):
         outputs = getattr(self, "output_metrics", {})
         return list(outputs.values())
 
-    def select_columns(self, batch: pa.RecordBatch, prev_features: dict[str, pa.Array]) -> dict[str, pa.Array]:
+    def resolve_columns(self, batch: pa.RecordBatch, prev_features: dict[str, pa.Array]) -> list[str]:
+        """Resolve the input patterns against the batch columns and the generated features.
+
+        A wildcard can match a column of the batch or a feature computed by a
+        preceding processor; literal names are returned as written.
+
+        Args:
+            batch: The input pyarrow RecordBatch.
+            prev_features: Features already computed by preceding processors.
+
+        Returns:
+            The resolved column names, batch columns first.
         """
-        Select relevant columns from a raw batch for metric computation.
+        available = list(dict.fromkeys([*batch.schema.names, *prev_features]))
+        return self.resolve_input(available)
+
+    def select_columns(self, batch: pa.RecordBatch, prev_features: dict[str, pa.Array]) -> dict[str, pa.Array]:
+        """Select relevant columns from a raw batch for metric computation.
+
+        Columns are resolved by :meth:`resolve_columns`. Generated columns are
+        not returned here: the job hands them to the metric with the batch
+        features.
 
         Args:
             batch: The input pyarrow RecordBatch.
@@ -47,24 +70,16 @@ class MetricsProcessor(Processor):
             A dictionary mapping column names to pyarrow Arrays.
         """
         features = {}
-
         available = batch.schema.names
-        cols = resolve_include_exclude(
-            self.input_columns,
-            self.exclude_columns,
-            available,
-        )
+        cols = self.resolve_columns(batch, prev_features)
+        self.selected_columns = cols
 
         for col in cols:
             if col in prev_features:
                 continue
 
             if col not in available:
-                if (
-                    self.errors_config
-                    and self.errors_config.tabular
-                    and self.errors_config.tabular.on_missing_column == "fail_fast"
-                ):
+                if self.errors_config and self.errors_config.policy("tabular", "on_missing_column") == "fail_fast":
                     raise KeyError(f"Column '{col}' not found in batch")
                 logger.warning(f"[{self.name}] column '{col}' not found in batch")
                 continue
@@ -73,8 +88,7 @@ class MetricsProcessor(Processor):
         return features
 
     def compute_batch_metric(self, features: dict[str, pa.Array]) -> dict[str, pa.Array]:
-        """
-        Aggregate features into intermediate statistics for the current batch.
+        """Aggregate features into intermediate statistics for the current batch.
 
         This method is critical for scalability. It should return a compact
         representation of the data (e.g., partial sums) that can be
@@ -89,8 +103,7 @@ class MetricsProcessor(Processor):
         return {}
 
     def compute(self, batch_metrics: dict[str, pa.Array]) -> dict[str, Any]:  # NOSONAR
-        """
-        Perform the final dataset-level metric calculation.
+        """Perform the final dataset-level metric calculation.
 
         Args:
             batch_metrics: The aggregated intermediate statistics from all batches.

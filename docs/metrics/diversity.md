@@ -1,6 +1,8 @@
 # Diversity Metric
 
-The Diversity **Metric** evaluates the variety and distribution of categorical values in your dataset. It provides four complementary indices that measure how many distinct categories exist and how evenly they are distributed.
+The Diversity **Metric** evaluates the variety and distribution of values in your dataset. It provides four complementary indices that measure how many distinct categories exist and how evenly they are distributed. Each distinct value of a column counts as one category.
+
+> **Diversity or Representativeness?** Diversity measures spread and balance within one selection, with no reference. To check a column against an expected distribution, use [Representativeness](representativeness.md).
 
 > **See also:** [Concepts](../formal_concepts.md) for definitions of **Metric**, **Sample**, and related terminology.
 
@@ -38,7 +40,7 @@ Diversity quantifies the spread and balance of category occurrences. Use it to:
 ## Configuration Parameters
 
 * `columns.input`: List of columns to analyze (required). Columns are cast to string for type-safe aggregation.
-* `metrics`: List of diversity indices to compute (optional). Defaults to all four: `simpson`, `gini`, `shannon`, `richness`.
+* `metrics`: List of diversity indices to compute (optional). Defaults to all four: `simpson`, `gini`, `shannon`, `richness`; any other name is rejected at startup.
 
 ## Example YAML Configuration
 

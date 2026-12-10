@@ -13,7 +13,7 @@ This document indexes all specialized agent guidelines for this project.
 
 ## Testing
 
-- [TESTING.md](TESTING.md) — Running tests (test_dev/test/CI), writing integration tests, fixtures, act for CI locally, pipeline timing
+- [TESTING.md](TESTING.md) — Running tests (test_dev/test/CI), writing end-to-end tests, fixtures, act for CI locally, pipeline timing
 
 ## Documentation
 

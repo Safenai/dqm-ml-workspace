@@ -7,6 +7,7 @@ correctly parses arguments and executes jobs.
 from pathlib import Path
 import shlex
 import subprocess
+from types import SimpleNamespace
 from unittest.mock import MagicMock, mock_open, patch
 
 from dqm_ml_job.cli import (
@@ -71,7 +72,10 @@ def test_parse_args(prompt: str, process_config: str) -> None:
 
 
 class TestExecuteEdgeCases:
+    """Test edge cases for the CLI execute function."""
+
     def test_yaml_parse_error(self, caplog):
+        """Test that YAML parse errors are handled gracefully."""
         with (
             patch("builtins.open", mock_open(read_data="{invalid: yaml: [")),
             patch("dqm_ml_job.cli.Path.open", mock_open(read_data="{invalid: yaml: [")),
@@ -82,6 +86,7 @@ class TestExecuteEdgeCases:
         # should not raise
 
     def test_save_config(self, tmp_path):
+        """Test that --save-config writes the effective config to disk."""
         config_path = tmp_path / "config.yaml"
         save_path = tmp_path / "saved.yaml"
         config_path.write_text("dataloaders:\n  loaders:\n    - path: data.parquet\n")
@@ -96,22 +101,28 @@ class TestExecuteEdgeCases:
 
 
 class TestInitComponentsFromList:
+    """Test the _init_components_from_list helper function."""
+
     def test_missing_name(self):
+        """Test that missing 'name' key raises ValueError."""
         mock_registry = {"completeness": MagicMock()}
         with pytest.raises(ValueError, match="must contain 'name'"):
             _init_components_from_list([{"type": "completeness"}], mock_registry, "processor")
 
     def test_missing_type(self):
+        """Test that missing 'type' key raises ValueError."""
         mock_registry = {"completeness": MagicMock()}
         with pytest.raises(ValueError, match="must contain 'type'"):
             _init_components_from_list([{"name": "test"}], mock_registry, "processor")
 
     def test_invalid_type(self):
+        """Test that invalid type raises ValueError."""
         mock_registry = {"completeness": MagicMock()}
         with pytest.raises(ValueError, match="has invalid type"):
             _init_components_from_list([{"name": "test", "type": "nonexistent"}], mock_registry, "processor")
 
     def test_success(self):
+        """Test successful component initialization."""
         mock_cls = MagicMock()
         components = _init_components_from_list(
             [{"name": "test", "type": "completeness"}], {"completeness": mock_cls}, "processor"
@@ -121,11 +132,15 @@ class TestInitComponentsFromList:
 
 
 class TestRunEdgeCases:
+    """Test edge cases for the run function."""
+
     def test_empty_config(self):
+        """Test that empty config raises ValueError."""
         with pytest.raises(ValueError, match="Job requires a configuration dictionary"):
             run({})
 
     def test_run_with_valid_config(self):
+        """Test run with valid config but missing dataloader registry."""
         config = {
             "dataloaders": {"loaders": [{"path": "dummy.parquet"}]},
             "compute": {"seed": get_test_seed()},
@@ -137,7 +152,10 @@ class TestRunEdgeCases:
 
 
 class TestMergeErrors:
+    """Test the _merge_errors function."""
+
     def test_both_none(self):
+        """Test merging two None error configs returns defaults."""
         from dqm_ml_core.models.global_ import ErrorsConfig
 
         result = _merge_errors(None, None)
@@ -145,6 +163,7 @@ class TestMergeErrors:
         assert result.images is None
 
     def test_interface_takes_precedence(self):
+        """Test that interface errors take precedence over global errors."""
         from dqm_ml_core.models.global_ import ErrorsConfig, ImageErrorsConfig
 
         global_errors = ErrorsConfig(default="silent_fail", images=ImageErrorsConfig())
@@ -154,31 +173,48 @@ class TestMergeErrors:
         assert isinstance(result.images, ImageErrorsConfig)
 
 
-class TestResolveStorage:
-    def test_interface_storage_takes_precedence(self):
-        from types import SimpleNamespace
+class TestBuildJobPairs:
+    """_build_job hands ``dataloaders.pairs`` to the job."""
 
-        interface = SimpleNamespace(storage=SimpleNamespace(model_dump=lambda: {"type": "s3"}))
-        validated = SimpleNamespace(storage=SimpleNamespace(model_dump=lambda: {"type": "local"}))
-        assert _resolve_storage(interface, validated) == {"type": "s3"}
+    def test_pairs_are_passed_through(self):
+        """The job gets the validated pairs block."""
+        from dqm_ml_core.models.config import JobConfig
+        from dqm_ml_job.cli import _build_job
+
+        validated = JobConfig(dataloaders={"loaders": [], "pairs": {"include": [["a_*"]]}})
+        outputs = {"features": None, "metrics": None, "gap": None}
+        job = _build_job(validated, {}, {"features": {}, "metrics": {}, "gap": {}}, outputs)
+        assert job.pairs is validated.dataloaders.pairs
+
+
+class TestResolveStorage:
+    """Storage resolution: the interface override wins over the job level."""
+
+    def test_interface_storage_takes_precedence(self):
+        """The interface storage is used when both levels set one."""
+        from dqm_ml_core.models.global_ import StorageConfig
+
+        interface = SimpleNamespace(storage=StorageConfig(type="s3", bucket="b"))
+        validated = SimpleNamespace(storage=StorageConfig(type="local"))
+        assert _resolve_storage(validated, interface)["bucket"] == "b"
 
     def test_job_level_storage(self):
-        from types import SimpleNamespace
+        """The job-level storage is used when the interface sets none."""
+        from dqm_ml_core.models.global_ import StorageConfig
 
-        validated = SimpleNamespace(storage=SimpleNamespace(model_dump=lambda: {"type": "local"}))
-        assert _resolve_storage(None, validated) == {"type": "local"}
+        validated = SimpleNamespace(storage=StorageConfig(type="local"))
+        assert _resolve_storage(validated, None)["type"] == "local"
 
     def test_no_storage(self):
-        from types import SimpleNamespace
-
-        validated = SimpleNamespace(storage=None)
-        assert _resolve_storage(None, validated) is None
+        """No storage at either level gives None."""
+        assert _resolve_storage(SimpleNamespace(storage=None), None) is None
 
 
 class TestConfigureLogging:
-    def test_configure_logging_sets_level(self):
-        from unittest.mock import patch
+    """Logging follows compute.log_level."""
 
+    def test_configure_logging_sets_level(self):
+        """A log level configures logging once."""
         from dqm_ml_core.models.global_ import ComputeConfig
 
         with patch("dqm_ml_job.cli.logging.basicConfig") as mock_basic:

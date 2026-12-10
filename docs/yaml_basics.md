@@ -105,6 +105,8 @@ features:
   processors:
     - name: image_embedding
       type: features_embeddings
+      columns:
+        input: ["image_bytes"]
       model:
         arch: resnet18
       infer:

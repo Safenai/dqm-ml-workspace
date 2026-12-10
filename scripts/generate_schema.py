@@ -2,9 +2,10 @@
 """Generate JSON Schema v2 from the pydantic JobConfig model."""
 
 import json
+from pathlib import Path
 import re
 import sys
-from pathlib import Path
+
 from dqm_ml_core.models.config import JobConfig
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -113,7 +114,8 @@ def _reorder(obj: object, is_root: bool = False) -> object:
     return obj
 
 
-def main() -> None:
+def build_schema() -> str:
+    """Return the JSON schema of the job configuration, as written to ``docs/schema/config.json``."""
     schema = JobConfig.model_json_schema()
     schema["$schema"] = "https://json-schema.org/draft/2020-12/schema"
     schema["$id"] = "TODO"
@@ -121,9 +123,13 @@ def main() -> None:
     _walk_schema(schema)
 
     schema = _reorder(schema, is_root=True)  # type: ignore[assignment]
+    return json.dumps(schema, indent=2) + "\n"
 
+
+def main() -> None:
+    """Write the JSON schema of the job configuration."""
     OUT.parent.mkdir(parents=True, exist_ok=True)
-    OUT.write_text(json.dumps(schema, indent=2) + "\n")
+    OUT.write_text(build_schema())
 
     print(f"Schema generated at {OUT}")
 

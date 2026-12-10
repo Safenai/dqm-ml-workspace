@@ -5,7 +5,7 @@
 set -euo pipefail
 
 PACKAGING_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-SCRIPTS_DIR="${PACKAGING_DIR}/smoke"
+SCRIPTS_DIR="$(cd "${PACKAGING_DIR}/../.." && pwd)/tests/packaging/scripts"
 VENV_BASE="${PACKAGING_DIR}/tmp/venvs"
 
 # Counters
@@ -97,7 +97,7 @@ summary() {
 
 # run_scenarios <scenario>
 #   Run scenarios matching <scenario> (0 = all).
-#   Requires $CORE, $IMAGES, $JOB, $PYTORCH to be set by the caller.
+#   Requires $CORE, $IMAGES, $JOB, $PYTORCH, $ENCODERS to be set by the caller.
 run_scenarios() {
     local scenario="${1:-0}"
     if [[ "$scenario" == "0" || "$scenario" == "1" ]]; then run_scenario "1_core_only"      "smoke_core.py"       "$CORE"; fi
@@ -107,12 +107,15 @@ run_scenarios() {
     if [[ "$scenario" == "0" || "$scenario" == "5" ]]; then run_scenario "5_embeddings"      "smoke_embeddings.py" "$CORE" "$PYTORCH"; fi
     if [[ "$scenario" == "0" || "$scenario" == "6" ]]; then run_scenario "6_gap"             "smoke_gap.py"        "$CORE" "$PYTORCH"; fi
     if [[ "$scenario" == "0" || "$scenario" == "7" ]]; then run_scenario "7_pytorch_job"     "smoke_pytorch.py"    "$CORE" "$PYTORCH" "$JOB"; fi
-    if [[ "$scenario" == "0" || "$scenario" == "8" ]]; then run_scenario "8_all"             "smoke_all.py"        "$CORE" "$IMAGES" "$PYTORCH" "$JOB"; fi
-    if [[ "$scenario" == "0" || "$scenario" == "9" ]]; then run_scenario "9_notebooks"       "smoke_notebooks.py"  "$CORE" "$IMAGES" "$PYTORCH" "$JOB" "dqm-ml[notebooks]"; fi
+    if [[ "$scenario" == "0" || "$scenario" == "8" ]]; then run_scenario "8_all"             "smoke_all.py"        "$CORE" "$IMAGES" "$PYTORCH" "$JOB" "$ENCODERS"; fi
+    if [[ "$scenario" == "0" || "$scenario" == "9" ]]; then run_scenario "9_notebooks"       "smoke_notebooks.py"  "$CORE" "$IMAGES" "$PYTORCH" "$JOB" "$ENCODERS" "dqm-ml[notebooks]"; fi
     if [[ "$scenario" == "0" || "$scenario" == "10" ]]; then run_scenario "10_meta_job"      "smoke_core_job.py"      "dqm-ml[job]"; fi
     if [[ "$scenario" == "0" || "$scenario" == "11" ]]; then run_scenario "11_meta_pytorch"  "smoke_embeddings.py"    "dqm-ml[pytorch]"; fi
     if [[ "$scenario" == "0" || "$scenario" == "12" ]]; then run_scenario "12_meta_images"   "smoke_images.py"        "dqm-ml[images]"; fi
     if [[ "$scenario" == "0" || "$scenario" == "13" ]]; then run_scenario "13_meta_all"      "smoke_notebooks.py"     "dqm-ml[all]"; fi
+    if [[ "$scenario" == "0" || "$scenario" == "14" ]]; then run_scenario "14_encoders"      "smoke_encoders.py"      "$CORE" "$ENCODERS"; fi
+    if [[ "$scenario" == "0" || "$scenario" == "15" ]]; then run_scenario "15_encoders_job"  "smoke_encoders_job.py"  "$CORE" "$ENCODERS" "$JOB"; fi
+    if [[ "$scenario" == "0" || "$scenario" == "16" ]]; then run_scenario "16_meta_encoders" "smoke_encoders_job.py"  "dqm-ml[encoders,job]"; fi
 }
 
 # parse_scenario_arg <arg> <total>

@@ -46,8 +46,7 @@ def load_registered_plugins(plugin_group: str, base_class: Any, base_name: str =
 
 
 class PluginLoadedRegistry:
-    """
-    Singleton registry that provides lazy access to all registered DQM components.
+    """Singleton registry that provides lazy access to all registered DQM components.
 
     Components include:
     - Metrics (Processor)

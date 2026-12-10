@@ -12,7 +12,8 @@ DQM-ML is split into optional packages so users only install what they need:
 |---------|---------|-----------------|
 | `dqm-ml-core` | Metrics (completeness, representativeness, diversity) | pyarrow, numpy, scipy |
 | `dqm-ml-images` | Visual features (luminosity, contrast, blur, entropy) | pillow, scipy |
-| `dqm-ml-pytorch` | Embeddings + gap metrics (MMD, FID) | torch, torchvision, scikit-learn |
+| `dqm-ml-pytorch` | Image and text embeddings + gap metrics (MMD, FID) | torch, torchvision, scikit-learn, sentence-transformers |
+| `dqm-ml-encoders` | PCA, t-SNE, text tokens and text hashing encoders | openTSNE, scikit-learn, tokenizers |
 | `dqm-ml-job` | CLI + YAML pipeline execution | pyyaml, tqdm |
 | `dqm-ml` | CLI facade + optional notebook deps | all of the above (optional) |
 
@@ -20,7 +21,7 @@ Installing `dqm-ml-images` should **not** pull in `torch` or `torchvision` unles
 
 ## Test Scripts
 
-Four shell scripts cover different package sources. Each runs all 13 scenarios (or a single one by number).
+Four shell scripts cover different package sources. Each runs all 16 scenarios (or a single one by number).
 
 | Script | Package Source | When to Use |
 |--------|---------------|-------------|
@@ -28,10 +29,15 @@ Four shell scripts cover different package sources. Each runs all 13 scenarios (
 | `scripts/packaging/test_testpypi_prerelease.sh` | test.pypi.org pre-release | After push to dev — tests rc/alpha from test-pypi |
 | `scripts/packaging/test_pypi_release.sh` | PyPI release | After release — tests stable version |
 
+The smoke scripts live in `tests/packaging/scripts/` and are shared by two runners:
+
+- the shell scripts above, which install from local wheels, TestPyPI or PyPI and run the 16 scenarios;
+- the pytest isolation tests (`uv run pytest -m packaging tests/packaging/`, see [Testing](testing.md)), which build local wheels and run a subset of the scenarios in CI.
+
 ### Usage
 
 ```bash
-# Run all 13 scenarios
+# Run all 16 scenarios
 scripts/packaging/test_local.sh
 
 # Run a single scenario (e.g., scenario 3: dqm-ml-core + dqm-ml-job)
@@ -59,13 +65,16 @@ All scripts:
 | 4 | Images + Job | dqm-ml-core, dqm-ml-images, dqm-ml-job | smoke_images_job.py | Visual features through CLI with YAML config |
 | 5 | Embeddings | dqm-ml-core, dqm-ml-pytorch | smoke_embeddings.py | ImageEmbeddingProcessor via ProcessorRunner |
 | 6 | Gap | dqm-ml-core, dqm-ml-pytorch | smoke_gap.py | DomainGapProcessor with pre-computed embeddings (MMD) |
-| 7 | PyTorch + Job | dqm-ml-core, dqm-ml-pytorch, dqm-ml-job | smoke_pytorch.py | Embeddings and gap metrics through YAML config |
-| 8 | All | dqm-ml-core, dqm-ml-images, dqm-ml-pytorch, dqm-ml-job | smoke_all.py | All metric types: completeness, visual, embeddings, gap |
-| 9 | Notebooks | dqm-ml-core, dqm-ml-images, dqm-ml-pytorch, dqm-ml-job, dqm-ml[notebooks] | smoke_notebooks.py | All packages + notebook dependencies (jupyter, plotly, matplotlib) |
+| 7 | PyTorch + Job | dqm-ml-core, dqm-ml-pytorch, dqm-ml-job | smoke_pytorch.py | The text embedding encoder imports (no model download); image embeddings and gap metrics through YAML config |
+| 8 | All | dqm-ml-core, dqm-ml-images, dqm-ml-pytorch, dqm-ml-job, dqm-ml-encoders | smoke_all.py | All metric types: completeness, visual, embeddings, gap |
+| 9 | Notebooks | dqm-ml-core, dqm-ml-images, dqm-ml-pytorch, dqm-ml-job, dqm-ml-encoders, dqm-ml[notebooks] | smoke_notebooks.py | All packages + notebook dependencies (jupyter, plotly, matplotlib) |
 | 10 | Meta Job | dqm-ml[job] | smoke_core_job.py | dqm-ml-job + dqm-ml-core via optional dependency |
 | 11 | Meta PyTorch | dqm-ml[pytorch] | smoke_embeddings.py | dqm-ml-pytorch + dqm-ml-core via optional dependency |
 | 12 | Meta Images | dqm-ml[images] | smoke_images.py | dqm-ml-images + dqm-ml-core via optional dependency |
-| 13 | Meta All | dqm-ml[all] | smoke_notebooks.py | dqm-ml-job + dqm-ml-core + dqm-ml-images + dqm-ml-pytorch + jupyter + plotly + matplotlib + tabulate |
+| 13 | Meta All | dqm-ml[all] | smoke_notebooks.py | dqm-ml-job + dqm-ml-core + dqm-ml-images + dqm-ml-pytorch + dqm-ml-encoders + jupyter + plotly + matplotlib + tabulate |
+| 14 | Encoders | dqm-ml-core, dqm-ml-encoders | smoke_encoders.py | openTSNE, scikit-learn and tokenizers installed, PyTorch not; `pca` (inline parameters) and `text_hashing` via the Python API |
+| 15 | Encoders + Job | dqm-ml-core, dqm-ml-encoders, dqm-ml-job | smoke_encoders_job.py | One YAML job runs `pca` (inline), `tsne` (a map pickled by the script), `text_tokens` (a small WordPiece `tokenizer.json` built by the script, no download) and `text_hashing` |
+| 16 | Meta Encoders | dqm-ml[encoders,job] | smoke_encoders_job.py | The same four encoders through the `encoders` extra, with the job |
 
 ## CI/CD Lifecycle
 
@@ -102,7 +111,7 @@ uv build --package dqm-ml --wheel --out-dir ./tmp/wheels
 # Test scenario 3: dqm-ml-core + dqm-ml-job
 uv venv --python 3.12 ./tmp/test-job
 uv pip install --python ./tmp/test-job/bin/python ./tmp/wheels/dqm_ml_core-*.whl ./tmp/wheels/dqm_ml_job-*.whl
-./tmp/test-job/bin/python scripts/packaging/smoke/smoke_core_job.py
+./tmp/test-job/bin/python tests/packaging/scripts/smoke_core_job.py
 
 # Cleanup
 rm -rf ./tmp
@@ -118,30 +127,30 @@ export TMPDIR=$(pwd)/tmp
 # Scenario 1: dqm-ml-core
 uv venv --python 3.12 ./tmp/test-core
 uv pip install --python ./tmp/test-core/bin/python --pre dqm-ml-core
-./tmp/test-core/bin/python scripts/packaging/smoke/smoke_core.py
+./tmp/test-core/bin/python tests/packaging/scripts/smoke_core.py
 
 # Scenario 6: dqm-ml-core + dqm-ml-pytorch (gap)
 PYPI_FLAGS="--prerelease=allow --index-strategy unsafe-best-match --extra-index-url https://download.pytorch.org/whl/cpu"
-
-> **Note:** When installing with `uv` and the PyTorch CPU index, use
-> `--index-strategy unsafe-best-match`. The PyTorch index also publishes an
-> older `tqdm`, and uv's default first-index behavior can otherwise select
-> that older version instead of the newer PyPI release, which would trigger dependency error.
-
 uv venv --python 3.12 ./tmp/test-gap
 uv pip install --python ./tmp/test-gap/bin/python $PYPI_FLAGS dqm-ml-core dqm-ml-pytorch
-./tmp/test-gap/bin/python scripts/packaging/smoke/smoke_gap.py
+./tmp/test-gap/bin/python tests/packaging/scripts/smoke_gap.py
 
 # Scenario 10: dqm-ml[job] (meta-package extra)
 uv venv --python 3.12 ./tmp/test-meta-job
 uv pip install --python ./tmp/test-meta-job/bin/python --pre "dqm-ml[job]"
-./tmp/test-meta-job/bin/python scripts/packaging/smoke/smoke_core_job.py
+./tmp/test-meta-job/bin/python tests/packaging/scripts/smoke_core_job.py
 
 # Scenario 13: dqm-ml[all] (full meta-package)
 uv venv --python 3.12 ./tmp/test-meta-all
 uv pip install --python ./tmp/test-meta-all/bin/python --pre "dqm-ml[all]"
-./tmp/test-meta-all/bin/python scripts/packaging/smoke/smoke_notebooks.py
+./tmp/test-meta-all/bin/python tests/packaging/scripts/smoke_notebooks.py
 
 # Cleanup
 rm -rf ./tmp
 ```
+
+> **Note:** When installing with `uv` and the PyTorch CPU index, use
+> `--index-strategy unsafe-best-match`. The PyTorch index also publishes an
+> older `tqdm`, and uv's default first-index behaviour can otherwise select
+> that older version instead of the newer PyPI release, which causes a
+> dependency error.

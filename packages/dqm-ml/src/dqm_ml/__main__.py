@@ -65,7 +65,7 @@ def parse_args(arg_list: list[str] | None, command_list: Iterable[str]) -> Any:
     parser = argparse.ArgumentParser(
         prog="dqm-ml",
         description="DQM-ML Job client",
-        epilog="for more informations see README",
+        epilog="for more information see README",
         add_help=False,
     )
 
@@ -91,7 +91,7 @@ def execute(arg_list: list[str] | None = None) -> None:
     Args:
         arg_list: Raw argument list (or None for sys.argv).
     """
-    # Exemple of other optional dependencies command
+    # Example of other optional dependencies command
     # with optional_dependencies(optional_dep_mode):
     #    import dqm_ml_dummy_command.cli
     #    command_list["dqm_ml_dummy_command"] = dqm_ml_dummy_command.cli

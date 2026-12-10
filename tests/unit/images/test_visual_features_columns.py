@@ -84,23 +84,6 @@ def test_luminosity_weights_affects_ndarray_to_gray():
 class TestVisualFeaturesEdgeCases:
     """Edge cases: empty/missing columns, 2D arrays, unsupported shapes, Laplacian, entropy, failed image."""
 
-    def test_generated_features_empty_input_columns(self):
-        """Verify generated_features returns empty list when no input columns."""
-        proc = VisualFeaturesProcessor(name="test", config={"columns": {"input": []}})
-        assert proc.generated_features() == []
-
-    def test_compute_features_no_input_columns(self, caplog):
-        """Verify compute_features returns empty dict and logs warning for no input columns.
-
-        Args:
-            caplog: Pytest fixture to capture log output.
-        """
-        proc = VisualFeaturesProcessor(name="test", config={"columns": {"input": []}})
-        batch = pa.RecordBatch.from_pydict({"col1": pa.array([1.0])})
-        result = proc.compute_features(batch, {})
-        assert result == {}
-        assert "no input_columns configured" in caplog.text
-
     def test_compute_features_missing_column_in_batch(self, caplog):
         """Verify compute_features returns empty dict when input column missing from batch.
 

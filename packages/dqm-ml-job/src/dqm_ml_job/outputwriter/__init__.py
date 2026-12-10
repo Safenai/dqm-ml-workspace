@@ -15,8 +15,7 @@ from dqm_ml_job.outputwriter.parquet import ParquetOutputWriter
 
 @runtime_checkable
 class OutputWriter(Protocol):
-    """
-    Protocol for Output Writers.
+    """Protocol for Output Writers.
 
     Defines the interface for writing pipeline results (features or metrics) to storage.
     """
@@ -32,8 +31,7 @@ class OutputWriter(Protocol):
         """
 
     def write_table(self, name: str, table: Any, part_index: int | None = None) -> None:
-        """
-        Write a table (features or metrics) to the output.
+        """Write a table (features or metrics) to the output.
 
         Args:
             name: Name of the dataset or metric.

@@ -147,7 +147,7 @@ metrics:
       type: diversity
       columns:
         input: ["category"]
-      metrics: ["shannon", "gini-simpson", "simpson"]
+      metrics: ["shannon", "gini", "simpson"]
 
 outputs:
   path: output/metrics.parquet
@@ -176,11 +176,11 @@ DQM-ML V2 defines three distinct processor interfaces, each with its own base cl
 
 | Interface | Base Class | Purpose |
 |-----------|------------|---------|
-| **Metrics** | `MetricsProcessor` | Compute aggregated metric scores from data (Completeness, Representativeness, Diversity) |
+| **Metrics** | `MetricsProcessor` | Compute aggregated metric scores from data (Completeness, Representativeness, Diversity, Distribution) |
 | **Features** | `FeaturesProcessor` | Extract feature columns from data (Visual Features, Embeddings) |
 | **Gap** | `GapProcessor` | Compute pairwise distances between selections (Domain Gap) |
 
-All three inherit from a common `Processor` base class (`dqm_ml_core.api.processor:16`) which provides:
+All three inherit from a common `Processor` base class (`dqm_ml_core.api.processor:13`) which provides:
 - `__init__`, `_check_failure_rate`, `_check_image_fail_fast`, `needed_columns()`, `reset()`
 
 #### MetricsProcessor
@@ -211,7 +211,8 @@ Extends `Processor`. Implement:
 | Metric | Description |
 |--------|-------------|
 | **Completeness** | Analyzes null/missing values in your dataset |
-| **Representativeness** | Statistical distribution analysis (Chi-Square, KS, Shannon Entropy, GRTE) |
+| **Representativeness** | Statistical distribution analysis (Chi-Square, KS, Shannon Entropy, GRTE) against a normal or uniform distribution, or against reference histograms given in the configuration (`distribution: custom`, without KS) |
+| **Distribution** | Saves per-column histograms on declared ranges; their edges and counts can be copied as the reference of Representativeness |
 | **Diversity** | Measures category distribution spread (Simpson, Gini-Simpson, Shannon, Richness) |
 
 ## For Developers

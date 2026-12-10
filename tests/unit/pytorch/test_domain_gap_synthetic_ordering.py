@@ -24,11 +24,11 @@ def _summary_dicts(src: np.ndarray, tgt: np.ndarray, include_outer: bool = False
         n = len(emb)
         dct: dict = {
             "count": pa.array([n], type=pa.int64()),
-            "sum": pa.FixedSizeListArray.from_arrays(pa.array(emb.sum(axis=0).astype(np.float64)), d),
-            "sum_sq": pa.FixedSizeListArray.from_arrays(pa.array((emb * emb).sum(axis=0).astype(np.float64)), d),
+            "__sum__": pa.FixedSizeListArray.from_arrays(pa.array(emb.sum(axis=0).astype(np.float64)), d),
+            "__sum_sq__": pa.FixedSizeListArray.from_arrays(pa.array((emb * emb).sum(axis=0).astype(np.float64)), d),
         }
         if include_outer:
-            dct["sum_outer"] = pa.FixedSizeListArray.from_arrays(
+            dct["__sum_outer__"] = pa.FixedSizeListArray.from_arrays(
                 pa.array((emb.T @ emb).reshape(-1).astype(np.float64)), d * d
             )
         return dct
@@ -50,7 +50,7 @@ def _wasserstein_dicts(
             hist_list.append(h.astype(np.int64))
         hist_all = np.concatenate(hist_list)
         return {
-            "hist_counts": pa.FixedSizeListArray.from_arrays(pa.array(hist_all), bins * use_dims),
+            "__hist_counts__": pa.FixedSizeListArray.from_arrays(pa.array(hist_all), bins * use_dims),
         }
 
     return _d(src), _d(tgt)
@@ -78,7 +78,7 @@ def _cmd_dicts(src: np.ndarray, tgt: np.ndarray, k: int) -> tuple[dict, dict]:
         dct: dict = {"cmd_emb_n": pa.array([n_eff], type=pa.int64())}
         for j in range(1, k + 1):
             power_sum = (emb_sig**j).sum(axis=0).astype(np.float64)
-            dct[f"cmd_emb_sum_{j}"] = pa.FixedSizeListArray.from_arrays(pa.array(power_sum), d)
+            dct[f"__cmd_emb_sum_{j}__"] = pa.FixedSizeListArray.from_arrays(pa.array(power_sum), d)
         return dct
 
     return _d(src_sig, len(src)), _d(tgt_sig, len(tgt))

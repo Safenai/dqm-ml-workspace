@@ -16,9 +16,9 @@ Each interface groups optional shared configuration with a list of processors:
 <interface>:      # features, metrics, or gap
   storage:        # optional — storage backend (overrides global)
     ...
-  compute:        # optional — device, threads (overrides global)
+  compute:        # optional — replaces only the keys written (see below)
     ...
-  errors:         # optional — error policy (overrides global)
+  errors:         # optional — features and metrics only (see below)
     ...
   outputs:        # optional — where to save results (see Outputs below)
     path: "output/..."
@@ -28,6 +28,23 @@ Each interface groups optional shared configuration with a list of processors:
 ```
 
 > Interface-level `storage`, `compute`, and `errors` override the corresponding [global configuration](global.md) for all processors within that interface.
+
+Each interface accepts only the `compute` and `errors` keys its processors
+read:
+
+| Interface | `compute` | `errors` |
+|-----------|-----------|----------|
+| `features` | `seed`, `threads`, `device`, `max_memory` | `default`, `max_failure_rate`, `images.*` |
+| `metrics` | `seed`, `threads` | `default`, `tabular.on_missing_column` |
+| `gap` | `seed`, `threads` | — |
+
+Any other key stops the job at startup with a message naming the key and
+where to set it instead: `log_level` and `progress_bar` apply to the whole
+job (root `compute`); `errors.tabular.on_file_not_found` is read by the
+loaders (root `errors`); a `features` or `gap` processor stops the job at
+startup on a named input column that is in no loader's data and that no
+features processor produces, and skips with a warning a column that some
+selections lack.
 
 ### Outputs
 
@@ -41,6 +58,14 @@ features:
     exclude: ["meta_*"]                      # columns to exclude from source (wildcard supported)
 ```
 
+`include` and `exclude` select the source columns written next to the
+generated features; the generated features are always written. Each
+loader's `id_column` (see [Data Selection](data_selection.md#31-data-loaders))
+is always written too, whatever `include`; an `exclude` that matches it is
+refused at startup. When loaders name their id column differently, each
+name is a column, null for the rows of the other loaders, and the file
+metadata key `dqm_ml.id_columns` maps each loader to its id column (JSON).
+
 ```yaml
 metrics:
   outputs:
@@ -51,7 +76,7 @@ metrics:
 gap:
   outputs:
     path: "output/gap_{}-{}.parquet"         # {source}_{target} inserted for pairwise
-    pairwise: true                           # add selection_source / selection_target columns (default: true)
+    pairwise: true                           # add a <source>_<target> column, source_target (default: true)
 ```
 
 > See [Metrics](metrics.md) for details on per-selection vs delta output formats.

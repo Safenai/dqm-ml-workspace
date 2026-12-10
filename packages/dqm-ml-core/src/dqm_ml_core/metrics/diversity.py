@@ -19,6 +19,26 @@ from dqm_ml_core.models.processors import DiversityProcessorConfig
 logger = logging.getLogger(__name__)
 
 
+def _build_counter(values_arr: pa.Array, counts_arr: pa.Array) -> tuple[Counter[str], int]:
+    """Build a value counter and total count from value-count arrays.
+
+    Args:
+        values_arr: Array of distinct value labels (as strings).
+        counts_arr: Array of occurrence counts per label.
+
+    Returns:
+        A tuple of (Counter, total count).
+    """
+    counter: Counter[str] = Counter()
+    total = 0
+    for i in range(len(values_arr)):
+        val = values_arr[i].as_py()
+        cnt = int(counts_arr[i])
+        counter[val] += cnt
+        total += cnt
+    return counter, total
+
+
 class DiversityProcessor(MetricsProcessor):
     """Computes diversity indices for categorical data columns.
 
@@ -41,8 +61,6 @@ class DiversityProcessor(MetricsProcessor):
     - Batch level: Computes value counts per column.
     - Dataset level: Merges all batch counts and computes final indices.
     """
-
-    SUPPORTED_METRICS = {"simpson", "gini", "shannon", "richness"}
 
     def __init__(self, name: str = "diversity", config: dict[str, Any] | None = None) -> None:
         """Initialize the diversity processor.
@@ -67,7 +85,7 @@ class DiversityProcessor(MetricsProcessor):
             List of output metric column names.
         """
         metrics = []
-        for col in self.input_columns:
+        for col in self.analyzed_columns():
             if "simpson" in self.metrics:
                 metrics.append(f"{col}_simpson")
             if "gini" in self.metrics:
@@ -80,7 +98,7 @@ class DiversityProcessor(MetricsProcessor):
 
     @override
     def compute_batch_metric(self, features: dict[str, pa.Array]) -> dict[str, pa.Array]:
-        """Compute per-batch value counts for streaming aggregation.
+        """Compute per-batch value counts (``{col}_values``/``{col}_counts``) for streaming aggregation.
 
         Args:
             features: Dictionary of column arrays from this batch.
@@ -90,22 +108,17 @@ class DiversityProcessor(MetricsProcessor):
         """
         batch_metrics: dict[str, pa.Array] = {}
 
-        for col in self.input_columns:
+        for col in self.analyzed_columns():
             if col not in features:
                 logger.warning("[%s] column '%s' not found in batch", self.name, col)
                 continue
 
             col_array = features[col]
-            vc = pa.compute.value_counts(col_array)
-            if len(vc) == 0:
-                continue
 
-            values = vc.field("values")
-            counts = vc.field("counts")
-
-            values_str = pa.compute.cast(values, pa.string())
-            batch_metrics[f"{col}_values"] = values_str
-            batch_metrics[f"{col}_counts"] = counts
+            raw_vc = pa.compute.value_counts(col_array)
+            if len(raw_vc) > 0:
+                batch_metrics[f"{col}_values"] = pa.compute.cast(raw_vc.field("values"), pa.string())
+                batch_metrics[f"{col}_counts"] = raw_vc.field("counts")
 
         return batch_metrics
 
@@ -126,13 +139,13 @@ class DiversityProcessor(MetricsProcessor):
             return {"_metadata": {"error": "No batch metrics provided"}}
 
         results: dict[str, Any] = {}
-        for col in self.input_columns:
+        for col in self.analyzed_columns():
             col_res = self._compute_column_diversity(col, batch_metrics)
             results.update(col_res)
         return results
 
     def _compute_column_diversity(self, col: str, batch_metrics: dict[str, pa.Array]) -> dict[str, Any]:
-        """Compute diversity indices for a single column.
+        """Compute diversity indices for a single column, one count per raw value.
 
         Args:
             col: Column name to compute diversity for.
@@ -148,20 +161,7 @@ class DiversityProcessor(MetricsProcessor):
             logger.warning("[%s] no batch metrics for column '%s'", self.name, col)
             return {}
 
-        values_arr = batch_metrics[values_key]
-        counts_arr = batch_metrics[counts_key]
-
-        if len(values_arr) == 0:
-            return {}
-
-        counter: Counter[str] = Counter()
-        total = 0
-        for i in range(len(values_arr)):
-            val = values_arr[i].as_py()
-            cnt = int(counts_arr[i])
-            counter[val] += cnt
-            total += cnt
-
+        counter, total = _build_counter(batch_metrics[values_key], batch_metrics[counts_key])
         if total == 0:
             return {}
 
@@ -171,14 +171,14 @@ class DiversityProcessor(MetricsProcessor):
             col_res["richness"] = len(counter)
 
         if "shannon" in self.metrics:
-            probs = np.array(list(counter.values()), dtype=np.float64) / total
-            probs = probs[probs > 0]
-            entropy = float(-(probs * np.log(probs)).sum())
+            probabilities = np.array(list(counter.values()), dtype=np.float64) / total
+            probabilities = probabilities[probabilities > 0]
+            entropy = float(-(probabilities * np.log(probabilities)).sum())
             col_res["shannon"] = entropy
 
         if "gini" in self.metrics:
-            probs = np.array(list(counter.values()), dtype=np.float64) / total
-            gini = float(1.0 - (probs**2).sum())
+            probabilities = np.array(list(counter.values()), dtype=np.float64) / total
+            gini = float(1.0 - (probabilities**2).sum())
             col_res["gini"] = gini
 
         if "simpson" in self.metrics:

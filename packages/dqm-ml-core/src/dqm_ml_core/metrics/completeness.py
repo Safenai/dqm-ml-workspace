@@ -21,8 +21,7 @@ logger = logging.getLogger(__name__)
 
 
 class CompletenessProcessor(MetricsProcessor):
-    """
-    Data completeness processor that evaluates the completeness of tabular data.
+    """Data completeness processor that evaluates the completeness of tabular data.
 
     This processor calculates completeness scores (ratio of non-null to
     total values) for specified columns and provides overall dataset
@@ -34,8 +33,7 @@ class CompletenessProcessor(MetricsProcessor):
     """
 
     def __init__(self, name: str = "completeness", config: dict[str, Any] | None = None) -> None:
-        """
-        Initialize the completeness processor.
+        """Initialize the completeness processor.
 
         Args:
             name: Name of the processor.
@@ -59,8 +57,7 @@ class CompletenessProcessor(MetricsProcessor):
 
     @override
     def generated_metrics(self) -> list[str]:
-        """
-        Return the list of metric columns that will be generated.
+        """Return the list of metric columns that will be generated.
 
         Returns:
             List of output metric column names
@@ -73,49 +70,15 @@ class CompletenessProcessor(MetricsProcessor):
             metrics.append(overall_key)
 
         if self.include_per_column:
-            for col in self.input_columns:
+            for col in self.analyzed_columns():
                 col_key = self.output_metrics.get(f"completeness_{col}", f"completeness_{col}")
                 metrics.append(col_key)
 
         return metrics
 
     @override
-    def select_columns(
-        self,
-        batch: pa.RecordBatch,
-        prev_features: dict[str, pa.Array] | None = None,
-    ) -> dict[str, pa.Array]:
-        """
-        Extract the needed columns from the batch for completeness analysis.
-
-        This method simply passes through the columns we need to analyze,
-        as completeness calculation is done at batch and dataset levels.
-
-        Args:
-            batch: Input batch of data
-            prev_features: Previous features (not used in this processor)
-
-        Returns:
-            Dictionary containing the columns to analyze
-        """
-        features = {}
-
-        columns_to_analyze = self.input_columns if self.input_columns else batch.column_names
-
-        for col in columns_to_analyze:
-            if col not in batch.schema.names:
-                logger.warning(f"[{self.name}] column '{col}' not found in batch")
-                continue
-
-            # Simply pass through the column data for batch-level processing
-            features[col] = batch.column(col)
-
-        return features
-
-    @override
     def compute_batch_metric(self, features: dict[str, pa.Array]) -> dict[str, pa.Array]:
-        """
-        Compute batch-level completeness counts for streaming aggregation.
+        """Compute batch-level completeness counts for streaming aggregation.
 
         This counts total and non-null values per column in this batch,
         which will be aggregated across all batches for final dataset completeness.
@@ -128,7 +91,11 @@ class CompletenessProcessor(MetricsProcessor):
         """
         batch_metrics = {}
 
-        for col, col_array in features.items():
+        columns = self.selected_columns if self.selected_columns is not None else list(features)
+        for col in columns:
+            if col not in features:
+                continue
+            col_array = features[col]
             total_count = len(col_array)
 
             # Count complete (non-null, non-NaN) samples in this batch.
@@ -211,8 +178,7 @@ class CompletenessProcessor(MetricsProcessor):
 
     @override
     def compute(self, batch_metrics: dict[str, pa.Array] | None = None) -> dict[str, Any]:
-        """
-        Compute final dataset-level completeness metrics.
+        """Compute final dataset-level completeness metrics.
 
         This aggregates the batch-level counts to compute final completeness scores
         for each column and overall dataset completeness.

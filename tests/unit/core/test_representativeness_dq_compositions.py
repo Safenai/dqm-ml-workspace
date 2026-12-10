@@ -103,6 +103,11 @@ def _contaminate(
 
 
 def test_preprocessing_standard_scaling() -> None:
+    """Test that standard-scaled features show monotonic metric degradation.
+
+    Increasing contamination with a mean-shifted Normal progressively
+    degrades chi-square, KS, and GRTE statistics.
+    """
     names = ["clean", "contam_5pct", "contam_10pct", "contam_20pct", "contam_50pct"]
     rates = [0.0, 0.05, 0.10, 0.20, 0.50]
     rng = np.random.default_rng(RNG_SEED)
@@ -113,21 +118,21 @@ def test_preprocessing_standard_scaling() -> None:
         rates,
     )
     params = {"mean": 0.0, "std": 1.0}
-    chi2_stats, ks_stats, grtes = [], [], []
+    chi2_stats, ks_stats, grte_values = [], [], []
 
     for nm, data in zip(names, datasets, strict=True):
         res = _run_repr(data, distribution="normal", user_params=params)
         _print_level(nm, res)
         chi2_stats.append(_get(res, "chi-square", "statistic"))
         ks_stats.append(_get(res, "kolmogorov-smirnov", "statistic"))
-        grtes.append(_get(res, "grte", "grte_value"))
+        grte_values.append(_get(res, "grte", "grte_value"))
 
     for i in range(len(chi2_stats) - 1):
         assert chi2_stats[i] <= chi2_stats[i + 1], (
             f"chi-square not monotonic: {names[i]}={chi2_stats[i]:.4f} > {names[i + 1]}={chi2_stats[i + 1]:.4f}"
         )
-        assert grtes[i] >= grtes[i + 1], (
-            f"GRTE not monotonic: {names[i]}={grtes[i]:.4f} < {names[i + 1]}={grtes[i + 1]:.4f}"
+        assert grte_values[i] >= grte_values[i + 1], (
+            f"GRTE not monotonic: {names[i]}={grte_values[i]:.4f} < {names[i + 1]}={grte_values[i + 1]:.4f}"
         )
     # KS: stochastic (500-sample subsampling) — only assert global trend
     assert ks_stats[0] < ks_stats[-1], (
@@ -141,6 +146,11 @@ def test_preprocessing_standard_scaling() -> None:
 
 
 def test_preprocessing_minmax_scaling() -> None:
+    """Test that min-max scaled features show monotonic metric degradation.
+
+    Increasing contamination with a concentrated (low-variance) distribution
+    progressively degrades chi-square, KS, and GRTE statistics.
+    """
     names = ["clean", "contam_5pct", "contam_10pct", "contam_20pct", "contam_50pct"]
     rates = [0.0, 0.05, 0.10, 0.20, 0.50]
     rng = np.random.default_rng(RNG_SEED)
@@ -153,21 +163,21 @@ def test_preprocessing_minmax_scaling() -> None:
 
     datasets = _contaminate(rng, _clean, _bad, rates)
     params = {"min": 0.0, "max": 1.0}
-    chi2_stats, ks_stats, grtes = [], [], []
+    chi2_stats, ks_stats, grte_values = [], [], []
 
     for nm, data in zip(names, datasets, strict=True):
         res = _run_repr(data, distribution="uniform", user_params=params)
         _print_level(nm, res)
         chi2_stats.append(_get(res, "chi-square", "statistic"))
         ks_stats.append(_get(res, "kolmogorov-smirnov", "statistic"))
-        grtes.append(_get(res, "grte", "grte_value"))
+        grte_values.append(_get(res, "grte", "grte_value"))
 
     for i in range(len(chi2_stats) - 1):
         assert chi2_stats[i] <= chi2_stats[i + 1], (
             f"chi-square not monotonic: {names[i]}={chi2_stats[i]:.4f} > {names[i + 1]}={chi2_stats[i + 1]:.4f}"
         )
-        assert grtes[i] >= grtes[i + 1], (
-            f"GRTE not monotonic: {names[i]}={grtes[i]:.4f} < {names[i + 1]}={grtes[i + 1]:.4f}"
+        assert grte_values[i] >= grte_values[i + 1], (
+            f"GRTE not monotonic: {names[i]}={grte_values[i]:.4f} < {names[i + 1]}={grte_values[i + 1]:.4f}"
         )
     # KS: stochastic (500-sample subsampling) — only assert global trend
     assert ks_stats[0] < ks_stats[-1], (
@@ -182,6 +192,7 @@ def test_preprocessing_minmax_scaling() -> None:
 
 
 def test_synthetic_data_quality() -> None:
+    """Test that GAN-like mode-collapse contamination degrades metrics monotonically."""
     names = ["good", "contam_5pct", "contam_10pct", "contam_20pct", "contam_50pct"]
     rates = [0.0, 0.05, 0.10, 0.20, 0.50]
     rng = np.random.default_rng(RNG_SEED)
@@ -199,21 +210,21 @@ def test_synthetic_data_quality() -> None:
 
     datasets = _contaminate(rng, _real, _mode_collapse, rates)
     params = {"mean": 0.0, "std": 1.0}
-    chi2_stats, ks_stats, grtes = [], [], []
+    chi2_stats, ks_stats, grte_values = [], [], []
 
     for nm, data in zip(names, datasets, strict=True):
         res = _run_repr(data, distribution="normal", user_params=params)
         _print_level(nm, res)
         chi2_stats.append(_get(res, "chi-square", "statistic"))
         ks_stats.append(_get(res, "kolmogorov-smirnov", "statistic"))
-        grtes.append(_get(res, "grte", "grte_value"))
+        grte_values.append(_get(res, "grte", "grte_value"))
 
     for i in range(len(chi2_stats) - 1):
         assert chi2_stats[i] <= chi2_stats[i + 1], (
             f"chi-square not monotonic: {names[i]}={chi2_stats[i]:.4f} > {names[i + 1]}={chi2_stats[i + 1]:.4f}"
         )
-        assert grtes[i] >= grtes[i + 1], (
-            f"GRTE not monotonic: {names[i]}={grtes[i]:.4f} < {names[i + 1]}={grtes[i + 1]:.4f}"
+        assert grte_values[i] >= grte_values[i + 1], (
+            f"GRTE not monotonic: {names[i]}={grte_values[i]:.4f} < {names[i + 1]}={grte_values[i + 1]:.4f}"
         )
     # KS: stochastic (500-sample subsampling) — only assert global trend
     assert ks_stats[0] < ks_stats[-1], (
@@ -227,6 +238,7 @@ def test_synthetic_data_quality() -> None:
 
 
 def test_acquisition_artifacts() -> None:
+    """Test that corrupted acquisition sources degrade metrics monotonically."""
     names = ["clean", "contam_5pct", "contam_10pct", "contam_20pct", "contam_50pct"]
     rates = [0.0, 0.05, 0.10, 0.20, 0.50]
     rng = np.random.default_rng(RNG_SEED)
@@ -245,21 +257,21 @@ def test_acquisition_artifacts() -> None:
 
     datasets = _contaminate(rng, _clean, _corrupted, rates)
     params = {"mean": 0.0, "std": 1.0}
-    chi2_stats, ks_stats, grtes = [], [], []
+    chi2_stats, ks_stats, grte_values = [], [], []
 
     for nm, data in zip(names, datasets, strict=True):
         res = _run_repr(data, distribution="normal", user_params=params)
         _print_level(nm, res)
         chi2_stats.append(_get(res, "chi-square", "statistic"))
         ks_stats.append(_get(res, "kolmogorov-smirnov", "statistic"))
-        grtes.append(_get(res, "grte", "grte_value"))
+        grte_values.append(_get(res, "grte", "grte_value"))
 
     for i in range(len(chi2_stats) - 1):
         assert chi2_stats[i] <= chi2_stats[i + 1], (
             f"chi-square not monotonic: {names[i]}={chi2_stats[i]:.4f} > {names[i + 1]}={chi2_stats[i + 1]:.4f}"
         )
-        assert grtes[i] >= grtes[i + 1], (
-            f"GRTE not monotonic: {names[i]}={grtes[i]:.4f} < {names[i + 1]}={grtes[i + 1]:.4f}"
+        assert grte_values[i] >= grte_values[i + 1], (
+            f"GRTE not monotonic: {names[i]}={grte_values[i]:.4f} < {names[i + 1]}={grte_values[i + 1]:.4f}"
         )
     # KS: stochastic (500-sample subsampling) — only assert global trend
     assert ks_stats[0] < ks_stats[-1], (
@@ -273,6 +285,7 @@ def test_acquisition_artifacts() -> None:
 
 
 def test_feature_engineering_validation() -> None:
+    """Test that skewed residuals degrade metrics monotonically after transforms."""
     names = ["success", "contam_5pct", "contam_10pct", "contam_20pct", "contam_50pct"]
     rates = [0.0, 0.05, 0.10, 0.20, 0.50]
     rng = np.random.default_rng(RNG_SEED)
@@ -285,21 +298,21 @@ def test_feature_engineering_validation() -> None:
 
     datasets = _contaminate(rng, _normalized, _skewed, rates)
     params = {"mean": 0.0, "std": 1.0}
-    chi2_stats, ks_stats, grtes = [], [], []
+    chi2_stats, ks_stats, grte_values = [], [], []
 
     for nm, data in zip(names, datasets, strict=True):
         res = _run_repr(data, distribution="normal", user_params=params)
         _print_level(nm, res)
         chi2_stats.append(_get(res, "chi-square", "statistic"))
         ks_stats.append(_get(res, "kolmogorov-smirnov", "statistic"))
-        grtes.append(_get(res, "grte", "grte_value"))
+        grte_values.append(_get(res, "grte", "grte_value"))
 
     for i in range(len(chi2_stats) - 1):
         assert chi2_stats[i] <= chi2_stats[i + 1], (
             f"chi-square not monotonic: {names[i]}={chi2_stats[i]:.4f} > {names[i + 1]}={chi2_stats[i + 1]:.4f}"
         )
-        assert grtes[i] >= grtes[i + 1], (
-            f"GRTE not monotonic: {names[i]}={grtes[i]:.4f} < {names[i + 1]}={grtes[i + 1]:.4f}"
+        assert grte_values[i] >= grte_values[i + 1], (
+            f"GRTE not monotonic: {names[i]}={grte_values[i]:.4f} < {names[i + 1]}={grte_values[i + 1]:.4f}"
         )
     # KS: stochastic (500-sample subsampling) — only assert global trend
     assert ks_stats[0] < ks_stats[-1], (
@@ -313,6 +326,7 @@ def test_feature_engineering_validation() -> None:
 
 
 def test_constant_degenerate_features() -> None:
+    """Test that degenerate features degrade metrics monotonically."""
     names = ["healthy", "near_constant", "mostly_zero", "dead_constant"]
     rng = np.random.default_rng(RNG_SEED)
     n = N_SAMPLES
@@ -324,7 +338,7 @@ def test_constant_degenerate_features() -> None:
         "dead_constant": lambda: np.full(n, 42.0),
     }
     params = {"mean": 0.0, "std": 1.0}
-    chi2_stats, ks_stats, grtes = [], [], []
+    chi2_stats, ks_stats, grte_values = [], [], []
 
     for nm in names:
         data = gens[nm]()
@@ -332,14 +346,14 @@ def test_constant_degenerate_features() -> None:
         _print_level(nm, res)
         chi2_stats.append(_get(res, "chi-square", "statistic"))
         ks_stats.append(_get(res, "kolmogorov-smirnov", "statistic"))
-        grtes.append(_get(res, "grte", "grte_value"))
+        grte_values.append(_get(res, "grte", "grte_value"))
 
     for i in range(len(chi2_stats) - 1):
         assert chi2_stats[i] <= chi2_stats[i + 1], (
             f"chi-square not monotonic: {names[i]}={chi2_stats[i]:.4f} > {names[i + 1]}={chi2_stats[i + 1]:.4f}"
         )
-        assert grtes[i] >= grtes[i + 1], (
-            f"GRTE not monotonic: {names[i]}={grtes[i]:.4f} < {names[i + 1]}={grtes[i + 1]:.4f}"
+        assert grte_values[i] >= grte_values[i + 1], (
+            f"GRTE not monotonic: {names[i]}={grte_values[i]:.4f} < {names[i + 1]}={grte_values[i + 1]:.4f}"
         )
     # KS: stochastic (500-sample subsampling) — only assert global trend
     assert ks_stats[0] < ks_stats[-1], (

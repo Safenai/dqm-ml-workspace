@@ -2,7 +2,7 @@
 # Test packaging scenarios with locally built wheels.
 #
 # Usage:
-#   scripts/packaging/test_local.sh         # run all 13 scenarios
+#   scripts/packaging/test_local.sh         # run all 16 scenarios
 #   scripts/packaging/test_local.sh 10      # run scenario 10 only
 
 set -euo pipefail
@@ -12,6 +12,7 @@ CORE="dqm-ml-core"
 IMAGES="dqm-ml-images"
 JOB="dqm-ml-job"
 PYTORCH="dqm-ml-pytorch"
+ENCODERS="dqm-ml-encoders"
 
 setup_tmpdir
 
@@ -22,7 +23,7 @@ build_wheels() {
     rm -rf "$WHEELS_DIR"
     mkdir -p "$WHEELS_DIR"
     local root="${PACKAGING_DIR}/../.."
-    for pkg in "$CORE" "$IMAGES" "$JOB" "$PYTORCH" dqm-ml; do
+    for pkg in "$CORE" "$IMAGES" "$JOB" "$PYTORCH" "$ENCODERS" dqm-ml; do
         uv build --package "$pkg" --wheel --out-dir "$WHEELS_DIR" --directory "$root" 1>&2
     done
     echo -e "${_GREEN}Wheels built in ${WHEELS_DIR}${_RESET}\n"
@@ -41,6 +42,7 @@ install_packages() {
             dqm-ml-images)  install_args+=("$WHEELS_DIR"/dqm_ml_images-*.whl) ;;
             dqm-ml-job)     install_args+=("$WHEELS_DIR"/dqm_ml_job-*.whl) ;;
             dqm-ml-pytorch) install_args+=("$WHEELS_DIR"/dqm_ml_pytorch-*.whl) ;;
+            dqm-ml-encoders) install_args+=("$(ls "$WHEELS_DIR"/dqm_ml_encoders-*.whl)${pkg#dqm-ml-encoders}") ;;
             dqm-ml)
                 local extras="${pkg#*dqm-ml}"
                 if [[ -n "$extras" ]]; then
@@ -54,6 +56,7 @@ install_packages() {
     done
     uv pip install --python "$python" \
         --index-strategy unsafe-best-match \
+        --find-links "$WHEELS_DIR" \
         --extra-index-url https://download.pytorch.org/whl/cpu \
         "${install_args[@]}" 1>&2
 }
@@ -66,5 +69,5 @@ run() {
     summary
 }
 
-scenario=$(parse_scenario_arg "${1:-0}" 13)
+scenario=$(parse_scenario_arg "${1:-0}" 16)
 run "$scenario"

@@ -4,21 +4,81 @@ This module contains the FeaturesProcessor base class that all
 feature extraction processors must inherit from.
 """
 
+from collections.abc import Callable
+import logging
+from typing import Any, TypeVar
+
 import pyarrow as pa
+from typing_extensions import override
 
 from dqm_ml_core.api.processor import Processor
-from dqm_ml_core.utils.matching import resolve_include_exclude
+from dqm_ml_core.models.global_ import ErrorsConfig
+
+logger = logging.getLogger(__name__)
+
+T = TypeVar("T")
+
+
+_BT709_MATRIX = (0.2126, 0.7152, 0.0722, 0.0)
+
+
+def apply_decoder_mode(image: Any, mode: str | None) -> Any:
+    """Convert a decoded image to a decoder's ``mode``.
+
+    ``RGB`` gives 3 channels. ``L`` gives grey with BT.709 weights (the
+    image library's own ``convert("L")`` uses BT.601). No mode, or a value
+    that is not an image object (a numpy array), is returned unchanged.
+
+    Args:
+        image: The decoded image.
+        mode: ``"RGB"``, ``"L"`` or None.
+
+    Returns:
+        The converted image.
+    """
+    if mode is None or not hasattr(image, "convert"):
+        return image
+    rgb = image.convert("RGB")
+    if mode == "RGB":
+        return rgb
+    return rgb.convert("L", matrix=_BT709_MATRIX)
+
+
+def _decode_policy(exc: Exception) -> str:
+    """``on_unsupported_format`` when the image library does not recognize the format."""
+    if any(cls.__name__ == "UnidentifiedImageError" for cls in type(exc).__mro__):
+        return "on_unsupported_format"
+    return "on_decode_failure"
 
 
 class FeaturesProcessor(Processor):
-    """
-    Base class for all feature extraction processors.
+    """Base class for all feature extraction processors.
 
     Feature processors transform raw data into per-sample features
     (e.g., image luminosity, embeddings). The primary lifecycle method
     is ``compute_features``, which produces a dict of feature arrays
     from each batch of raw data.
     """
+
+    _decoder_modes: dict[str, str] = {}  # noqa: RUF012  # replaced per selection by use_decoders
+
+    @override
+    def use_decoders(self, decoders: dict[str, Any]) -> None:
+        """Keep the ``mode`` of each decoder column of the next selection.
+
+        Args:
+            decoders: The loader's ``decoders`` entries, keyed by column.
+        """
+        modes = {}
+        for column, entry in decoders.items():
+            mode = entry.get("mode") if isinstance(entry, dict) else getattr(entry, "mode", None)
+            if mode is not None:
+                modes[column] = mode
+        self._decoder_modes = modes
+
+    def _decoder_mode(self, column: str) -> str | None:
+        """The decoder ``mode`` of ``column`` in the current selection, or None."""
+        return self._decoder_modes.get(column)
 
     def _resolve_output_name(self, col: str, feature_key: str) -> str:
         """Build the output column name with prefix and suffix applied.
@@ -38,17 +98,49 @@ class FeaturesProcessor(Processor):
         s = cfg.suffix if cfg else ""
         return f"{p}{base}{s}"
 
-    def _check_image_fail_fast(self, exc: Exception, *error_attrs: str) -> None:
-        if not (self.errors_config and self.errors_config.images):
-            return
-        image_errors = self.errors_config.images
-        for attr in error_attrs:
-            if getattr(image_errors, attr, None) == "fail_fast":
-                raise exc
+    def _process_image(
+        self,
+        idx: int,
+        decode: Callable[[], Any],
+        transform: Callable[[Any], T],
+    ) -> T | None:
+        """Decode then transform one image, applying the ``errors.images`` policies.
+
+        The sample counts toward the failure rate. A failure while decoding
+        follows ``on_unsupported_format`` when the format is not recognized
+        and ``on_decode_failure`` otherwise; a failure after decoding follows
+        ``on_transform_error``. ``fail_fast`` re-raises; ``silent_fail``
+        records the failure and returns None.
+
+        Args:
+            idx: Sample position in the batch, for the log.
+            decode: Opens and decodes the image.
+            transform: Turns the decoded image into the processor's input.
+
+        Returns:
+            The transformed image, or None when it failed.
+        """
+        self._total_count += 1
+        try:
+            decoded = decode()
+        except Exception as exc:
+            self._image_failure(exc, idx, _decode_policy(exc))
+            return None
+        try:
+            return transform(decoded)
+        except Exception as exc:
+            self._image_failure(exc, idx, "on_transform_error")
+            return None
+
+    def _image_failure(self, exc: Exception, idx: int, policy: str) -> None:
+        errors = self.errors_config or ErrorsConfig()
+        if errors.policy("images", policy) == "fail_fast":
+            raise exc
+        self._failure_count += 1
+        logger.warning("[%s] failed to process image %d (%s): %s", self.name, idx, policy, exc)
 
     def generated_features(self) -> list[str]:
-        """
-        Return the list of columns generated by this processor during feature extraction.
+        """Return the list of columns generated by this processor during feature extraction.
 
         Returns:
             A list of feature names.
@@ -56,9 +148,39 @@ class FeaturesProcessor(Processor):
         outputs = getattr(self, "output_features", {})
         return list(outputs.values())
 
-    def compute_features(self, batch: pa.RecordBatch, prev_features: dict[str, pa.Array]) -> dict[str, pa.Array]:
+    def generated_columns(self) -> list[str]:
+        """Return the output column names this processor writes into the features.
+
+        Used by the job for config-time collision checks: no two features
+        processors may emit the same column name.  Defaults to the declared
+        ``output_features`` mapping; processors that derive their output
+        names from inputs (e.g. ``{col}_embedding``) override this.
+
+        Returns:
+            A list of output column names.
         """
-        Transform a raw data batch into features.
+        return self.generated_features()
+
+    # `available` is unused here, but read by the overrides that name their outputs after input patterns
+    def generated_columns_in(self, available: list[str]) -> list[str]:  # NOSONAR(S1172)
+        """Return the output column names this processor writes, its inputs matched against ``available``.
+
+        Used by the job at startup to know which columns the features
+        processors produce. Defaults to ``generated_columns()``; processors
+        that name their outputs after input columns given as patterns
+        override this.
+
+        Args:
+            available: The columns of the data and the columns produced by
+                the other features processors.
+
+        Returns:
+            A list of output column names.
+        """
+        return self.generated_columns()
+
+    def compute_features(self, batch: pa.RecordBatch, prev_features: dict[str, pa.Array]) -> dict[str, pa.Array]:
+        """Transform a raw data batch into features.
 
         Args:
             batch: The input pyarrow RecordBatch.
@@ -70,11 +192,7 @@ class FeaturesProcessor(Processor):
         features = {}
 
         available = batch.schema.names
-        cols = resolve_include_exclude(
-            self.input_columns,
-            self.exclude_columns,
-            available,
-        )
+        cols = self.resolve_input(available)
 
         for col in cols:
             if col in prev_features:

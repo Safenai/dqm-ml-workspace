@@ -1,10 +1,14 @@
 name: CI
 
+# Pull requests build the docs; the site is published only from main (after a merge, or by hand).
 on:
   pull_request:
     branches:
     - main
     - dev
+  push:
+    branches:
+    - main
   workflow_dispatch:
 
 # Cancel in-progress runs when a newer commit is pushed to the same PR.
@@ -15,6 +19,9 @@ concurrency:
 permissions:
   contents: read
 
+# SonarCloud S8541 asks for `uv run --no-build`; it breaks the workspace's editable
+# installs, and `--frozen` already installs exactly what uv.lock pins. Every `uv run`
+# line carries `# NOSONAR(S8541)`: add it to new ones.
 jobs:
   quality:
     runs-on: ubuntu-24.04
@@ -25,11 +32,14 @@ jobs:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
 
-      - name: Install hunspell library
-        run: sudo apt-get update && sudo apt-get install -y libhunspell-dev
+      - name: Set up Node.js for cspell
+        if: matrix.nox-session == 'spell'
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
 
       - name: Test with Nox
-        run: uv run --frozen nox -s ${{ matrix.nox-session }}
+        run: uv run --frozen nox -s ${{ matrix.nox-session }}  # NOSONAR(S8541)
 
   compatibility:
     runs-on: ubuntu-24.04
@@ -43,7 +53,7 @@ jobs:
           python-version: ${{ matrix.python-version }}
 
       - name: Compatibility with Nox
-        run: TQDM_DISABLE=1 uv run --frozen nox -s compatibility-${{ matrix.python-version }}
+        run: TQDM_DISABLE=1 uv run --frozen nox -s compatibility-${{ matrix.python-version }}  # NOSONAR(S8541)
 
   test:
     runs-on: ubuntu-24.04
@@ -60,8 +70,22 @@ jobs:
           path: /home/runner/.cache/torch
           key: dqm-test-resnet
 
+      # Hugging Face tokenizers and text embedding model, pinned in these two files
+      - name: Restore Hugging Face files from cache
+        uses: actions/cache/restore@v4
+        with:
+          path: /home/runner/.cache/huggingface
+          key: dqm-test-huggingface-${{ hashFiles('packages/dqm-ml-encoders/src/dqm_ml_encoders/tokenizer_file.py', 'packages/dqm-ml-pytorch/src/dqm_ml_pytorch/text_embedding.py') }}
+
+      # Generated example data and t-SNE map (the map depends on the openTSNE version in uv.lock)
+      - name: Restore example data from cache
+        uses: actions/cache/restore@v4
+        with:
+          path: examples/data
+          key: dqm-example-data-${{ hashFiles('examples/script/generate_data.py', 'uv.lock') }}
+
       - name: Test with Nox
-        run: TQDM_DISABLE=1 uv run --frozen nox -s test-${{ matrix.python-version }}
+        run: TQDM_DISABLE=1 uv run --frozen nox -s test-${{ matrix.python-version }}  # NOSONAR(S8541)
 
       - uses: actions/upload-artifact@v4
         with:
@@ -84,9 +108,45 @@ jobs:
           path: /home/runner/.cache/torch
           key: dqm-test-resnet
 
+      - name: Update cache containing Hugging Face files
+        uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: /home/runner/.cache/huggingface
+          key: dqm-test-huggingface-${{ hashFiles('packages/dqm-ml-encoders/src/dqm_ml_encoders/tokenizer_file.py', 'packages/dqm-ml-pytorch/src/dqm_ml_pytorch/text_embedding.py') }}
+
+      - name: Update cache containing example data
+        uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: examples/data
+          key: dqm-example-data-${{ hashFiles('examples/script/generate_data.py', 'uv.lock') }}
+
+  # Strict docs build on every run, with the test reports the site links to; publishes nothing.
+  docs:
+    runs-on: ubuntu-24.04
+    needs: test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: pytest-results
+          path: docs/reports/pytest
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: pytest-coverage
+          path: docs/reports/htmlcov
+
+      - name: Build Docs
+        run: uv run --frozen nox -s docs  # NOSONAR(S8541)
+
   pages:
     runs-on: ubuntu-24.04
     needs: test
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     permissions:
       contents: write
     steps:
@@ -109,6 +169,6 @@ jobs:
           path: docs/reports/htmlcov
 
       - name: Publish Docs
-        run: uv run --frozen nox -s docs_github_pages
+        run: uv run --frozen nox -s docs_github_pages  # NOSONAR(S8541)
 
 

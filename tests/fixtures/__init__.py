@@ -1,6 +1,6 @@
 """Test fixtures for DQM-ML tests.
 
-This package contains fixtures for CLI, unit, integration, and packaging tests.
+This package contains fixtures for CLI, unit, end-to-end, and packaging tests.
 """
 
 from tests.fixtures.cli_fixtures import all_classes, coco_data_dir, coco_parquet_path  # noqa: F401

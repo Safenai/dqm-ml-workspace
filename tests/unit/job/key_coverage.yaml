@@ -1,0 +1,955 @@
+# Which test checks each configuration key (see test_key_coverage.py).
+# An entry is a list of tests or `untestable-on-ci: <reason>`; `missing` (no test yet) fails test_key_coverage.py.
+# Refresh from a recording with `python -m tests.utils.key_coverage_table`.
+compute.device:
+- tests/e2e/test_examples.py::test_example_builds
+compute.log_level:
+- tests/e2e/test_gap_pairs.py::test_pairs_wildcard_with_exclude
+compute.max_memory:
+- tests/e2e/test_examples.py::test_example_builds
+compute.progress_bar:
+- tests/unit/job/test_column_resolution.py::test_completeness_reports_only_its_columns
+- tests/unit/job/test_column_resolution.py::test_custom_reference_checked_against_resolved_columns
+- tests/unit/job/test_column_resolution.py::test_encoders_reject_exclude
+compute.seed:
+- tests/unit/job/test_column_resolution.py::test_completeness_reports_only_its_columns
+- tests/unit/job/test_column_resolution.py::test_excluding_a_listed_column_warns
+- tests/unit/job/test_column_resolution.py::test_one_column_processors_reject_two_remaining
+compute.threads:
+- tests/unit/job/test_column_resolution.py::test_completeness_reports_only_its_columns
+- tests/unit/job/test_column_resolution.py::test_excluding_a_listed_column_warns
+- tests/unit/job/test_column_resolution.py::test_one_column_processors_reject_two_remaining
+dataloaders.loaders[].batch_size:
+- tests/unit/job/test_column_resolution.py::test_completeness_reports_only_its_columns
+- tests/unit/job/test_column_resolution.py::test_custom_reference_checked_against_resolved_columns
+- tests/unit/job/test_column_resolution.py::test_encoders_reject_exclude
+dataloaders.loaders[].filters[].column:
+- tests/unit/job/test_config_round_trip.py::test_loader_keeps_its_settings
+- tests/e2e/test_domain_gap.py::test_filter_1class_2loaders_computation
+- tests/e2e/test_domain_gap.py::test_split_by_filter_computation
+dataloaders.loaders[].filters[].values:
+- tests/unit/job/test_config_round_trip.py::test_loader_keeps_its_settings
+- tests/e2e/test_domain_gap.py::test_filter_1class_2loaders_computation
+- tests/e2e/test_domain_gap.py::test_split_by_filter_computation
+dataloaders.loaders[].id_column:
+- tests/unit/job/test_config_round_trip.py::test_loader_keeps_its_settings
+- tests/e2e/test_examples.py::test_example_builds
+dataloaders.loaders[].name:
+- tests/e2e/test_pca_gap.py::test_pca_then_gap
+- tests/e2e/test_gap_pairs.py::test_pairs_wildcard_with_exclude
+dataloaders.loaders[].path:
+- tests/e2e/test_pca_gap.py::test_pca_then_gap
+- tests/e2e/test_gap_pairs.py::test_pairs_wildcard_with_exclude
+dataloaders.loaders[].decoders[].column:
+- tests/unit/job/test_config_round_trip.py::test_loader_keeps_its_settings
+- tests/unit/job/test_decoders.py::test_rejected_before_reading_data
+- tests/e2e/test_decoder_mode.py::test_grey_decoder_read_by_two_processors
+dataloaders.loaders[].decoders[].mode:
+- tests/unit/job/test_config_round_trip.py::test_loader_keeps_its_settings
+- tests/unit/job/test_decoders.py::test_grey_decoder_runs_with_bt709
+- tests/e2e/test_decoder_mode.py::test_grey_decoder_read_by_two_processors
+dataloaders.loaders[].decoders[].prefix:
+- tests/unit/job/test_config_round_trip.py::test_loader_keeps_its_settings
+- tests/unit/job/test_loader_errors.py::test_missing_data_file_fail_fast
+- tests/e2e/test_decoder_mode.py::test_grey_decoder_read_by_two_processors
+dataloaders.loaders[].decoders[].type:
+- tests/unit/job/test_config_round_trip.py::test_loader_keeps_its_settings
+- tests/unit/job/test_decoders.py::test_rejected_before_reading_data
+- tests/e2e/test_decoder_mode.py::test_grey_decoder_read_by_two_processors
+dataloaders.loaders[].split.by:
+- tests/unit/job/test_config_round_trip.py::test_loader_keeps_its_settings
+dataloaders.loaders[].split.exclude:
+- tests/unit/job/test_config_round_trip.py::test_loader_keeps_its_settings
+dataloaders.loaders[].split.values:
+- tests/unit/job/test_config_round_trip.py::test_loader_keeps_its_settings
+dataloaders.loaders[].storage.access_key:
+  untestable-on-ci: acts on the S3 client only; needs an S3 server, none on the CI
+dataloaders.loaders[].storage.anonymous:
+  untestable-on-ci: acts on the S3 client only; needs an S3 server, none on the CI
+dataloaders.loaders[].storage.bucket:
+  untestable-on-ci: acts on the S3 client only; needs an S3 server, none on the CI
+dataloaders.loaders[].storage.checksum_validation:
+  untestable-on-ci: acts on the S3 client only; needs an S3 server, none on the CI
+dataloaders.loaders[].storage.connect_timeout:
+  untestable-on-ci: acts on the S3 client only; needs an S3 server, none on the CI
+dataloaders.loaders[].storage.endpoint:
+  untestable-on-ci: acts on the S3 client only; needs an S3 server, none on the CI
+dataloaders.loaders[].storage.external_id:
+  untestable-on-ci: acts on the S3 client only; needs an S3 server, none on the CI
+dataloaders.loaders[].storage.load_frequency:
+  untestable-on-ci: acts on the S3 client only; needs an S3 server, none on the CI
+dataloaders.loaders[].storage.proxy_options:
+  untestable-on-ci: acts on the S3 client only; needs an S3 server, none on the CI
+dataloaders.loaders[].storage.region:
+  untestable-on-ci: acts on the S3 client only; needs an S3 server, none on the CI
+dataloaders.loaders[].storage.request_timeout:
+  untestable-on-ci: acts on the S3 client only; needs an S3 server, none on the CI
+dataloaders.loaders[].storage.retry.max_attempts:
+  untestable-on-ci: acts on the S3 client only; needs an S3 server, none on the CI
+dataloaders.loaders[].storage.retry.mode:
+  untestable-on-ci: acts on the S3 client only; needs an S3 server, none on the CI
+dataloaders.loaders[].storage.role_arn:
+  untestable-on-ci: acts on the S3 client only; needs an S3 server, none on the CI
+dataloaders.loaders[].storage.scheme:
+  untestable-on-ci: acts on the S3 client only; needs an S3 server, none on the CI
+dataloaders.loaders[].storage.secret_key:
+  untestable-on-ci: acts on the S3 client only; needs an S3 server, none on the CI
+dataloaders.loaders[].storage.session_name:
+  untestable-on-ci: acts on the S3 client only; needs an S3 server, none on the CI
+dataloaders.loaders[].storage.session_token:
+  untestable-on-ci: acts on the S3 client only; needs an S3 server, none on the CI
+dataloaders.loaders[].storage.tls_ca_file_path:
+  untestable-on-ci: acts on the S3 client only; needs an S3 server, none on the CI
+dataloaders.loaders[].storage.type:
+- tests/unit/job/test_config_round_trip.py::test_loader_keeps_its_settings
+dataloaders.loaders[].transform[].column:
+- tests/unit/job/test_config_round_trip.py::test_loader_keeps_its_settings
+dataloaders.loaders[].transform[].in_place:
+- tests/unit/job/test_config_round_trip.py::test_loader_keeps_its_settings
+dataloaders.loaders[].transform[].to_type:
+- tests/unit/job/test_config_round_trip.py::test_loader_keeps_its_settings
+dataloaders.loaders[].type:
+- tests/e2e/test_pca_gap.py::test_pca_then_gap
+- tests/e2e/test_gap_pairs.py::test_pairs_wildcard_with_exclude
+dataloaders.pairs.exclude:
+- tests/unit/job/test_pairs_errors.py::test_invalid_pairs_rejected
+- tests/e2e/test_gap_pairs.py::test_pairs_wildcard_with_exclude
+dataloaders.pairs.include:
+- tests/unit/job/test_pairs_errors.py::test_invalid_pairs_rejected
+- tests/unit/job/test_pairs_errors.py::test_typo_in_a_pair_stops_before_any_selection
+- tests/e2e/test_gap_pairs.py::test_pairs_include_restricts_deltas
+- tests/e2e/test_gap_pairs.py::test_pairs_wildcard_with_exclude
+dataloaders.storage.access_key:
+  untestable-on-ci: acts on the S3 client only; needs an S3 server, none on the CI
+dataloaders.storage.anonymous:
+  untestable-on-ci: acts on the S3 client only; needs an S3 server, none on the CI
+dataloaders.storage.bucket:
+  untestable-on-ci: acts on the S3 client only; needs an S3 server, none on the CI
+dataloaders.storage.checksum_validation:
+  untestable-on-ci: acts on the S3 client only; needs an S3 server, none on the CI
+dataloaders.storage.connect_timeout:
+  untestable-on-ci: acts on the S3 client only; needs an S3 server, none on the CI
+dataloaders.storage.endpoint:
+  untestable-on-ci: acts on the S3 client only; needs an S3 server, none on the CI
+dataloaders.storage.external_id:
+  untestable-on-ci: acts on the S3 client only; needs an S3 server, none on the CI
+dataloaders.storage.load_frequency:
+  untestable-on-ci: acts on the S3 client only; needs an S3 server, none on the CI
+dataloaders.storage.proxy_options:
+  untestable-on-ci: acts on the S3 client only; needs an S3 server, none on the CI
+dataloaders.storage.region:
+  untestable-on-ci: acts on the S3 client only; needs an S3 server, none on the CI
+dataloaders.storage.request_timeout:
+  untestable-on-ci: acts on the S3 client only; needs an S3 server, none on the CI
+dataloaders.storage.retry.max_attempts:
+  untestable-on-ci: acts on the S3 client only; needs an S3 server, none on the CI
+dataloaders.storage.retry.mode:
+  untestable-on-ci: acts on the S3 client only; needs an S3 server, none on the CI
+dataloaders.storage.role_arn:
+  untestable-on-ci: acts on the S3 client only; needs an S3 server, none on the CI
+dataloaders.storage.scheme:
+  untestable-on-ci: acts on the S3 client only; needs an S3 server, none on the CI
+dataloaders.storage.secret_key:
+  untestable-on-ci: acts on the S3 client only; needs an S3 server, none on the CI
+dataloaders.storage.session_name:
+  untestable-on-ci: acts on the S3 client only; needs an S3 server, none on the CI
+dataloaders.storage.session_token:
+  untestable-on-ci: acts on the S3 client only; needs an S3 server, none on the CI
+dataloaders.storage.tls_ca_file_path:
+  untestable-on-ci: acts on the S3 client only; needs an S3 server, none on the CI
+dataloaders.storage.type:
+- tests/unit/job/test_loader_storage.py::test_loaders_inherit_dataloaders_storage
+errors.default:
+- tests/unit/job/test_errors_config.py::test_default_is_the_fallback_of_unset_policies
+- tests/unit/job/test_errors_config.py::test_interface_block_overrides_only_its_keys
+- tests/e2e/test_examples.py::test_example_builds
+errors.images.on_decode_failure:
+- tests/unit/job/test_errors_config.py::test_default_is_the_fallback_of_unset_policies
+errors.images.on_transform_error:
+- tests/unit/job/test_errors_config.py::test_transform_error_policy
+errors.images.on_unsupported_format:
+- tests/e2e/test_examples.py::test_example_builds
+errors.max_failure_rate:
+- tests/unit/job/test_errors_config.py::test_default_is_the_fallback_of_unset_policies
+- tests/unit/job/test_errors_config.py::test_failure_rate_counts_every_image
+- tests/unit/job/test_errors_config.py::test_interface_block_overrides_only_its_keys
+errors.tabular.on_file_not_found:
+- tests/unit/job/test_loader_errors.py::test_missing_data_file_silent_fail
+- tests/unit/job/test_loader_errors.py::test_missing_image_fail_fast
+- tests/unit/job/test_loader_errors.py::test_missing_image_silent_fail
+errors.tabular.on_missing_column:
+- tests/unit/job/test_errors_config.py::test_missing_column_policy
+features.compute.device:
+- tests/unit/job/test_device_resolution.py::test_explicit_cuda_without_gpu
+- tests/unit/job/test_device_resolution.py::test_precedence
+features.compute.max_memory:
+- tests/unit/job/test_compute.py::test_features_max_memory_overrides_the_root
+features.compute.seed:
+- tests/unit/job/test_compute.py::test_pad_classifier_gets_the_seed
+features.compute.threads:
+- tests/unit/job/test_threads.py::test_interface_threads_apply_on_every_batch
+features.errors.default:
+- tests/unit/job/test_errors_config.py::test_features_default_and_failure_rate
+features.errors.images.on_decode_failure:
+- tests/unit/job/test_errors_config.py::test_interface_block_overrides_only_its_keys
+features.errors.images.on_transform_error:
+- tests/unit/job/test_errors_config.py::test_transform_error_policy
+features.errors.images.on_unsupported_format:
+- tests/unit/job/test_errors_config.py::test_unsupported_format_policy
+features.errors.max_failure_rate:
+- tests/unit/job/test_errors_config.py::test_features_default_and_failure_rate
+features.outputs.exclude:
+- tests/unit/job/test_config_round_trip.py::test_output_writer_keeps_its_settings
+features.outputs.include:
+- tests/unit/job/test_config_round_trip.py::test_output_writer_keeps_its_settings
+features.outputs.path:
+- tests/unit/job/test_config_round_trip.py::test_output_writer_keeps_its_settings
+- tests/unit/job/test_errors_config.py::test_default_is_the_fallback_of_unset_policies
+- tests/unit/job/test_errors_config.py::test_failure_rate_counts_every_image
+features.processors:
+- tests/unit/job/test_column_resolution.py::test_encoders_reject_exclude
+- tests/unit/job/test_column_resolution.py::test_excluding_a_listed_column_warns
+- tests/unit/job/test_column_resolution.py::test_pattern_minus_exclude_equals_the_listed_columns
+features.processors[features_embeddings].columns.exclude:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+features.processors[features_embeddings].columns.input:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+- tests/unit/job/test_config_round_trip.py::test_processors_get_no_storage
+- tests/unit/job/test_errors_config.py::test_default_is_the_fallback_of_unset_policies
+features.processors[features_embeddings].columns.prefix:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+- tests/e2e/test_features_embeddings.py::test_features_embeddings
+features.processors[features_embeddings].columns.rename[].from:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+features.processors[features_embeddings].columns.rename[].to:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+features.processors[features_embeddings].columns.suffix:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+- tests/e2e/test_features_embeddings.py::test_features_embeddings
+features.processors[features_embeddings].infer.batch_size:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+- tests/unit/job/test_config_round_trip.py::test_processors_get_no_storage
+- tests/unit/job/test_errors_config.py::test_default_is_the_fallback_of_unset_policies
+features.processors[features_embeddings].infer.height:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+- tests/unit/job/test_config_round_trip.py::test_processors_get_no_storage
+- tests/unit/job/test_errors_config.py::test_default_is_the_fallback_of_unset_policies
+features.processors[features_embeddings].infer.norm_mean:
+- tests/e2e/test_batch_invariance.py::TestBatchInvariance::test_domain_gap
+- tests/e2e/test_batch_invariance.py::TestBatchInvariance::test_domain_gap_cmd
+- tests/e2e/test_domain_gap.py::test_domain_gap
+features.processors[features_embeddings].infer.norm_std:
+- tests/e2e/test_batch_invariance.py::TestBatchInvariance::test_domain_gap
+- tests/e2e/test_batch_invariance.py::TestBatchInvariance::test_domain_gap_cmd
+- tests/e2e/test_domain_gap.py::test_domain_gap
+features.processors[features_embeddings].infer.width:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+- tests/unit/job/test_config_round_trip.py::test_processors_get_no_storage
+- tests/unit/job/test_errors_config.py::test_default_is_the_fallback_of_unset_policies
+features.processors[features_embeddings].model.arch:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+- tests/unit/job/test_config_round_trip.py::test_processors_get_no_storage
+- tests/unit/job/test_errors_config.py::test_default_is_the_fallback_of_unset_policies
+features.processors[features_embeddings].model.device:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+- tests/unit/job/test_config_round_trip.py::test_processors_get_no_storage
+- tests/unit/job/test_errors_config.py::test_default_is_the_fallback_of_unset_policies
+features.processors[features_embeddings].model.n_layer_feature:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+- tests/unit/job/test_config_round_trip.py::test_processors_get_no_storage
+- tests/unit/job/test_errors_config.py::test_default_is_the_fallback_of_unset_policies
+features.processors[features_embeddings].name:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+- tests/unit/job/test_config_round_trip.py::test_processors_get_no_storage
+- tests/unit/job/test_errors_config.py::test_default_is_the_fallback_of_unset_policies
+features.processors[features_embeddings].type:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+- tests/unit/job/test_config_round_trip.py::test_processors_get_no_storage
+- tests/unit/job/test_errors_config.py::test_default_is_the_fallback_of_unset_policies
+features.processors[image_features].batch_size:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+- tests/unit/job/test_config_round_trip.py::test_processors_get_no_storage
+- tests/e2e/test_examples.py::test_example_builds
+features.processors[image_features].clip_percentiles:
+- tests/unit/job/test_image_features.py::test_clip_percentiles_stretch_each_image
+features.processors[image_features].columns.exclude:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+features.processors[image_features].columns.input:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+- tests/unit/job/test_config_round_trip.py::test_processors_get_no_storage
+- tests/unit/job/test_errors_config.py::test_default_is_the_fallback_of_unset_policies
+features.processors[image_features].columns.prefix:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+- tests/e2e/test_visual_features.py::test_visual_features
+features.processors[image_features].columns.rename[].from:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+- tests/e2e/test_columns_rename.py::test_rename_changes_an_image_feature_column
+- tests/e2e/test_examples.py::test_example_builds
+features.processors[image_features].columns.rename[].to:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+- tests/e2e/test_columns_rename.py::test_rename_changes_an_image_feature_column
+- tests/e2e/test_examples.py::test_example_builds
+features.processors[image_features].columns.suffix:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+features.processors[image_features].features:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+- tests/unit/job/test_config_round_trip.py::test_processors_get_no_storage
+- tests/unit/job/test_errors_config.py::test_default_is_the_fallback_of_unset_policies
+features.processors[image_features].grayscale:
+- tests/e2e/test_examples.py::test_example_runs
+- tests/e2e/test_output_columns.py::test_visual_features_auto_includes_generated_columns
+- tests/e2e/test_path_prefix.py::test_path_prefix_resolves_images
+features.processors[image_features].histogram.bins:
+- tests/e2e/test_examples.py::test_example_runs
+- tests/e2e/test_output_columns.py::test_visual_features_auto_includes_generated_columns
+- tests/e2e/test_path_prefix.py::test_path_prefix_resolves_images
+features.processors[image_features].laplacian_kernel:
+- tests/e2e/test_examples.py::test_example_runs
+- tests/e2e/test_output_columns.py::test_visual_features_auto_includes_generated_columns
+- tests/e2e/test_path_prefix.py::test_path_prefix_resolves_images
+features.processors[image_features].luminosity_weights:
+- tests/e2e/test_examples.py::test_example_builds
+features.processors[image_features].name:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+- tests/unit/job/test_config_round_trip.py::test_processors_get_no_storage
+- tests/unit/job/test_errors_config.py::test_default_is_the_fallback_of_unset_policies
+features.processors[image_features].normalize:
+- tests/e2e/test_examples.py::test_example_runs
+- tests/e2e/test_output_columns.py::test_visual_features_auto_includes_generated_columns
+- tests/e2e/test_path_prefix.py::test_path_prefix_resolves_images
+features.processors[image_features].type:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+- tests/unit/job/test_config_round_trip.py::test_processors_get_no_storage
+- tests/unit/job/test_errors_config.py::test_default_is_the_fallback_of_unset_policies
+features.processors[pca].columns.exclude:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+features.processors[pca].columns.input:
+- tests/unit/job/test_pca_settings.py::test_embedding_among_several_inputs
+- tests/unit/job/test_column_resolution.py::test_positional_encoders_reject_patterns
+- tests/e2e/test_pca_gap.py::test_pca_then_gap
+features.processors[pca].columns.prefix:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+features.processors[pca].columns.rename[].from:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+features.processors[pca].columns.rename[].to:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+features.processors[pca].columns.suffix:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+features.processors[pca].encoder.components:
+- tests/unit/job/test_pca_settings.py::test_startup_errors
+- tests/unit/job/test_pca_settings.py::test_scale_divides_the_centred_columns
+- tests/e2e/test_pca_gap.py::test_pca_then_gap
+features.processors[pca].encoder.explained_variance:
+- tests/unit/job/test_pca_settings.py::test_startup_errors
+- tests/unit/job/test_pca_settings.py::test_whiten_gives_unit_variance
+features.processors[pca].encoder.mean:
+- tests/unit/job/test_pca_settings.py::test_startup_errors
+- tests/unit/job/test_pca_settings.py::test_scale_divides_the_centred_columns
+- tests/e2e/test_pca_gap.py::test_pca_then_gap
+features.processors[pca].encoder.scale:
+- tests/unit/job/test_pca_settings.py::test_scale_divides_the_centred_columns
+- tests/unit/job/test_pca_settings.py::test_startup_errors
+- tests/e2e/test_pca_gap.py::test_pca_then_gap
+features.processors[pca].encoder.whiten:
+- tests/unit/job/test_pca_settings.py::test_startup_errors
+- tests/unit/job/test_pca_settings.py::test_whiten_gives_unit_variance
+features.processors[pca].name:
+- tests/unit/job/test_column_resolution.py::test_encoders_reject_exclude
+- tests/unit/job/test_column_resolution.py::test_positional_encoders_reject_patterns
+- tests/unit/job/test_columns_rules.py::test_affix_rejected_where_ignored
+features.processors[pca].type:
+- tests/unit/job/test_column_resolution.py::test_encoders_reject_exclude
+- tests/unit/job/test_column_resolution.py::test_positional_encoders_reject_patterns
+- tests/unit/job/test_columns_rules.py::test_affix_rejected_where_ignored
+features.processors[text_embedding].columns.exclude:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+- tests/unit/job/test_text_embedding_settings.py::test_config_errors
+features.processors[text_embedding].columns.input:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+- tests/unit/job/test_text_embedding_settings.py::test_config_errors
+- tests/e2e/test_text_encoders.py::test_text_embedding_then_gap
+features.processors[text_embedding].columns.prefix:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+features.processors[text_embedding].columns.rename[].from:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+features.processors[text_embedding].columns.rename[].to:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+features.processors[text_embedding].columns.suffix:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+features.processors[text_embedding].model:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+- tests/unit/job/test_text_embedding_settings.py::test_config_errors
+- tests/e2e/test_text_encoders.py::test_text_embedding_then_gap
+features.processors[text_embedding].name:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+- tests/unit/job/test_text_embedding_settings.py::test_runs_on_compute_device
+- tests/e2e/test_text_encoders.py::test_text_embedding_then_gap
+features.processors[text_embedding].type:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+- tests/unit/job/test_text_embedding_settings.py::test_runs_on_compute_device
+- tests/e2e/test_text_encoders.py::test_text_embedding_then_gap
+features.processors[text_hashing].alternate_sign:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+- tests/unit/encoders/test_text_hashing.py::test_equals_hashing_vectorizer
+features.processors[text_hashing].analyzer:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+- tests/unit/encoders/test_text_hashing.py::test_equals_hashing_vectorizer
+- tests/unit/job/test_text_hashing_settings.py::test_config_errors
+features.processors[text_hashing].binary:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+- tests/unit/encoders/test_text_hashing.py::test_equals_hashing_vectorizer
+features.processors[text_hashing].columns.exclude:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+- tests/unit/job/test_column_resolution.py::test_encoders_reject_exclude
+features.processors[text_hashing].columns.input:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+- tests/unit/job/test_text_hashing_settings.py::test_config_errors
+- tests/e2e/test_text_encoders.py::test_text_hashing_then_gap
+features.processors[text_hashing].columns.prefix:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+features.processors[text_hashing].columns.rename[].from:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+features.processors[text_hashing].columns.rename[].to:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+features.processors[text_hashing].columns.suffix:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+features.processors[text_hashing].lowercase:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+- tests/unit/encoders/test_text_hashing.py::test_equals_hashing_vectorizer
+features.processors[text_hashing].n_features:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+- tests/unit/job/test_text_hashing_settings.py::test_config_errors
+- tests/e2e/test_text_encoders.py::test_text_hashing_then_gap
+features.processors[text_hashing].name:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+- tests/unit/job/test_column_resolution.py::test_encoders_reject_exclude
+- tests/e2e/test_text_encoders.py::test_text_hashing_then_gap
+features.processors[text_hashing].ngram_range:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+- tests/unit/encoders/test_text_hashing.py::test_equals_hashing_vectorizer
+- tests/unit/job/test_text_hashing_settings.py::test_config_errors
+features.processors[text_hashing].norm:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+- tests/unit/encoders/test_text_hashing.py::test_equals_hashing_vectorizer
+- tests/unit/job/test_text_hashing_settings.py::test_no_norm_gives_signed_counts
+features.processors[text_hashing].type:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+- tests/unit/job/test_column_resolution.py::test_encoders_reject_exclude
+- tests/e2e/test_text_encoders.py::test_text_hashing_then_gap
+features.processors[text_tokens].columns.exclude:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+- tests/unit/job/test_column_resolution.py::test_encoders_reject_exclude
+features.processors[text_tokens].columns.input:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+- tests/unit/job/test_text_tokens_settings.py::test_mode_changes_the_vectors
+- tests/e2e/test_text_encoders.py::test_text_tokens_then_gap
+features.processors[text_tokens].columns.prefix:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+features.processors[text_tokens].columns.rename[].from:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+features.processors[text_tokens].columns.rename[].to:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+features.processors[text_tokens].columns.suffix:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+features.processors[text_tokens].mode:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+- tests/unit/job/test_text_tokens_settings.py::test_mode_changes_the_vectors
+- tests/e2e/test_text_encoders.py::test_text_tokens_builtin
+features.processors[text_tokens].name:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+- tests/unit/job/test_column_resolution.py::test_encoders_reject_exclude
+- tests/e2e/test_text_encoders.py::test_text_tokens_then_gap
+features.processors[text_tokens].tokenizer:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+- tests/unit/job/test_text_tokens_settings.py::test_errors
+- tests/e2e/test_text_encoders.py::test_text_tokens_then_gap
+features.processors[text_tokens].type:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+- tests/unit/job/test_column_resolution.py::test_encoders_reject_exclude
+- tests/e2e/test_text_encoders.py::test_text_tokens_then_gap
+features.processors[tsne].columns.exclude:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+features.processors[tsne].columns.input:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+- tests/unit/job/test_config_round_trip.py::test_processors_get_no_storage
+features.processors[tsne].columns.prefix:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+features.processors[tsne].columns.rename[].from:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+features.processors[tsne].columns.rename[].to:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+features.processors[tsne].columns.suffix:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+features.processors[tsne].encoder.path:
+- tests/unit/job/test_tsne_settings.py::test_scalar_columns_and_embedding_agree
+- tests/unit/job/test_tsne_settings.py::test_startup_errors
+- tests/e2e/test_tsne_placement.py::test_three_columns_on_a_pickled_map
+features.processors[tsne].name:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+- tests/unit/job/test_config_round_trip.py::test_processors_get_no_storage
+features.processors[tsne].transform.early_exaggeration_iter:
+- tests/unit/job/test_tsne_settings.py::test_transform_setting_moves_the_rows
+features.processors[tsne].transform.k:
+- tests/unit/job/test_tsne_settings.py::test_transform_setting_moves_the_rows
+features.processors[tsne].transform.learning_rate:
+- tests/unit/job/test_tsne_settings.py::test_transform_setting_moves_the_rows
+features.processors[tsne].transform.n_iter:
+- tests/unit/job/test_tsne_settings.py::test_transform_setting_moves_the_rows
+features.processors[tsne].transform.perplexity:
+- tests/unit/job/test_tsne_settings.py::test_transform_setting_moves_the_rows
+features.processors[tsne].type:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+- tests/unit/job/test_config_round_trip.py::test_processors_get_no_storage
+features.storage.access_key:
+  untestable-on-ci: acts on the S3 client only; needs an S3 server, none on the CI
+features.storage.anonymous:
+  untestable-on-ci: acts on the S3 client only; needs an S3 server, none on the CI
+features.storage.bucket:
+  untestable-on-ci: acts on the S3 client only; needs an S3 server, none on the CI
+features.storage.checksum_validation:
+  untestable-on-ci: acts on the S3 client only; needs an S3 server, none on the CI
+features.storage.connect_timeout:
+  untestable-on-ci: acts on the S3 client only; needs an S3 server, none on the CI
+features.storage.endpoint:
+  untestable-on-ci: acts on the S3 client only; needs an S3 server, none on the CI
+features.storage.external_id:
+  untestable-on-ci: acts on the S3 client only; needs an S3 server, none on the CI
+features.storage.load_frequency:
+  untestable-on-ci: acts on the S3 client only; needs an S3 server, none on the CI
+features.storage.proxy_options:
+  untestable-on-ci: acts on the S3 client only; needs an S3 server, none on the CI
+features.storage.region:
+  untestable-on-ci: acts on the S3 client only; needs an S3 server, none on the CI
+features.storage.request_timeout:
+  untestable-on-ci: acts on the S3 client only; needs an S3 server, none on the CI
+features.storage.retry.max_attempts:
+  untestable-on-ci: acts on the S3 client only; needs an S3 server, none on the CI
+features.storage.retry.mode:
+  untestable-on-ci: acts on the S3 client only; needs an S3 server, none on the CI
+features.storage.role_arn:
+  untestable-on-ci: acts on the S3 client only; needs an S3 server, none on the CI
+features.storage.scheme:
+  untestable-on-ci: acts on the S3 client only; needs an S3 server, none on the CI
+features.storage.secret_key:
+  untestable-on-ci: acts on the S3 client only; needs an S3 server, none on the CI
+features.storage.session_name:
+  untestable-on-ci: acts on the S3 client only; needs an S3 server, none on the CI
+features.storage.session_token:
+  untestable-on-ci: acts on the S3 client only; needs an S3 server, none on the CI
+features.storage.tls_ca_file_path:
+  untestable-on-ci: acts on the S3 client only; needs an S3 server, none on the CI
+features.storage.type:
+- tests/unit/job/test_config_round_trip.py::test_output_writer_keeps_its_settings
+gap.compute.seed:
+- tests/unit/job/test_compute.py::test_pad_classifier_gets_the_seed
+gap.compute.threads:
+- tests/unit/job/test_threads.py::test_interface_threads_apply_on_every_batch
+gap.outputs.pairwise:
+- tests/unit/job/test_config_round_trip.py::test_output_writer_keeps_its_settings
+- tests/unit/pipeline/test_outputs_config.py::TestPairwiseGapOutput::test_explicit_true
+- tests/unit/pipeline/test_outputs_config.py::TestPairwiseGapOutput::test_false_omits_column
+gap.outputs.path:
+- tests/unit/job/test_config_round_trip.py::test_output_writer_keeps_its_settings
+gap.processors:
+- tests/unit/job/test_config_round_trip.py::test_output_writer_keeps_its_settings
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+- tests/unit/job/test_config_round_trip.py::test_processors_get_no_storage
+gap.processors[domain_gap].columns.exclude:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+gap.processors[domain_gap].columns.input:
+- tests/unit/job/test_config_round_trip.py::test_output_writer_keeps_its_settings
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+- tests/unit/job/test_config_round_trip.py::test_processors_get_no_storage
+gap.processors[domain_gap].columns.prefix:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+gap.processors[domain_gap].columns.rename[].from:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+gap.processors[domain_gap].columns.rename[].to:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+gap.processors[domain_gap].columns.suffix:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+gap.processors[domain_gap].distance.epsilon:
+- tests/e2e/test_batch_invariance.py::TestBatchInvariance::test_domain_gap
+- tests/e2e/test_examples.py::test_example_runs
+- tests/e2e/test_full_story.py::test_full_story
+gap.processors[domain_gap].distance.evaluator:
+- tests/e2e/test_domain_gap.py::test_domain_gap
+gap.processors[domain_gap].distance.feature_weights:
+- tests/e2e/test_batch_invariance.py::TestBatchInvariance::test_domain_gap_cmd
+- tests/e2e/test_domain_gap.py::test_domain_gap
+gap.processors[domain_gap].distance.k:
+- tests/e2e/test_batch_invariance.py::TestBatchInvariance::test_domain_gap_cmd
+- tests/e2e/test_domain_gap.py::test_domain_gap
+gap.processors[domain_gap].distance.kernel_params.coefficient0:
+- tests/unit/job/test_gap_kernel_params.py::test_coefficient0_changes_the_degree_two_score
+- tests/unit/job/test_gap_kernel_params.py::test_degree_one_is_the_linear_mmd
+gap.processors[domain_gap].distance.kernel_params.degree:
+- tests/unit/job/test_gap_kernel_params.py::test_coefficient0_changes_the_degree_two_score
+- tests/unit/job/test_gap_kernel_params.py::test_degree_one_is_the_linear_mmd
+gap.processors[domain_gap].distance.kernel_params.gamma:
+- tests/e2e/test_batch_invariance.py::TestBatchInvariance::test_domain_gap
+- tests/e2e/test_domain_gap.py::test_domain_gap
+- tests/e2e/test_examples.py::test_example_runs
+gap.processors[domain_gap].distance.klmvn_var_eps:
+- tests/e2e/test_domain_gap_properties.py::TestDomainGapProperties::test_domain_gap_monotonic
+gap.processors[domain_gap].distance.metric:
+- tests/unit/job/test_config_round_trip.py::test_output_writer_keeps_its_settings
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+- tests/unit/job/test_config_round_trip.py::test_processors_get_no_storage
+gap.processors[domain_gap].name:
+- tests/unit/job/test_config_round_trip.py::test_output_writer_keeps_its_settings
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+- tests/unit/job/test_config_round_trip.py::test_processors_get_no_storage
+gap.processors[domain_gap].summary.collect_sum_outer:
+- tests/e2e/test_domain_gap.py::test_domain_gap
+- tests/e2e/test_examples.py::test_example_builds
+gap.processors[domain_gap].summary.histogram.bins:
+- tests/e2e/test_domain_gap.py::test_domain_gap
+gap.processors[domain_gap].summary.histogram.dims:
+- tests/e2e/test_domain_gap.py::test_domain_gap
+gap.processors[domain_gap].summary.histogram.range:
+- tests/e2e/test_domain_gap.py::test_domain_gap
+gap.processors[domain_gap].summary.store_embeddings:
+- tests/e2e/test_domain_gap.py::test_domain_gap
+gap.processors[domain_gap].type:
+- tests/unit/job/test_config_round_trip.py::test_output_writer_keeps_its_settings
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+- tests/unit/job/test_config_round_trip.py::test_processors_get_no_storage
+gap.storage.access_key:
+  untestable-on-ci: acts on the S3 client only; needs an S3 server, none on the CI
+gap.storage.anonymous:
+  untestable-on-ci: acts on the S3 client only; needs an S3 server, none on the CI
+gap.storage.bucket:
+  untestable-on-ci: acts on the S3 client only; needs an S3 server, none on the CI
+gap.storage.checksum_validation:
+  untestable-on-ci: acts on the S3 client only; needs an S3 server, none on the CI
+gap.storage.connect_timeout:
+  untestable-on-ci: acts on the S3 client only; needs an S3 server, none on the CI
+gap.storage.endpoint:
+  untestable-on-ci: acts on the S3 client only; needs an S3 server, none on the CI
+gap.storage.external_id:
+  untestable-on-ci: acts on the S3 client only; needs an S3 server, none on the CI
+gap.storage.load_frequency:
+  untestable-on-ci: acts on the S3 client only; needs an S3 server, none on the CI
+gap.storage.proxy_options:
+  untestable-on-ci: acts on the S3 client only; needs an S3 server, none on the CI
+gap.storage.region:
+  untestable-on-ci: acts on the S3 client only; needs an S3 server, none on the CI
+gap.storage.request_timeout:
+  untestable-on-ci: acts on the S3 client only; needs an S3 server, none on the CI
+gap.storage.retry.max_attempts:
+  untestable-on-ci: acts on the S3 client only; needs an S3 server, none on the CI
+gap.storage.retry.mode:
+  untestable-on-ci: acts on the S3 client only; needs an S3 server, none on the CI
+gap.storage.role_arn:
+  untestable-on-ci: acts on the S3 client only; needs an S3 server, none on the CI
+gap.storage.scheme:
+  untestable-on-ci: acts on the S3 client only; needs an S3 server, none on the CI
+gap.storage.secret_key:
+  untestable-on-ci: acts on the S3 client only; needs an S3 server, none on the CI
+gap.storage.session_name:
+  untestable-on-ci: acts on the S3 client only; needs an S3 server, none on the CI
+gap.storage.session_token:
+  untestable-on-ci: acts on the S3 client only; needs an S3 server, none on the CI
+gap.storage.tls_ca_file_path:
+  untestable-on-ci: acts on the S3 client only; needs an S3 server, none on the CI
+gap.storage.type:
+- tests/unit/job/test_config_round_trip.py::test_output_writer_keeps_its_settings
+- tests/unit/job/test_config_round_trip.py::test_processors_get_no_storage
+metrics.compute.seed:
+- tests/unit/job/test_compute.py::test_pad_classifier_gets_the_seed
+metrics.compute.threads:
+- tests/unit/job/test_threads.py::test_interface_threads_apply_on_every_batch
+metrics.errors.default:
+- tests/unit/job/test_errors_config.py::test_missing_column_policy
+metrics.errors.tabular.on_missing_column:
+- tests/unit/job/test_errors_config.py::test_interface_block_overrides_only_its_keys
+- tests/unit/job/test_errors_config.py::test_missing_column_policy
+metrics.outputs.path:
+- tests/unit/job/test_column_resolution.py::test_completeness_reports_only_its_columns
+- tests/unit/job/test_column_resolution.py::test_custom_reference_checked_against_resolved_columns
+- tests/unit/job/test_column_resolution.py::test_excluding_a_listed_column_warns
+metrics.processors:
+- tests/unit/job/test_column_resolution.py::test_completeness_reports_only_its_columns
+- tests/unit/job/test_column_resolution.py::test_custom_reference_checked_against_resolved_columns
+metrics.processors[completeness].columns.exclude:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+metrics.processors[completeness].columns.input:
+- tests/unit/job/test_config_round_trip.py::test_output_writer_keeps_its_settings
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+- tests/unit/job/test_config_round_trip.py::test_processors_get_no_storage
+metrics.processors[completeness].columns.prefix:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+metrics.processors[completeness].columns.rename[].from:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+metrics.processors[completeness].columns.rename[].to:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+metrics.processors[completeness].columns.suffix:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+metrics.processors[completeness].include_metadata:
+- tests/e2e/test_pandas_welding.py::test_representativeness_pandas
+- tests/e2e/test_processor_isolation.py::test_completeness_representativeness_keep_own_metadata
+metrics.processors[completeness].include_overall:
+- tests/e2e/test_batch_invariance.py::TestBatchInvariance::test_completeness
+- tests/e2e/test_completeness.py::test_completeness
+- tests/e2e/test_examples.py::test_example_runs
+metrics.processors[completeness].include_per_column:
+- tests/e2e/test_batch_invariance.py::TestBatchInvariance::test_completeness
+- tests/e2e/test_completeness.py::test_completeness
+- tests/e2e/test_examples.py::test_example_runs
+metrics.processors[completeness].name:
+- tests/unit/job/test_config_round_trip.py::test_output_writer_keeps_its_settings
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+- tests/unit/job/test_config_round_trip.py::test_processors_get_no_storage
+metrics.processors[completeness].type:
+- tests/unit/job/test_config_round_trip.py::test_output_writer_keeps_its_settings
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+- tests/unit/job/test_config_round_trip.py::test_processors_get_no_storage
+metrics.processors[distribution].columns.exclude:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+metrics.processors[distribution].columns.input:
+- tests/unit/job/test_column_resolution.py::test_excluding_a_listed_column_warns
+- tests/unit/job/test_column_resolution.py::test_pattern_minus_exclude_equals_the_listed_columns
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+metrics.processors[distribution].columns.prefix:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+metrics.processors[distribution].columns.rename[].from:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+metrics.processors[distribution].columns.rename[].to:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+metrics.processors[distribution].columns.suffix:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+metrics.processors[distribution].histogram.bins:
+- tests/unit/core/test_distribution.py::TestDistributionConfig::test_bins_refused_with_edges_only
+- tests/unit/core/test_distribution.py::TestDistributionConfig::test_bins_required_with_a_range
+- tests/unit/job/test_column_resolution.py::test_excluding_a_listed_column_warns
+- tests/unit/job/test_column_resolution.py::test_pattern_minus_exclude_equals_the_listed_columns
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+metrics.processors[distribution].histogram.ranges[].column:
+- tests/unit/job/test_column_resolution.py::test_excluding_a_listed_column_warns
+- tests/unit/job/test_column_resolution.py::test_pattern_minus_exclude_equals_the_listed_columns
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+metrics.processors[distribution].histogram.ranges[].edges:
+- tests/e2e/test_distribution_reference.py::test_e9_explicit_edges_reference_for_representativeness
+- tests/unit/core/test_distribution.py::TestDistributionConfig::test_edges_accepted_next_to_ranges
+- tests/unit/core/test_distribution.py::TestDistributionConfig::test_invalid_column_bins
+- tests/unit/core/test_distribution.py::test_counts_on_uneven_edges
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+metrics.processors[distribution].histogram.ranges[].max:
+- tests/unit/job/test_column_resolution.py::test_excluding_a_listed_column_warns
+- tests/unit/job/test_column_resolution.py::test_pattern_minus_exclude_equals_the_listed_columns
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+metrics.processors[distribution].histogram.ranges[].min:
+- tests/unit/job/test_column_resolution.py::test_excluding_a_listed_column_warns
+- tests/unit/job/test_column_resolution.py::test_pattern_minus_exclude_equals_the_listed_columns
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+metrics.processors[distribution].name:
+- tests/unit/job/test_column_resolution.py::test_excluding_a_listed_column_warns
+- tests/unit/job/test_column_resolution.py::test_pattern_minus_exclude_equals_the_listed_columns
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+metrics.processors[distribution].type:
+- tests/unit/job/test_column_resolution.py::test_excluding_a_listed_column_warns
+- tests/unit/job/test_column_resolution.py::test_pattern_minus_exclude_equals_the_listed_columns
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+metrics.processors[diversity].columns.exclude:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+metrics.processors[diversity].columns.input:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+- tests/unit/job/test_config_round_trip.py::test_processors_get_no_storage
+- tests/e2e/test_batch_invariance.py::TestBatchInvariance::test_diversity
+metrics.processors[diversity].columns.prefix:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+metrics.processors[diversity].columns.rename[].from:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+metrics.processors[diversity].columns.rename[].to:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+metrics.processors[diversity].columns.suffix:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+metrics.processors[diversity].metrics:
+- tests/e2e/test_diversity.py::test_diversity
+- tests/e2e/test_diversity_properties.py::test_div_properties
+- tests/e2e/test_examples.py::test_example_runs
+metrics.processors[diversity].name:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+- tests/unit/job/test_config_round_trip.py::test_processors_get_no_storage
+- tests/e2e/test_batch_invariance.py::TestBatchInvariance::test_diversity
+metrics.processors[diversity].type:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+- tests/unit/job/test_config_round_trip.py::test_processors_get_no_storage
+- tests/e2e/test_batch_invariance.py::TestBatchInvariance::test_diversity
+metrics.processors[representativeness].alpha:
+- tests/unit/job/test_representativeness_settings.py::test_alpha_sets_the_verdict
+metrics.processors[representativeness].columns.exclude:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+metrics.processors[representativeness].columns.input:
+- tests/unit/job/test_column_resolution.py::test_custom_reference_checked_against_resolved_columns
+- tests/unit/job/test_column_resolution.py::test_excluding_a_listed_column_warns
+- tests/unit/job/test_column_resolution.py::test_pattern_minus_exclude_equals_the_listed_columns
+metrics.processors[representativeness].columns.prefix:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+metrics.processors[representativeness].columns.rename[].from:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+- tests/e2e/test_columns_rename.py::test_rename_on_a_metrics_processor_keeps_metric_names
+- tests/e2e/test_examples.py::test_example_builds
+metrics.processors[representativeness].columns.rename[].to:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+- tests/e2e/test_columns_rename.py::test_rename_on_a_metrics_processor_keeps_metric_names
+- tests/e2e/test_examples.py::test_example_builds
+metrics.processors[representativeness].columns.suffix:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+metrics.processors[representativeness].distribution:
+- tests/unit/job/test_column_resolution.py::test_custom_reference_checked_against_resolved_columns
+- tests/unit/job/test_column_resolution.py::test_excluding_a_listed_column_warns
+- tests/unit/job/test_column_resolution.py::test_pattern_minus_exclude_equals_the_listed_columns
+metrics.processors[representativeness].distribution_params[].column:
+- tests/e2e/test_batch_invariance.py::TestBatchInvariance::test_representativeness
+metrics.processors[representativeness].distribution_params[].max:
+- tests/unit/job/test_representativeness_settings.py::test_distribution_params_read_only_with_user_provided
+metrics.processors[representativeness].distribution_params[].mean:
+- tests/e2e/test_batch_invariance.py::TestBatchInvariance::test_representativeness
+metrics.processors[representativeness].distribution_params[].min:
+- tests/unit/job/test_representativeness_settings.py::test_distribution_params_read_only_with_user_provided
+metrics.processors[representativeness].distribution_params[].std:
+- tests/e2e/test_batch_invariance.py::TestBatchInvariance::test_representativeness
+metrics.processors[representativeness].epsilon:
+- tests/unit/job/test_representativeness_settings.py::test_epsilon_replaces_a_zero_std
+metrics.processors[representativeness].expected_counts_method:
+- tests/unit/job/test_representativeness_settings.py::test_expected_counts_method
+metrics.processors[representativeness].grte.scaling_factor:
+- tests/unit/job/test_representativeness_settings.py::test_grte_scaling_factor_and_threshold
+metrics.processors[representativeness].grte.threshold:
+- tests/unit/job/test_representativeness_settings.py::test_grte_scaling_factor_and_threshold
+metrics.processors[representativeness].histogram.bins:
+- tests/e2e/test_batch_invariance.py::TestBatchInvariance::test_representativeness
+- tests/e2e/test_examples.py::test_example_builds
+- tests/e2e/test_examples.py::test_example_runs
+metrics.processors[representativeness].interpretation.does_not_follow_distribution:
+- tests/e2e/test_representativeness.py::test_representativeness
+metrics.processors[representativeness].interpretation.follows_distribution:
+- tests/e2e/test_representativeness.py::test_representativeness
+metrics.processors[representativeness].interpretation.high_diversity:
+- tests/e2e/test_representativeness.py::test_representativeness
+metrics.processors[representativeness].interpretation.high_representativeness:
+- tests/e2e/test_representativeness.py::test_representativeness
+metrics.processors[representativeness].interpretation.low_diversity:
+- tests/e2e/test_representativeness.py::test_representativeness
+metrics.processors[representativeness].interpretation.low_representativeness:
+- tests/e2e/test_representativeness.py::test_representativeness
+metrics.processors[representativeness].ks.min_sample_size:
+- tests/unit/job/test_representativeness_settings.py::test_ks_min_sample_size_raises_the_samples
+metrics.processors[representativeness].ks.sample_divisor:
+- tests/e2e/test_representativeness.py::test_representativeness
+- tests/e2e/test_representativeness_properties.py::test_repr_grte_ordering
+- tests/e2e/test_representativeness_properties.py::test_repr_grte_ranges
+metrics.processors[representativeness].ks.sample_size:
+- tests/e2e/test_representativeness.py::test_representativeness
+- tests/e2e/test_representativeness_properties.py::test_repr_grte_ordering
+- tests/e2e/test_representativeness_properties.py::test_repr_grte_ranges
+metrics.processors[representativeness].mean_std_estimation:
+- tests/e2e/test_batch_invariance.py::TestBatchInvariance::test_representativeness
+metrics.processors[representativeness].metrics:
+- tests/unit/job/test_column_resolution.py::test_excluding_a_listed_column_warns
+- tests/unit/job/test_column_resolution.py::test_pattern_minus_exclude_equals_the_listed_columns
+- tests/unit/job/test_rejected_configs.py::test_rejected_before_reading_data
+metrics.processors[representativeness].name:
+- tests/unit/job/test_column_resolution.py::test_custom_reference_checked_against_resolved_columns
+- tests/unit/job/test_column_resolution.py::test_excluding_a_listed_column_warns
+- tests/unit/job/test_column_resolution.py::test_pattern_minus_exclude_equals_the_listed_columns
+metrics.processors[representativeness].reference[].column:
+- tests/unit/job/test_column_resolution.py::test_custom_reference_checked_against_resolved_columns
+- tests/unit/job/test_column_resolution.py::test_excluding_a_listed_column_warns
+- tests/unit/job/test_column_resolution.py::test_pattern_minus_exclude_equals_the_listed_columns
+metrics.processors[representativeness].reference[].counts:
+- tests/unit/job/test_column_resolution.py::test_custom_reference_checked_against_resolved_columns
+- tests/unit/job/test_column_resolution.py::test_excluding_a_listed_column_warns
+- tests/unit/job/test_column_resolution.py::test_pattern_minus_exclude_equals_the_listed_columns
+metrics.processors[representativeness].reference[].edges:
+- tests/unit/job/test_column_resolution.py::test_custom_reference_checked_against_resolved_columns
+- tests/unit/job/test_column_resolution.py::test_excluding_a_listed_column_warns
+- tests/unit/job/test_column_resolution.py::test_pattern_minus_exclude_equals_the_listed_columns
+metrics.processors[representativeness].shannon.threshold:
+- tests/e2e/test_representativeness.py::test_representativeness
+metrics.processors[representativeness].type:
+- tests/unit/job/test_column_resolution.py::test_custom_reference_checked_against_resolved_columns
+- tests/unit/job/test_column_resolution.py::test_excluding_a_listed_column_warns
+- tests/unit/job/test_column_resolution.py::test_pattern_minus_exclude_equals_the_listed_columns
+metrics.storage.access_key:
+  untestable-on-ci: acts on the S3 client only; needs an S3 server, none on the CI
+metrics.storage.anonymous:
+  untestable-on-ci: acts on the S3 client only; needs an S3 server, none on the CI
+metrics.storage.bucket:
+  untestable-on-ci: acts on the S3 client only; needs an S3 server, none on the CI
+metrics.storage.checksum_validation:
+  untestable-on-ci: acts on the S3 client only; needs an S3 server, none on the CI
+metrics.storage.connect_timeout:
+  untestable-on-ci: acts on the S3 client only; needs an S3 server, none on the CI
+metrics.storage.endpoint:
+  untestable-on-ci: acts on the S3 client only; needs an S3 server, none on the CI
+metrics.storage.external_id:
+  untestable-on-ci: acts on the S3 client only; needs an S3 server, none on the CI
+metrics.storage.load_frequency:
+  untestable-on-ci: acts on the S3 client only; needs an S3 server, none on the CI
+metrics.storage.proxy_options:
+  untestable-on-ci: acts on the S3 client only; needs an S3 server, none on the CI
+metrics.storage.region:
+  untestable-on-ci: acts on the S3 client only; needs an S3 server, none on the CI
+metrics.storage.request_timeout:
+  untestable-on-ci: acts on the S3 client only; needs an S3 server, none on the CI
+metrics.storage.retry.max_attempts:
+  untestable-on-ci: acts on the S3 client only; needs an S3 server, none on the CI
+metrics.storage.retry.mode:
+  untestable-on-ci: acts on the S3 client only; needs an S3 server, none on the CI
+metrics.storage.role_arn:
+  untestable-on-ci: acts on the S3 client only; needs an S3 server, none on the CI
+metrics.storage.scheme:
+  untestable-on-ci: acts on the S3 client only; needs an S3 server, none on the CI
+metrics.storage.secret_key:
+  untestable-on-ci: acts on the S3 client only; needs an S3 server, none on the CI
+metrics.storage.session_name:
+  untestable-on-ci: acts on the S3 client only; needs an S3 server, none on the CI
+metrics.storage.session_token:
+  untestable-on-ci: acts on the S3 client only; needs an S3 server, none on the CI
+metrics.storage.tls_ca_file_path:
+  untestable-on-ci: acts on the S3 client only; needs an S3 server, none on the CI
+metrics.storage.type:
+- tests/unit/job/test_config_round_trip.py::test_output_writer_keeps_its_settings
+storage.access_key:
+  untestable-on-ci: acts on the S3 client only; needs an S3 server, none on the CI
+storage.anonymous:
+  untestable-on-ci: acts on the S3 client only; needs an S3 server, none on the CI
+storage.bucket:
+  untestable-on-ci: acts on the S3 client only; needs an S3 server, none on the CI
+storage.checksum_validation:
+  untestable-on-ci: acts on the S3 client only; needs an S3 server, none on the CI
+storage.connect_timeout:
+  untestable-on-ci: acts on the S3 client only; needs an S3 server, none on the CI
+storage.endpoint:
+  untestable-on-ci: acts on the S3 client only; needs an S3 server, none on the CI
+storage.external_id:
+  untestable-on-ci: acts on the S3 client only; needs an S3 server, none on the CI
+storage.load_frequency:
+  untestable-on-ci: acts on the S3 client only; needs an S3 server, none on the CI
+storage.proxy_options:
+  untestable-on-ci: acts on the S3 client only; needs an S3 server, none on the CI
+storage.region:
+  untestable-on-ci: acts on the S3 client only; needs an S3 server, none on the CI
+storage.request_timeout:
+  untestable-on-ci: acts on the S3 client only; needs an S3 server, none on the CI
+storage.retry.max_attempts:
+  untestable-on-ci: acts on the S3 client only; needs an S3 server, none on the CI
+storage.retry.mode:
+  untestable-on-ci: acts on the S3 client only; needs an S3 server, none on the CI
+storage.role_arn:
+  untestable-on-ci: acts on the S3 client only; needs an S3 server, none on the CI
+storage.scheme:
+  untestable-on-ci: acts on the S3 client only; needs an S3 server, none on the CI
+storage.secret_key:
+  untestable-on-ci: acts on the S3 client only; needs an S3 server, none on the CI
+storage.session_name:
+  untestable-on-ci: acts on the S3 client only; needs an S3 server, none on the CI
+storage.session_token:
+  untestable-on-ci: acts on the S3 client only; needs an S3 server, none on the CI
+storage.tls_ca_file_path:
+  untestable-on-ci: acts on the S3 client only; needs an S3 server, none on the CI
+storage.type:
+- tests/unit/job/test_config_round_trip.py::test_processors_get_no_storage

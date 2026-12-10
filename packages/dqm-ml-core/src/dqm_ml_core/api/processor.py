@@ -11,8 +11,7 @@ logger = logging.getLogger(__name__)
 
 
 class Processor:
-    """
-    Base class for all Data Quality metrics, feature extractors, and gap processors.
+    """Base class for all Data Quality metrics, feature extractors, and gap processors.
 
     Provides shared initialization, failure-rate checking, and column resolution.
     Lifecycle methods are defined in the appropriate subclass:
@@ -20,8 +19,7 @@ class Processor:
     """
 
     def __init__(self, name: str, config: dict[str, Any] | None):
-        """
-        Initialize the processor.
+        """Initialize the processor.
 
         Args:
             name: Unique name of the processor instance.
@@ -29,12 +27,15 @@ class Processor:
         """
         self.name = name
         config = config or {}
-        self.storage_raw = config.pop("storage", None)
         self.config = config
         self.errors_config = None
         self.compute_device: str = "cpu"
         self.compute_seed: int | None = None
-        self.current_path_prefix: dict[str, str] = {}
+        # Threads a processor may use to compute in parallel (set by the job from compute.threads;
+        # None: no cap).
+        self.compute_threads: int | None = 1
+        # Largest loader batch_size of the job (set by the job; None outside a job).
+        self.compute_batch_size: int | None = None
         self._failure_count = 0
         self._total_count = 0
 
@@ -47,18 +48,39 @@ class Processor:
             self.columns_config = ColumnsConfig.model_validate(self.config["columns"])
             self.input_columns = self.columns_config.input
             self.exclude_columns = self.columns_config.exclude
+        from dqm_ml_core.utils.matching import excluded_literals
+
+        for column in excluded_literals(self.input_columns, self.exclude_columns):
+            logger.warning("[%s] column '%s' is listed in columns.input and removed by columns.exclude", name, column)
+
+    def resolve_input(self, available: list[str]) -> list[str]:
+        """Resolve ``columns.input`` against the available columns, then remove ``columns.exclude``.
+
+        Names are kept as written (a missing one is reported where it is
+        read), patterns expand to the matching available columns, in their
+        order. An empty ``input`` takes every available column.
+
+        Args:
+            available: Column names of the batch and of the features computed before.
+
+        Returns:
+            The columns the processor reads.
+        """
+        from dqm_ml_core.utils.matching import resolve_include_exclude
+
+        return resolve_include_exclude(self.input_columns or None, self.exclude_columns, available)
 
     def _check_failure_rate(self) -> None:
         if self.errors_config and self.errors_config.max_failure_rate is not None and self._total_count > 0:
             failure_rate = self._failure_count / self._total_count
             if failure_rate > self.errors_config.max_failure_rate:
                 raise RuntimeError(
-                    f"Failure rate {failure_rate:.1%} exceeds max {self.errors_config.max_failure_rate:.1%}"
+                    f"[{self.name}] Failure rate {failure_rate:.1%} ({self._failure_count} of "
+                    f"{self._total_count} samples) exceeds max {self.errors_config.max_failure_rate:.1%}"
                 )
 
     def needed_columns(self) -> list[str]:
-        """
-        Return the list of raw input columns required for processing.
+        """Return the list of raw input columns required for processing.
 
         Returns:
             A list of column names.
@@ -71,4 +93,22 @@ class Processor:
         Processors that cache per-selection state (e.g. histogram bin
         edges in RepresentativenessProcessor) MUST override this to
         clear that state.  Called by DatasetJob after each selection.
+        """
+
+    def use_id_column(self, column: str | None) -> None:
+        """Receive the ``id_column`` of the loader of the next selection.
+
+        Called by DatasetJob before each selection. Default: ignored.
+
+        Args:
+            column: The loader's ``id_column``, or None when it sets none.
+        """
+
+    def use_decoders(self, decoders: dict[str, Any]) -> None:
+        """Receive the ``decoders`` of the loader of the next selection.
+
+        Called by DatasetJob before each selection. Default: ignored.
+
+        Args:
+            decoders: The loader's ``decoders`` entries, keyed by column.
         """

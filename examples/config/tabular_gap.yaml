@@ -1,0 +1,85 @@
+# yaml-language-server: $schema=../../docs/schema/config.json
+## Tabular domain gap — compare tabular columns without a learned model
+##
+## Projects two pairs of numeric quality scores with two `pca` encoders,
+## then measures the train/test distribution shift with two `domain_gap`
+## processors — the marginal pattern: one gap processor per encoded column,
+## each computing from its own statistics (per-processor isolation).
+##
+## Two stories: the test split is brighter and more contrasted than the
+## training split, so `gap_photometric` finds a shift; blur and sharpness
+## follow the same distribution in both splits, so `gap_focus` stays low.
+##
+## Each pair is standardized with the training mean and spread, then
+## rotated by 45° (all components kept, no whitening): distances, hence
+## `mmd_linear`, are those of the standardized scores. The values come from
+## a scikit-learn StandardScaler and PCA fitted on the training rows of
+## tabular.parquet, as shown in pca_gap.yaml; redo it if
+## examples/script/generate_data.py changes.
+##
+## With two gap processors configured, delta output columns are
+## prefixed with the processor name (gap_photometric_mmd_linear,
+## gap_focus_mmd_linear); a single processor would keep the bare
+## metric names.
+##
+## Before running, generate the data file:
+##     python examples/script/generate_data.py
+##
+## Usage:
+##     dqm-ml process -p examples/config/tabular_gap.yaml
+##
+## Requires dqm-ml-encoders (pip install "dqm-ml[encoders]").
+## See also: docs/metrics/pca.md and docs/metrics/domain_gap.md
+
+---
+
+dataloaders:
+  loaders:
+    - name: source_dataset
+      type: parquet
+      path: examples/data/tabular.parquet
+      id_column: sample_id
+      batch_size: 50000
+      split:
+        by: split
+        values: [train, test]
+
+features:
+  processors:
+    - name: photometric
+      type: pca
+      columns:
+        input: [brightness, contrast]
+      encoder:
+        mean: [0.5004, 0.2862]
+        scale: [0.2231, 0.1589]
+        components:
+          - [0.7071, 0.7071]
+          - [-0.7071, 0.7071]
+    - name: focus
+      type: pca
+      columns:
+        input: [blur_score, sharpness]
+      encoder:
+        mean: [0.499, 0.5003]
+        scale: [0.3535, 0.3107]
+        components:
+          - [0.7071, 0.7071]
+          - [0.7071, -0.7071]
+
+gap:
+  outputs:
+    path: examples/outputs/tabular_gap.parquet
+  processors:
+    - name: gap_photometric
+      type: domain_gap
+      columns:
+        input: [photometric]
+      distance:
+        metric: mmd_linear
+    - name: gap_focus
+      type: domain_gap
+      columns:
+        input: [focus]
+      distance:
+        metric: mmd_linear

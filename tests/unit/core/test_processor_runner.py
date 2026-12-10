@@ -12,6 +12,7 @@ from dqm_ml_core.utils.processor_runner import ProcessorRunner
 import numpy as np
 import pandas as pd
 import pyarrow as pa
+import pytest
 
 
 def test_processor_runner_run_empty_df():
@@ -21,56 +22,6 @@ def test_processor_runner_run_empty_df():
     metrics = []
     result = runner.run(df, metrics)
     assert result == {}
-
-
-def test_df_to_record_batch_preserves_scalar_columns():
-    """Verify scalar DataFrame columns survive conversion unchanged."""
-    df = pd.DataFrame({"a": [1, 2], "b": ["x", "y"]})
-
-    batch = ProcessorRunner._df_to_record_batch(df)
-
-    assert batch.schema.names == ["a", "b"]
-    assert batch.column("a").to_pylist() == [1, 2]
-    assert batch.column("b").to_pylist() == ["x", "y"]
-
-
-def test_df_to_record_batch_converts_uniform_embeddings():
-    """Verify uniform numpy-array columns become FixedSizeListArray."""
-    df = pd.DataFrame(
-        {
-            "emb": [
-                np.array([1.0, 2.0]),
-                np.array([3.0, 4.0]),
-            ]
-        }
-    )
-
-    batch = ProcessorRunner._df_to_record_batch(df)
-
-    array = batch.column("emb")
-    assert isinstance(array, pa.FixedSizeListArray)
-    assert array.type.list_size == 2
-    assert array.to_pylist() == [[1.0, 2.0], [3.0, 4.0]]
-
-
-def test_uniform_ndarray_dim_rejects_non_uniform_columns():
-    """Verify non-array and ragged columns are not treated as embeddings."""
-    assert ProcessorRunner._uniform_ndarray_dim(pd.Series([1, 2])) is None
-    assert ProcessorRunner._uniform_ndarray_dim(pd.Series([], dtype=object)) is None
-    assert ProcessorRunner._uniform_ndarray_dim(pd.Series([np.array([1.0, 2.0]), np.array([1.0, 2.0, 3.0])])) is None
-
-
-def test_uniform_ndarray_dim_rejects_object_non_array():
-    """Verify object columns whose first value is not an ndarray are rejected."""
-    assert ProcessorRunner._uniform_ndarray_dim(pd.Series([1, 2], dtype=object)) is None
-
-
-def test_compute_features_returns_original_when_empty():
-    """Verify _compute_features leaves the DataFrame unchanged without processors."""
-    runner = ProcessorRunner()
-    df = pd.DataFrame({"a": [1, 2]})
-    result = runner._compute_features(df, [])
-    pd.testing.assert_frame_equal(result, df)
 
 
 def test_processor_runner_run_with_mock_metric(sample_dataframe):
@@ -186,3 +137,70 @@ def test_run_gap_with_features():
     # Verify gap processor still ran
     assert "mmd_linear" in result
     mock_gap.compute_delta.assert_called_once()
+
+
+@pytest.mark.parametrize("dtype", [np.float32, np.float64])
+def test_fixed_size_list_keeps_float_type(dtype: type) -> None:
+    """A column of float32 (or float64) arrays becomes FixedSizeList of the same float type."""
+    series = pd.Series([np.array([1.5, 2.0, 3.0], dtype=dtype), np.array([4.0, 5.0, 6.25], dtype=dtype)])
+    arr = ProcessorRunner._try_fixed_size_list(series)
+    assert arr is not None
+    assert arr.type == pa.list_(pa.from_numpy_dtype(dtype), 3)
+    assert arr.to_pylist() == [[1.5, 2.0, 3.0], [4.0, 5.0, 6.25]]
+
+
+def test_fixed_size_list_integers_become_float64() -> None:
+    """A column of integer arrays becomes FixedSizeList<float64> (unchanged behaviour)."""
+    series = pd.Series([np.array([1, 2], dtype=np.int64), np.array([3, 4], dtype=np.int64)])
+    arr = ProcessorRunner._try_fixed_size_list(series)
+    assert arr is not None
+    assert arr.type == pa.list_(pa.float64(), 2)
+    assert arr.to_pylist() == [[1.0, 2.0], [3.0, 4.0]]
+
+
+def test_df_to_record_batch_preserves_scalar_columns() -> None:
+    """Scalar DataFrame columns survive the conversion unchanged."""
+    df = pd.DataFrame({"a": [1, 2], "b": ["x", "y"]})
+
+    batch = ProcessorRunner._df_to_record_batch(df)
+
+    assert batch.schema.names == ["a", "b"]
+    assert batch.column("a").to_pylist() == [1, 2]
+    assert batch.column("b").to_pylist() == ["x", "y"]
+
+
+def test_df_to_record_batch_converts_uniform_embeddings() -> None:
+    """A column of uniform-size numpy arrays becomes a FixedSizeListArray."""
+    df = pd.DataFrame({"emb": [np.array([1.0, 2.0]), np.array([3.0, 4.0])]})
+
+    batch = ProcessorRunner._df_to_record_batch(df)
+
+    array = batch.column("emb")
+    assert isinstance(array, pa.FixedSizeListArray)
+    assert array.type.list_size == 2
+    assert array.to_pylist() == [[1.0, 2.0], [3.0, 4.0]]
+
+
+@pytest.mark.parametrize(
+    "series",
+    [
+        pd.Series([1, 2]),
+        pd.Series([], dtype=object),
+        pd.Series([1, 2], dtype=object),
+        pd.Series([np.array([1.0, 2.0]), np.array([1.0, 2.0, 3.0])]),
+    ],
+    ids=["scalar", "empty", "object_non_array", "ragged"],
+)
+def test_fixed_size_list_rejects_non_uniform_columns(series: pd.Series) -> None:
+    """Scalar, empty, non-array and ragged columns are not treated as embeddings."""
+    assert ProcessorRunner._try_fixed_size_list(series) is None
+
+
+def test_compute_features_returns_original_when_empty() -> None:
+    """Without features processors, the DataFrame comes back unchanged."""
+    runner = ProcessorRunner()
+    df = pd.DataFrame({"a": [1, 2]})
+
+    result = runner._compute_features(df, [])
+
+    pd.testing.assert_frame_equal(result, df)
