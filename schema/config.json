@@ -1,0 +1,3257 @@
+{
+  "title": "DQM-ML Job Configuration",
+  "description": "Root configuration for a dqm-ml job. Each field maps to a pipeline stage.",
+  "type": "object",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "TODO",
+  "additionalProperties": false,
+  "properties": {
+    "dataloaders": {
+      "$ref": "#/$defs/DataLoadersConfig"
+    },
+    "features": {
+      "default": null,
+      "anyOf": [
+        {
+          "$ref": "#/$defs/FeaturesInterfaceConfig"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "metrics": {
+      "default": null,
+      "anyOf": [
+        {
+          "$ref": "#/$defs/MetricsInterfaceConfig"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "gap": {
+      "default": null,
+      "anyOf": [
+        {
+          "$ref": "#/$defs/GapInterfaceConfig"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "storage": {
+      "default": null,
+      "anyOf": [
+        {
+          "$ref": "#/$defs/StorageConfig"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "compute": {
+      "default": null,
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ComputeConfig"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "errors": {
+      "default": null,
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ErrorsConfig"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "dataloaders"
+  ],
+  "$defs": {
+    "ColumnDistributionParams": {
+      "title": "ColumnDistributionParams",
+      "description": "Per-column distribution parameters for user_provided mean_std_estimation.",
+      "type": "object",
+      "properties": {
+        "column": {
+          "title": "Column",
+          "type": "string"
+        },
+        "max": {
+          "title": "Max",
+          "default": null,
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "mean": {
+          "title": "Mean",
+          "default": null,
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "min": {
+          "title": "Min",
+          "default": null,
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "std": {
+          "title": "Std",
+          "default": null,
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "column"
+      ]
+    },
+    "ColumnRange": {
+      "title": "ColumnRange",
+      "description": "Bins of one column for the distribution histogram: a range or explicit edges. Attributes: column: Column name (must be one of ``columns.input``). min: Lower edge of the first bin; with ``max``, the range is cut into ``histogram.bins`` equal-width bins. max: Upper edge of the last bin (must be greater than ``min``). edges: Explicit bin edges, finite and strictly increasing (at least 2 values, so at least one bin); replaces ``min`` and ``max``.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "column": {
+          "title": "Column",
+          "description": "Column name (one of columns.input).",
+          "type": "string"
+        },
+        "edges": {
+          "title": "Edges",
+          "description": "Explicit bin edges, finite and strictly increasing, at least 2 values (instead of min and max).",
+          "default": null,
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "number"
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "max": {
+          "title": "Max",
+          "description": "Upper edge of the last bin (must be greater than min; not with edges).",
+          "default": null,
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "min": {
+          "title": "Min",
+          "description": "Lower edge of the first bin (with max and histogram.bins; not with edges).",
+          "default": null,
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "column"
+      ]
+    },
+    "ColumnRename": {
+      "title": "ColumnRename",
+      "description": "Mapping from an original column name to a new name.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "from": {
+          "title": "From",
+          "description": "Original column name.",
+          "type": "string"
+        },
+        "to": {
+          "title": "To",
+          "description": "New column name.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "from",
+        "to"
+      ]
+    },
+    "ColumnsConfig": {
+      "title": "ColumnsConfig",
+      "description": "Column selection, exclusion, renaming, and prefix/suffix operations.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "exclude": {
+          "title": "Exclude",
+          "description": "Columns to exclude (fnmatch patterns supported).",
+          "default": null,
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "input": {
+          "title": "Input",
+          "description": "Columns to read (fnmatch patterns supported). [] reads all.",
+          "type": "array",
+          "default": [],
+          "items": {
+            "type": "string"
+          }
+        },
+        "prefix": {
+          "title": "Prefix",
+          "description": "Prefix prepended to each column name.",
+          "type": "string",
+          "default": ""
+        },
+        "rename": {
+          "title": "Rename",
+          "default": null,
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/ColumnRename"
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "suffix": {
+          "title": "Suffix",
+          "description": "Suffix appended to each column name.",
+          "type": "string",
+          "default": ""
+        }
+      }
+    },
+    "CompletenessProcessorConfig": {
+      "title": "CompletenessProcessorConfig",
+      "description": "Configuration for completeness metric computation. Computes per-column and overall completeness (non-null) metrics. Attributes: type: Processor type discriminator (\"completeness\"). include_per_column: Include per-column completeness scores in output. include_overall: Include overall completeness score in output. include_metadata: Include metadata (total rows, null counts) in output.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "title": "Type",
+          "type": "string",
+          "const": "completeness",
+          "default": "completeness"
+        },
+        "columns": {
+          "default": null,
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ColumnsConfig"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "include_metadata": {
+          "title": "Include Metadata",
+          "description": "Include metadata in output.",
+          "type": "boolean",
+          "default": false
+        },
+        "include_overall": {
+          "title": "Include Overall",
+          "description": "Include overall completeness score.",
+          "type": "boolean",
+          "default": true
+        },
+        "include_per_column": {
+          "title": "Include Per Column",
+          "description": "Include per-column completeness scores.",
+          "type": "boolean",
+          "default": true
+        },
+        "name": {
+          "title": "Name",
+          "description": "Unique processor name.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ]
+    },
+    "ComputeConfig": {
+      "title": "ComputeConfig",
+      "description": "Global compute / runtime settings.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "device": {
+          "title": "Device",
+          "description": "Compute device: 'auto' inherits the level above; at the root it picks cuda if available.",
+          "type": "string",
+          "enum": [
+            "auto",
+            "cpu",
+            "cuda"
+          ],
+          "default": "auto"
+        },
+        "log_level": {
+          "title": "Log Level",
+          "description": "Logging verbosity.",
+          "type": "string",
+          "enum": [
+            "debug",
+            "info",
+            "warning",
+            "error"
+          ],
+          "default": "warning"
+        },
+        "max_memory": {
+          "title": "Max Memory",
+          "description": "Maximum memory per worker (e.g. '4Gi').",
+          "default": null,
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "progress_bar": {
+          "title": "Progress Bar",
+          "description": "Show tqdm progress bars.",
+          "type": "boolean",
+          "default": true
+        },
+        "seed": {
+          "title": "Seed",
+          "description": "Random seed for reproducibility.",
+          "type": "integer",
+          "default": 42
+        },
+        "threads": {
+          "title": "Threads",
+          "description": "CPU thread cap (pyarrow, torch, openTSNE); unset leaves the libraries' defaults.",
+          "default": null,
+          "anyOf": [
+            {
+              "type": "integer",
+              "exclusiveMinimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "DataLoaderConfig": {
+      "title": "DataLoaderConfig",
+      "description": "Configuration for a single dataloader (Parquet or CSV).",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "title": "Type",
+          "description": "Data file format.",
+          "type": "string",
+          "enum": [
+            "parquet",
+            "csv"
+          ]
+        },
+        "batch_size": {
+          "title": "Batch Size",
+          "description": "Number of rows per batch.",
+          "type": "integer",
+          "default": 10000
+        },
+        "decoders": {
+          "title": "Decoders",
+          "default": null,
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/DecoderConfig"
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "filters": {
+          "title": "Filters",
+          "default": null,
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/FilterConfig"
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "id_column": {
+          "title": "Id Column",
+          "description": "Column used as row identifier.",
+          "default": null,
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "name": {
+          "title": "Name",
+          "description": "Unique name for this dataloader.",
+          "type": "string"
+        },
+        "path": {
+          "title": "Path",
+          "description": "Glob pattern or path to data files.",
+          "type": "string"
+        },
+        "split": {
+          "default": null,
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SplitConfig"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "storage": {
+          "default": null,
+          "anyOf": [
+            {
+              "$ref": "#/$defs/StorageConfig"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "transform": {
+          "title": "Transform",
+          "default": null,
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/TransformConfig"
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "name",
+        "type",
+        "path"
+      ]
+    },
+    "DataLoadersConfig": {
+      "title": "DataLoadersConfig",
+      "description": "Collection of dataloaders for a job.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "loaders": {
+          "title": "Loaders",
+          "description": "List of dataloader configurations.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DataLoaderConfig"
+          }
+        },
+        "pairs": {
+          "description": "Selection pairs compared by the gap processors (default: every pair).",
+          "default": null,
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PairsConfig"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "storage": {
+          "description": "Default storage config inherited by all loaders.",
+          "default": null,
+          "anyOf": [
+            {
+              "$ref": "#/$defs/StorageConfig"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "loaders"
+      ]
+    },
+    "DecoderConfig": {
+      "title": "DecoderConfig",
+      "description": "A column of the table holding encoded values (bytes) or file paths to decode.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "title": "Type",
+          "description": "What the column holds.",
+          "type": "string",
+          "const": "image"
+        },
+        "column": {
+          "title": "Column",
+          "description": "Column holding bytes or file paths.",
+          "type": "string"
+        },
+        "mode": {
+          "title": "Mode",
+          "description": "Image mode applied for every processor reading the column; L is grey with BT.709 weights.",
+          "default": null,
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "RGB",
+                "L"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "prefix": {
+          "title": "Prefix",
+          "description": "Prepended to each path before it is read.",
+          "default": null,
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "column",
+        "type"
+      ]
+    },
+    "DistanceConfig": {
+      "title": "DistanceConfig",
+      "description": "Distance metric configuration for domain-gap computation. Attributes: metric: Distance metric name (e.g., \"mmd\", \"discriminative\", \"klmvn_diag\"). evaluator: Optional evaluator type for discriminative metrics. k: Number of nearest neighbors (for k-NN based metrics). feature_weights: Per-feature weights for weighted distance computation. kernel_params: Kernel parameters (RBF or Polynomial) for kernel-based metrics. epsilon: Regularization epsilon for numerical stability of covariance-based metrics. klmvn_var_eps: Variance regularization for KL divergence numerical stability.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "epsilon": {
+          "title": "Epsilon",
+          "description": "Regularization epsilon for numerical stability of covariance-based metrics (e.g. FID).",
+          "type": "number",
+          "default": 1e-06,
+          "minimum": 0
+        },
+        "evaluator": {
+          "title": "Evaluator",
+          "description": "Error of the pad classifier: mse (default) or mae.",
+          "default": null,
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "mse",
+                "mae"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "feature_weights": {
+          "title": "Feature Weights",
+          "description": "Per-feature weights for weighted distance computation.",
+          "default": null,
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "number"
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "k": {
+          "title": "K",
+          "description": "Number of nearest neighbors (if applicable).",
+          "default": null,
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "kernel_params": {
+          "title": "Kernel Params",
+          "default": null,
+          "anyOf": [
+            {
+              "$ref": "#/$defs/KernelParamsRbf"
+            },
+            {
+              "$ref": "#/$defs/KernelParamsPoly"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "klmvn_var_eps": {
+          "title": "Klmvn Var Eps",
+          "description": "Variance regularization for klmvn_diag numerical stability (default 0.0). When > 0, source and target variances are replaced by var + klmvn_var_eps * mean(var) before computing KL divergence, preventing blow-up from near-zero variance dimensions.",
+          "type": "number",
+          "default": 0.0,
+          "minimum": 0
+        },
+        "metric": {
+          "title": "Metric",
+          "description": "Distance metric: mmd_linear, mmd_rbf, mmd_poly, cmd, wasserstein_1d, pad, fid or klmvn_diag.",
+          "type": "string",
+          "enum": [
+            "mmd_linear",
+            "mmd_rbf",
+            "mmd_poly",
+            "cmd",
+            "wasserstein_1d",
+            "pad",
+            "fid",
+            "klmvn_diag"
+          ]
+        }
+      },
+      "required": [
+        "metric"
+      ]
+    },
+    "DistributionHistogramConfig": {
+      "title": "DistributionHistogramConfig",
+      "description": "Histogram parameters of the distribution processor. Attributes: bins: Number of equal-width bins of the columns given with ``min`` and ``max``; required when one is, refused when every column gives ``edges``. ranges: One entry per input column: ``{column, min, max}`` or ``{column, edges}``.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "bins": {
+          "title": "Bins",
+          "description": "Number of equal-width bins of the columns given with min and max (same for each of them).",
+          "default": null,
+          "anyOf": [
+            {
+              "type": "integer",
+              "exclusiveMinimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "ranges": {
+          "title": "Ranges",
+          "description": "Bins per input column: a list of {column, min, max} or {column, edges}; columns must equal columns.input.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ColumnRange"
+          },
+          "minItems": 1
+        }
+      },
+      "required": [
+        "ranges"
+      ]
+    },
+    "DistributionProcessorConfig": {
+      "title": "DistributionProcessorConfig",
+      "description": "Configuration of the ``distribution`` processor (histogram reference producer). Computes one histogram per (selection, column) on declared ranges. The histograms are ordinary metrics (``{col}_hist_*``), written to ``metrics.outputs``. Attributes: type: Processor type discriminator (\"distribution\"). columns: Column input configuration (required). histogram: Bins and declared ranges.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "title": "Type",
+          "type": "string",
+          "const": "distribution",
+          "default": "distribution"
+        },
+        "columns": {
+          "description": "Column input configuration (required).",
+          "$ref": "#/$defs/ColumnsConfig"
+        },
+        "histogram": {
+          "description": "Bins and declared per-column ranges.",
+          "$ref": "#/$defs/DistributionHistogramConfig"
+        },
+        "name": {
+          "title": "Name",
+          "description": "Unique processor name.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "columns",
+        "histogram"
+      ]
+    },
+    "DiversityProcessorConfig": {
+      "title": "DiversityProcessorConfig",
+      "description": "Configuration for diversity metric computation. Computes diversity metrics: Simpson, Gini, Shannon entropy, and richness. Attributes: type: Processor type discriminator (\"diversity\"). metrics: List of diversity metrics to compute.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "title": "Type",
+          "type": "string",
+          "const": "diversity",
+          "default": "diversity"
+        },
+        "columns": {
+          "default": null,
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ColumnsConfig"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "metrics": {
+          "title": "Metrics",
+          "description": "Diversity metrics to compute: simpson, gini, shannon, richness.",
+          "type": "array",
+          "default": [
+            "simpson",
+            "gini",
+            "shannon",
+            "richness"
+          ],
+          "items": {
+            "type": "string",
+            "enum": [
+              "simpson",
+              "gini",
+              "shannon",
+              "richness"
+            ]
+          }
+        },
+        "name": {
+          "title": "Name",
+          "description": "Unique processor name.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ]
+    },
+    "DomainGapProcessorConfig": {
+      "title": "DomainGapProcessorConfig",
+      "description": "Configuration for domain-gap (distribution shift) measurement. Measures distribution shift between dataselections from embeddings \u2014 numerical vectors produced by a features processor (e.g. ``features_embeddings``) or read from the data \u2014 using a configured distance metric. Attributes: type: Processor type discriminator (\"domain_gap\"). columns: Column input configuration (required). distance: Distance metric configuration. summary: Embedding summary configuration.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "title": "Type",
+          "type": "string",
+          "const": "domain_gap",
+          "default": "domain_gap"
+        },
+        "columns": {
+          "description": "Column input configuration (required).",
+          "$ref": "#/$defs/ColumnsConfig"
+        },
+        "distance": {
+          "description": "Distance metric configuration.",
+          "$ref": "#/$defs/DistanceConfig"
+        },
+        "name": {
+          "title": "Name",
+          "description": "Unique processor name.",
+          "type": "string"
+        },
+        "summary": {
+          "default": null,
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SummaryConfig"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "name",
+        "columns",
+        "distance"
+      ]
+    },
+    "ErrorsConfig": {
+      "title": "ErrorsConfig",
+      "description": "Aggregate error-handling configuration.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "default": {
+          "title": "Default",
+          "description": "Default error action when no specific policy is set.",
+          "type": "string",
+          "enum": [
+            "silent_fail",
+            "fail_fast"
+          ],
+          "default": "silent_fail"
+        },
+        "images": {
+          "default": null,
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ImageErrorsConfig"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "max_failure_rate": {
+          "title": "Max Failure Rate",
+          "description": "Maximum tolerated failure rate before the job aborts (from 0.0 to 1.0).",
+          "type": "number",
+          "default": 0.05,
+          "minimum": 0,
+          "maximum": 1
+        },
+        "tabular": {
+          "default": null,
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TabularErrorsConfig"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "FeaturesComputeConfig": {
+      "title": "FeaturesComputeConfig",
+      "description": "``features.compute``: seed, threads, device and the flush size of the features output.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "device": {
+          "title": "Device",
+          "description": "Device of the features processors; 'auto' inherits the root.",
+          "default": null,
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "auto",
+                "cpu",
+                "cuda"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "max_memory": {
+          "title": "Max Memory",
+          "description": "Size of generated features held in memory before the features output is flushed.",
+          "default": null,
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "seed": {
+          "title": "Seed",
+          "description": "Random seed of this interface's processors.",
+          "default": null,
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "threads": {
+          "title": "Threads",
+          "description": "CPU thread cap while this interface's processors run.",
+          "default": null,
+          "anyOf": [
+            {
+              "type": "integer",
+              "exclusiveMinimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "FeaturesEmbeddingsProcessorConfig": {
+      "title": "FeaturesEmbeddingsProcessorConfig",
+      "description": "Configuration for neural-network embedding feature extraction. Extracts deep learning embeddings from images using a configured model. Attributes: type: Processor type discriminator (\"features_embeddings\"). model: Neural network model configuration. infer: Inference pre-processing settings.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "title": "Type",
+          "type": "string",
+          "const": "features_embeddings",
+          "default": "features_embeddings"
+        },
+        "columns": {
+          "default": null,
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ColumnsConfig"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "infer": {
+          "$ref": "#/$defs/InferConfig"
+        },
+        "model": {
+          "$ref": "#/$defs/ModelConfig"
+        },
+        "name": {
+          "title": "Name",
+          "description": "Unique processor name.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ]
+    },
+    "FeaturesErrorsConfig": {
+      "title": "FeaturesErrorsConfig",
+      "description": "``features.errors``: the image policies and the failure rate of the features processors.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "default": {
+          "title": "Default",
+          "description": "Action of every image policy left unset.",
+          "default": null,
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "silent_fail",
+                "fail_fast"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "images": {
+          "default": null,
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ImageErrorsConfig"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "max_failure_rate": {
+          "title": "Max Failure Rate",
+          "description": "Maximum share of failed images before the job aborts.",
+          "default": null,
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "FeaturesInterfaceConfig": {
+      "title": "FeaturesInterfaceConfig",
+      "description": "Feature-extraction pipeline configuration.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "compute": {
+          "description": "Compute override for this interface.",
+          "default": null,
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FeaturesComputeConfig"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "errors": {
+          "description": "Error-handling override for this interface.",
+          "default": null,
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FeaturesErrorsConfig"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "outputs": {
+          "default": null,
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FeaturesOutputsConfig"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "processors": {
+          "title": "Processors",
+          "description": "Ordered list of feature processors.",
+          "type": "array",
+          "default": [],
+          "items": {
+            "oneOf": [
+              {
+                "$ref": "#/$defs/ImageFeaturesProcessorConfig"
+              },
+              {
+                "$ref": "#/$defs/FeaturesEmbeddingsProcessorConfig"
+              },
+              {
+                "$ref": "#/$defs/CompletenessProcessorConfig"
+              },
+              {
+                "$ref": "#/$defs/RepresentativenessProcessorConfig"
+              },
+              {
+                "$ref": "#/$defs/DiversityProcessorConfig"
+              },
+              {
+                "$ref": "#/$defs/DistributionProcessorConfig"
+              },
+              {
+                "$ref": "#/$defs/PcaEncoderConfig"
+              },
+              {
+                "$ref": "#/$defs/TextTokensConfig"
+              },
+              {
+                "$ref": "#/$defs/TextHashingConfig"
+              },
+              {
+                "$ref": "#/$defs/TextEmbeddingConfig"
+              },
+              {
+                "$ref": "#/$defs/TsneEncoderConfig"
+              },
+              {
+                "$ref": "#/$defs/DomainGapProcessorConfig"
+              }
+            ],
+            "discriminator": {
+              "mapping": {
+                "completeness": "#/$defs/CompletenessProcessorConfig",
+                "distribution": "#/$defs/DistributionProcessorConfig",
+                "diversity": "#/$defs/DiversityProcessorConfig",
+                "domain_gap": "#/$defs/DomainGapProcessorConfig",
+                "features_embeddings": "#/$defs/FeaturesEmbeddingsProcessorConfig",
+                "image_features": "#/$defs/ImageFeaturesProcessorConfig",
+                "pca": "#/$defs/PcaEncoderConfig",
+                "representativeness": "#/$defs/RepresentativenessProcessorConfig",
+                "text_embedding": "#/$defs/TextEmbeddingConfig",
+                "text_hashing": "#/$defs/TextHashingConfig",
+                "text_tokens": "#/$defs/TextTokensConfig",
+                "tsne": "#/$defs/TsneEncoderConfig"
+              },
+              "propertyName": "type"
+            }
+          }
+        },
+        "storage": {
+          "description": "Storage override for this interface.",
+          "default": null,
+          "anyOf": [
+            {
+              "$ref": "#/$defs/StorageConfig"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "FeaturesOutputsConfig": {
+      "title": "FeaturesOutputsConfig",
+      "description": "Output configuration for computed features.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "exclude": {
+          "title": "Exclude",
+          "description": "Feature columns to exclude (fnmatch patterns supported).",
+          "default": null,
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "include": {
+          "title": "Include",
+          "description": "Feature columns to include (fnmatch patterns supported).",
+          "default": null,
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "path": {
+          "title": "Path",
+          "description": "Destination path for feature output.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path"
+      ]
+    },
+    "FilterConfig": {
+      "title": "FilterConfig",
+      "description": "Row-level filter applied during data loading.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "column": {
+          "title": "Column",
+          "description": "Column name to filter on.",
+          "type": "string"
+        },
+        "values": {
+          "title": "Values",
+          "description": "Value(s) to keep. Rows where column matches are included.",
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "boolean"
+              }
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "integer"
+              }
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "number"
+              }
+            }
+          ]
+        }
+      },
+      "required": [
+        "column",
+        "values"
+      ]
+    },
+    "GapComputeConfig": {
+      "title": "GapComputeConfig",
+      "description": "``gap.compute``: seed and threads.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "seed": {
+          "title": "Seed",
+          "description": "Random seed of this interface's processors.",
+          "default": null,
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "threads": {
+          "title": "Threads",
+          "description": "CPU thread cap while this interface's processors run.",
+          "default": null,
+          "anyOf": [
+            {
+              "type": "integer",
+              "exclusiveMinimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "GapInterfaceConfig": {
+      "title": "GapInterfaceConfig",
+      "description": "Domain-gap computation pipeline configuration.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "compute": {
+          "description": "Compute override for this interface.",
+          "default": null,
+          "anyOf": [
+            {
+              "$ref": "#/$defs/GapComputeConfig"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "outputs": {
+          "default": null,
+          "anyOf": [
+            {
+              "$ref": "#/$defs/GapOutputsConfig"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "processors": {
+          "title": "Processors",
+          "description": "Ordered list of domain-gap processors.",
+          "type": "array",
+          "default": [],
+          "items": {
+            "oneOf": [
+              {
+                "$ref": "#/$defs/ImageFeaturesProcessorConfig"
+              },
+              {
+                "$ref": "#/$defs/FeaturesEmbeddingsProcessorConfig"
+              },
+              {
+                "$ref": "#/$defs/CompletenessProcessorConfig"
+              },
+              {
+                "$ref": "#/$defs/RepresentativenessProcessorConfig"
+              },
+              {
+                "$ref": "#/$defs/DiversityProcessorConfig"
+              },
+              {
+                "$ref": "#/$defs/DistributionProcessorConfig"
+              },
+              {
+                "$ref": "#/$defs/PcaEncoderConfig"
+              },
+              {
+                "$ref": "#/$defs/TextTokensConfig"
+              },
+              {
+                "$ref": "#/$defs/TextHashingConfig"
+              },
+              {
+                "$ref": "#/$defs/TextEmbeddingConfig"
+              },
+              {
+                "$ref": "#/$defs/TsneEncoderConfig"
+              },
+              {
+                "$ref": "#/$defs/DomainGapProcessorConfig"
+              }
+            ],
+            "discriminator": {
+              "mapping": {
+                "completeness": "#/$defs/CompletenessProcessorConfig",
+                "distribution": "#/$defs/DistributionProcessorConfig",
+                "diversity": "#/$defs/DiversityProcessorConfig",
+                "domain_gap": "#/$defs/DomainGapProcessorConfig",
+                "features_embeddings": "#/$defs/FeaturesEmbeddingsProcessorConfig",
+                "image_features": "#/$defs/ImageFeaturesProcessorConfig",
+                "pca": "#/$defs/PcaEncoderConfig",
+                "representativeness": "#/$defs/RepresentativenessProcessorConfig",
+                "text_embedding": "#/$defs/TextEmbeddingConfig",
+                "text_hashing": "#/$defs/TextHashingConfig",
+                "text_tokens": "#/$defs/TextTokensConfig",
+                "tsne": "#/$defs/TsneEncoderConfig"
+              },
+              "propertyName": "type"
+            }
+          }
+        },
+        "storage": {
+          "description": "Storage override for this interface.",
+          "default": null,
+          "anyOf": [
+            {
+              "$ref": "#/$defs/StorageConfig"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "GapOutputsConfig": {
+      "title": "GapOutputsConfig",
+      "description": "Output configuration for domain-gap results.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "pairwise": {
+          "title": "Pairwise",
+          "description": "Include pairwise (delta) results.",
+          "type": "boolean",
+          "default": true
+        },
+        "path": {
+          "title": "Path",
+          "description": "Destination path for domain-gap output.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path"
+      ]
+    },
+    "GrteConfig": {
+      "title": "GrteConfig",
+      "description": "Gini-ratio-threshold-entropy (GRTE) configuration for representativeness. Attributes: threshold: Gini ratio threshold for flagging. scaling_factor: Scaling applied to the Gini ratio (negative inverts).",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "scaling_factor": {
+          "title": "Scaling Factor",
+          "description": "Scaling applied to the Gini ratio.",
+          "type": "number",
+          "default": -2.0
+        },
+        "threshold": {
+          "title": "Threshold",
+          "description": "Gini ratio threshold.",
+          "type": "number",
+          "default": 0.5
+        }
+      }
+    },
+    "HistogramConfig": {
+      "title": "HistogramConfig",
+      "description": "Histogram parameters for feature extraction. Attributes: bins: Number of histogram bins (must be positive).",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "bins": {
+          "title": "Bins",
+          "description": "Number of histogram bins.",
+          "type": "integer",
+          "default": 256,
+          "exclusiveMinimum": 0
+        }
+      }
+    },
+    "HistogramSummaryConfig": {
+      "title": "HistogramSummaryConfig",
+      "description": "Histogram settings for embedding summary statistics. Attributes: dims: Number of dimensions to histogram. bins: Number of bins per dimension (must be positive). range: Histogram range [min, max] per dimension; the default (-3, 3) targets roughly normalised embeddings \u2014 set it to the embeddings' scale, as out-of-range values are clipped.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "bins": {
+          "title": "Bins",
+          "description": "Number of bins per dimension.",
+          "type": "integer",
+          "default": 32,
+          "exclusiveMinimum": 0
+        },
+        "dims": {
+          "title": "Dims",
+          "description": "Number of dimensions to histogram.",
+          "type": "integer",
+          "default": 64,
+          "exclusiveMinimum": 0
+        },
+        "range": {
+          "title": "Range",
+          "description": "Histogram range [min, max]; the default (-3, 3) targets roughly normalised embeddings \u2014 set it to your embeddings' scale.",
+          "type": "array",
+          "default": [
+            -3.0,
+            3.0
+          ],
+          "items": {
+            "type": "number"
+          }
+        }
+      }
+    },
+    "HistogramsConfig": {
+      "title": "HistogramsConfig",
+      "description": "Histogram parameters for representativeness evaluation. Attributes: bins: Number of histogram bins (must be positive).",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "bins": {
+          "title": "Bins",
+          "description": "Number of histogram bins.",
+          "type": "integer",
+          "default": 10,
+          "exclusiveMinimum": 0
+        }
+      }
+    },
+    "ImageErrorsConfig": {
+      "title": "ImageErrorsConfig",
+      "description": "Error-handling policy for image-processing failures.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "on_decode_failure": {
+          "title": "On Decode Failure",
+          "description": "Action when an image cannot be decoded.",
+          "type": "string",
+          "enum": [
+            "silent_fail",
+            "fail_fast"
+          ],
+          "default": "silent_fail"
+        },
+        "on_transform_error": {
+          "title": "On Transform Error",
+          "description": "Action when an image transform fails.",
+          "type": "string",
+          "enum": [
+            "silent_fail",
+            "fail_fast"
+          ],
+          "default": "silent_fail"
+        },
+        "on_unsupported_format": {
+          "title": "On Unsupported Format",
+          "description": "Action on unsupported image format.",
+          "type": "string",
+          "enum": [
+            "silent_fail",
+            "fail_fast"
+          ],
+          "default": "fail_fast"
+        }
+      }
+    },
+    "ImageFeaturesProcessorConfig": {
+      "title": "ImageFeaturesProcessorConfig",
+      "description": "Configuration for low-level image feature extraction. Extracts luminosity, contrast, blur, and entropy features from images. Attributes: type: Processor type discriminator (\"image_features\"). features: List of image features to compute. batch_size: Batch size for image processing. grayscale: Kept for compatibility; images are always converted to grayscale with ``luminosity_weights``. normalize: Whether to normalize pixel values to [0, 1]. laplacian_kernel: Laplacian kernel size for blur detection (\"3x3\" or \"5x5\"). clip_percentiles: Percentile clipping for extreme pixel values, e.g. (1, 99). histogram: Histogram configuration for feature computation. luminosity_weights: Luminosity weights for grayscale conversion. Standard name ('bt601', 'bt709', 'bt2020') or [R, G, B] list/tuple. Defaults to BT.709 when None; applied to every RGB image.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "title": "Type",
+          "type": "string",
+          "const": "image_features",
+          "default": "image_features"
+        },
+        "batch_size": {
+          "title": "Batch Size",
+          "description": "Images decoded at once inside a loader batch (memory only; results unchanged).",
+          "type": "integer",
+          "default": 64,
+          "exclusiveMinimum": 0
+        },
+        "clip_percentiles": {
+          "title": "Clip Percentiles",
+          "description": "Percentile clipping for extreme pixel values, e.g. (1, 99).",
+          "default": null,
+          "anyOf": [
+            {
+              "type": "array",
+              "prefixItems": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "integer"
+                }
+              ],
+              "minItems": 2,
+              "maxItems": 2
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "columns": {
+          "default": null,
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ColumnsConfig"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "features": {
+          "title": "Features",
+          "description": "Image features to compute and write.",
+          "type": "array",
+          "default": [
+            "luminosity",
+            "contrast",
+            "blur",
+            "entropy"
+          ],
+          "items": {
+            "type": "string",
+            "enum": [
+              "luminosity",
+              "contrast",
+              "blur",
+              "entropy"
+            ]
+          },
+          "minItems": 1
+        },
+        "grayscale": {
+          "title": "Grayscale",
+          "description": "Kept for compatibility: images are always converted to grayscale with luminosity_weights.",
+          "type": "boolean",
+          "default": true
+        },
+        "histogram": {
+          "default": null,
+          "anyOf": [
+            {
+              "$ref": "#/$defs/HistogramConfig"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "laplacian_kernel": {
+          "title": "Laplacian Kernel",
+          "description": "Laplacian kernel size for blur detection.",
+          "type": "string",
+          "enum": [
+            "3x3",
+            "5x5"
+          ],
+          "default": "3x3"
+        },
+        "luminosity_weights": {
+          "title": "Luminosity Weights",
+          "description": "Luminosity weights for grayscale conversion. Standard name ('bt601', 'bt709', 'bt2020') or [R, G, B] list. Defaults to BT.709 when None; applied to every RGB image.",
+          "default": null,
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "array",
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "minItems": 3,
+              "maxItems": 3
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "name": {
+          "title": "Name",
+          "description": "Unique processor name.",
+          "type": "string"
+        },
+        "normalize": {
+          "title": "Normalize",
+          "description": "Normalise pixel values to [0, 1].",
+          "type": "boolean",
+          "default": true
+        }
+      },
+      "required": [
+        "name"
+      ]
+    },
+    "InferConfig": {
+      "title": "InferConfig",
+      "description": "Inference pre-processing settings for image embeddings. Attributes: batch_size: Inference batch size. width: Resize width for input images. height: Resize height for input images. norm_mean: Per-channel mean used for normalisation (ImageNet defaults). norm_std: Per-channel std used for normalisation (ImageNet defaults).",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "batch_size": {
+          "title": "Batch Size",
+          "description": "Inference batch size.",
+          "type": "integer",
+          "default": 32,
+          "exclusiveMinimum": 0
+        },
+        "height": {
+          "title": "Height",
+          "description": "Resize height for input images.",
+          "type": "integer",
+          "default": 224,
+          "exclusiveMinimum": 0
+        },
+        "norm_mean": {
+          "title": "Norm Mean",
+          "description": "Per-channel mean used for normalisation.",
+          "type": "array",
+          "default": [
+            0.485,
+            0.456,
+            0.406
+          ],
+          "items": {
+            "type": "number"
+          }
+        },
+        "norm_std": {
+          "title": "Norm Std",
+          "description": "Per-channel std used for normalisation.",
+          "type": "array",
+          "default": [
+            0.229,
+            0.224,
+            0.225
+          ],
+          "items": {
+            "type": "number"
+          }
+        },
+        "width": {
+          "title": "Width",
+          "description": "Resize width for input images.",
+          "type": "integer",
+          "default": 224,
+          "exclusiveMinimum": 0
+        }
+      }
+    },
+    "InterpretationConfig": {
+      "title": "InterpretationConfig",
+      "description": "Human-readable labels for representativeness and diversity results. A label left unset keeps its identifier (the field name). Attributes: follows_distribution: Label when data follows the expected distribution. does_not_follow_distribution: Label when data diverges from expected distribution. high_diversity: Label for high diversity results. low_diversity: Label for low diversity results. high_representativeness: Label for high representativeness results. low_representativeness: Label for low representativeness results.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "does_not_follow_distribution": {
+          "title": "Does Not Follow Distribution",
+          "description": "Label when data diverges.",
+          "type": "string",
+          "default": "does_not_follow_distribution"
+        },
+        "follows_distribution": {
+          "title": "Follows Distribution",
+          "description": "Label when data follows the distribution.",
+          "type": "string",
+          "default": "follows_distribution"
+        },
+        "high_diversity": {
+          "title": "High Diversity",
+          "description": "Label for high diversity.",
+          "type": "string",
+          "default": "high_diversity"
+        },
+        "high_representativeness": {
+          "title": "High Representativeness",
+          "description": "Label for high representativeness.",
+          "type": "string",
+          "default": "high_representativeness"
+        },
+        "low_diversity": {
+          "title": "Low Diversity",
+          "description": "Label for low diversity.",
+          "type": "string",
+          "default": "low_diversity"
+        },
+        "low_representativeness": {
+          "title": "Low Representativeness",
+          "description": "Label for low representativeness.",
+          "type": "string",
+          "default": "low_representativeness"
+        }
+      }
+    },
+    "KernelParamsPoly": {
+      "title": "KernelParamsPoly",
+      "description": "Polynomial kernel parameters for distance metrics. Attributes: degree: Polynomial degree. gamma: Polynomial kernel gamma parameter. coefficient0: Polynomial kernel coefficient offset (constant term).",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "coefficient0": {
+          "title": "Coefficient0",
+          "description": "Polynomial kernel coefficient offset.",
+          "type": "number",
+          "default": 1.0
+        },
+        "degree": {
+          "title": "Degree",
+          "description": "Polynomial degree.",
+          "type": "number",
+          "default": 3.0
+        },
+        "gamma": {
+          "title": "Gamma",
+          "description": "Polynomial kernel gamma.",
+          "type": "number",
+          "default": 1.0
+        }
+      }
+    },
+    "KernelParamsRbf": {
+      "title": "KernelParamsRbf",
+      "description": "RBF (Radial Basis Function) kernel parameters for distance metrics. Attributes: gamma: RBF kernel gamma parameter (inverse kernel width).",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "gamma": {
+          "title": "Gamma",
+          "description": "RBF kernel gamma parameter.",
+          "type": "number",
+          "default": 1.0
+        }
+      }
+    },
+    "KsConfig": {
+      "title": "KsConfig",
+      "description": "Kolmogorov-Smirnov test configuration for representativeness. Attributes: sample_size: Number of samples for KS testing. min_sample_size: Minimum samples required for KS test. sample_divisor: Divisor for automatic sample-size calculation.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "min_sample_size": {
+          "title": "Min Sample Size",
+          "description": "Minimum samples required for KS test.",
+          "type": "integer",
+          "default": 50,
+          "exclusiveMinimum": 0
+        },
+        "sample_divisor": {
+          "title": "Sample Divisor",
+          "description": "Divisor for automatic sample-size calculation.",
+          "type": "integer",
+          "default": 20,
+          "exclusiveMinimum": 0
+        },
+        "sample_size": {
+          "title": "Sample Size",
+          "description": "Number of samples for KS testing.",
+          "type": "integer",
+          "default": 500,
+          "exclusiveMinimum": 0
+        }
+      }
+    },
+    "MetricsComputeConfig": {
+      "title": "MetricsComputeConfig",
+      "description": "``metrics.compute``: seed and threads.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "seed": {
+          "title": "Seed",
+          "description": "Random seed of this interface's processors.",
+          "default": null,
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "threads": {
+          "title": "Threads",
+          "description": "CPU thread cap while this interface's processors run.",
+          "default": null,
+          "anyOf": [
+            {
+              "type": "integer",
+              "exclusiveMinimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "MetricsErrorsConfig": {
+      "title": "MetricsErrorsConfig",
+      "description": "``metrics.errors``: the missing-column policy of the metrics processors.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "default": {
+          "title": "Default",
+          "description": "Action of the policies left unset.",
+          "default": null,
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "silent_fail",
+                "fail_fast"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "tabular": {
+          "default": null,
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MetricsTabularErrorsConfig"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "MetricsInterfaceConfig": {
+      "title": "MetricsInterfaceConfig",
+      "description": "Metric-computation pipeline configuration.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "compute": {
+          "description": "Compute override for this interface.",
+          "default": null,
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MetricsComputeConfig"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "errors": {
+          "description": "Error-handling override for this interface.",
+          "default": null,
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MetricsErrorsConfig"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "outputs": {
+          "default": null,
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MetricsOutputsConfig"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "processors": {
+          "title": "Processors",
+          "description": "Ordered list of metric processors.",
+          "type": "array",
+          "default": [],
+          "items": {
+            "oneOf": [
+              {
+                "$ref": "#/$defs/ImageFeaturesProcessorConfig"
+              },
+              {
+                "$ref": "#/$defs/FeaturesEmbeddingsProcessorConfig"
+              },
+              {
+                "$ref": "#/$defs/CompletenessProcessorConfig"
+              },
+              {
+                "$ref": "#/$defs/RepresentativenessProcessorConfig"
+              },
+              {
+                "$ref": "#/$defs/DiversityProcessorConfig"
+              },
+              {
+                "$ref": "#/$defs/DistributionProcessorConfig"
+              },
+              {
+                "$ref": "#/$defs/PcaEncoderConfig"
+              },
+              {
+                "$ref": "#/$defs/TextTokensConfig"
+              },
+              {
+                "$ref": "#/$defs/TextHashingConfig"
+              },
+              {
+                "$ref": "#/$defs/TextEmbeddingConfig"
+              },
+              {
+                "$ref": "#/$defs/TsneEncoderConfig"
+              },
+              {
+                "$ref": "#/$defs/DomainGapProcessorConfig"
+              }
+            ],
+            "discriminator": {
+              "mapping": {
+                "completeness": "#/$defs/CompletenessProcessorConfig",
+                "distribution": "#/$defs/DistributionProcessorConfig",
+                "diversity": "#/$defs/DiversityProcessorConfig",
+                "domain_gap": "#/$defs/DomainGapProcessorConfig",
+                "features_embeddings": "#/$defs/FeaturesEmbeddingsProcessorConfig",
+                "image_features": "#/$defs/ImageFeaturesProcessorConfig",
+                "pca": "#/$defs/PcaEncoderConfig",
+                "representativeness": "#/$defs/RepresentativenessProcessorConfig",
+                "text_embedding": "#/$defs/TextEmbeddingConfig",
+                "text_hashing": "#/$defs/TextHashingConfig",
+                "text_tokens": "#/$defs/TextTokensConfig",
+                "tsne": "#/$defs/TsneEncoderConfig"
+              },
+              "propertyName": "type"
+            }
+          }
+        },
+        "storage": {
+          "description": "Storage override for this interface.",
+          "default": null,
+          "anyOf": [
+            {
+              "$ref": "#/$defs/StorageConfig"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "MetricsOutputsConfig": {
+      "title": "MetricsOutputsConfig",
+      "description": "Output configuration for computed metrics.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "title": "Path",
+          "description": "Destination path for metrics output.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path"
+      ]
+    },
+    "MetricsTabularErrorsConfig": {
+      "title": "MetricsTabularErrorsConfig",
+      "description": "``metrics.errors.tabular``: the missing-column policy of the metrics processors.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "on_missing_column": {
+          "title": "On Missing Column",
+          "description": "Action when an input column is not in the data.",
+          "default": null,
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "silent_fail",
+                "fail_fast"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "ModelConfig": {
+      "title": "ModelConfig",
+      "description": "Neural network model configuration for embedding extraction. Attributes: arch: Model architecture name (e.g., \"resnet18\", \"resnet50\"). n_layer_feature: Layer index (negative for reverse) or list of layer names for feature extraction. Default -2 (second to last layer). device: Device for model inference (\"auto\", \"cpu\", \"cuda\").",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "arch": {
+          "title": "Arch",
+          "description": "Model architecture name.",
+          "type": "string",
+          "default": "resnet18"
+        },
+        "device": {
+          "title": "Device",
+          "description": "Device for model inference.",
+          "type": "string",
+          "enum": [
+            "auto",
+            "cpu",
+            "cuda"
+          ],
+          "default": "auto"
+        },
+        "n_layer_feature": {
+          "title": "N Layer Feature",
+          "description": "Layer index or list of layer names for feature extraction.",
+          "default": -2,
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          ]
+        }
+      }
+    },
+    "PairsConfig": {
+      "title": "PairsConfig",
+      "description": "The selection pairs compared by the gap processors.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "exclude": {
+          "title": "Exclude",
+          "description": "Pairs removed from include: one or two selection names or patterns each.",
+          "default": null,
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "include": {
+          "title": "Include",
+          "description": "Pairs to compare: one or two selection names or patterns each. Omitted: every pair.",
+          "default": null,
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "PcaEncoderConfig": {
+      "title": "PcaEncoderConfig",
+      "description": "Configuration of the ``pca`` encoder (features). Projects the input rows on principal components given inline. The input is several scalar numeric columns, stacked in the order of ``columns.input``, or one Embedding column. The output column is the processor's name. Attributes: type: Processor type discriminator (\"pca\"). columns: The input column names (no pattern). encoder: The inline parameters.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "title": "Type",
+          "type": "string",
+          "const": "pca",
+          "default": "pca"
+        },
+        "columns": {
+          "description": "Scalar numeric columns, in the order of encoder.mean, or one Embedding column.",
+          "$ref": "#/$defs/ColumnsConfig"
+        },
+        "encoder": {
+          "description": "The inline PCA parameters.",
+          "$ref": "#/$defs/PcaParametersConfig"
+        },
+        "name": {
+          "title": "Name",
+          "description": "Unique processor name.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "columns",
+        "encoder"
+      ]
+    },
+    "PcaParametersConfig": {
+      "title": "PcaParametersConfig",
+      "description": "Inline parameters of the ``pca`` encoder (``encoder:``). With D input values per row and k kept components, the output is ``((x - mean) / scale) @ components.T``, divided by ``sqrt(explained_variance)`` per component with ``whiten``. Attributes: mean: D values subtracted from each row. scale: D values (> 0) dividing each centred row; absent: 1. components: k rows of D values, the principal components. whiten: Divide each component by ``sqrt(explained_variance)``. explained_variance: k values (> 0), required with ``whiten``.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "components": {
+          "title": "Components",
+          "description": "k rows of D values: the principal components.",
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "minItems": 1
+        },
+        "explained_variance": {
+          "title": "Explained Variance",
+          "description": "k values (> 0), one per component; required with whiten.",
+          "default": null,
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "number"
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "mean": {
+          "title": "Mean",
+          "description": "D values subtracted from each row.",
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 1
+        },
+        "scale": {
+          "title": "Scale",
+          "description": "D values (> 0) dividing each centred row; absent: no scaling.",
+          "default": null,
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "number"
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "whiten": {
+          "title": "Whiten",
+          "description": "Divide each component by sqrt(explained_variance).",
+          "type": "boolean",
+          "default": false
+        }
+      },
+      "required": [
+        "mean",
+        "components"
+      ]
+    },
+    "ReferenceHistogramConfig": {
+      "title": "ReferenceHistogramConfig",
+      "description": "One reference histogram of ``distribution: custom``, copied from a ``distribution`` processor output. Attributes: column: Input column the histogram describes. edges: Bin edges, copied from ``{column}_hist_edges``. counts: Bin counts, copied from ``{column}_hist_counts``.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "column": {
+          "title": "Column",
+          "description": "Input column the histogram describes.",
+          "type": "string",
+          "minLength": 1
+        },
+        "counts": {
+          "title": "Counts",
+          "description": "Bin counts, one fewer than the edges; copied from the distribution output ({column}_hist_counts).",
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "edges": {
+          "title": "Edges",
+          "description": "Bin edges, increasing; copied from the distribution output ({column}_hist_edges).",
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 2
+        }
+      },
+      "required": [
+        "column",
+        "edges",
+        "counts"
+      ]
+    },
+    "RepresentativenessProcessorConfig": {
+      "title": "RepresentativenessProcessorConfig",
+      "description": "Configuration for representativeness evaluation against a reference distribution. Evaluates how well a dataset represents a target distribution using multiple statistical metrics. Attributes: type: Processor type discriminator (\"representativeness\"). metrics: List of representativeness metrics to compute. alpha: Significance level for statistical tests. epsilon: Small constant to avoid division by zero. distribution: Expected reference distribution (\"normal\", \"uniform\", or \"custom\" for reference histograms copied from a ``distribution`` processor output). interpretation: Human-readable labels for results. histogram: Histogram configuration for evaluation. shannon: Shannon entropy threshold configuration. grte: GRTE configuration. ks: Kolmogorov-Smirnov test configuration.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "title": "Type",
+          "type": "string",
+          "const": "representativeness",
+          "default": "representativeness"
+        },
+        "alpha": {
+          "title": "Alpha",
+          "description": "Significance level for statistical tests.",
+          "type": "number",
+          "default": 0.05
+        },
+        "columns": {
+          "default": null,
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ColumnsConfig"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "distribution": {
+          "title": "Distribution",
+          "description": "Expected reference distribution: normal, uniform, or custom (reference histograms copied from the output of a 'distribution' processor).",
+          "type": "string",
+          "enum": [
+            "normal",
+            "uniform",
+            "custom"
+          ],
+          "default": "normal"
+        },
+        "distribution_params": {
+          "title": "Distribution Params",
+          "description": "Per-column explicit distribution parameters for 'user_provided' strategy. Example: [{'column': 'col1', 'mean': 0.0, 'std': 1.0}]",
+          "default": null,
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/ColumnDistributionParams"
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "epsilon": {
+          "title": "Epsilon",
+          "description": "Small constant to avoid division by zero.",
+          "type": "number",
+          "default": 1e-09,
+          "exclusiveMinimum": 0
+        },
+        "expected_counts_method": {
+          "title": "Expected Counts Method",
+          "description": "Method for computing expected bin counts. 'cdf' \u2014 exact expected counts via CDF (deterministic). 'monte_carlo' \u2014 Monte Carlo sampling via RNG (stochastic).",
+          "type": "string",
+          "enum": [
+            "cdf",
+            "monte_carlo"
+          ],
+          "default": "cdf"
+        },
+        "grte": {
+          "default": null,
+          "anyOf": [
+            {
+              "$ref": "#/$defs/GrteConfig"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "histogram": {
+          "default": null,
+          "anyOf": [
+            {
+              "$ref": "#/$defs/HistogramsConfig"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "interpretation": {
+          "default": null,
+          "anyOf": [
+            {
+              "$ref": "#/$defs/InterpretationConfig"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "ks": {
+          "default": null,
+          "anyOf": [
+            {
+              "$ref": "#/$defs/KsConfig"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "mean_std_estimation": {
+          "title": "Mean Std Estimation",
+          "description": "How distribution parameters (mean/std for normal, min/max for uniform) are estimated. 'from_first_batch' \u2014 estimate from the first batch and reuse (consistent with bin edges). 'per_batch' \u2014 each batch is compared with the target around its own parameters (shared bins; a drift of the mean across batches is not detected). 'user_provided' \u2014 use explicit parameters from distribution_params. 'from_all_data' \u2014 estimate from the full dataset (not implemented yet: rejected at startup).",
+          "type": "string",
+          "enum": [
+            "from_first_batch",
+            "per_batch",
+            "from_all_data",
+            "user_provided"
+          ],
+          "default": "from_first_batch"
+        },
+        "metrics": {
+          "title": "Metrics",
+          "description": "Representativeness metrics to compute: chi-square, grte, kolmogorov-smirnov, shannon-entropy (default: all four; with custom, chi-square, grte and shannon-entropy).",
+          "type": "array",
+          "default": [
+            "chi-square",
+            "grte",
+            "kolmogorov-smirnov",
+            "shannon-entropy"
+          ],
+          "items": {
+            "type": "string",
+            "enum": [
+              "chi-square",
+              "grte",
+              "kolmogorov-smirnov",
+              "shannon-entropy"
+            ]
+          }
+        },
+        "name": {
+          "title": "Name",
+          "description": "Unique processor name.",
+          "type": "string"
+        },
+        "reference": {
+          "title": "Reference",
+          "description": "Reference histograms of distribution: custom, one per input column, as [{column, edges, counts}] copied from the output of a 'distribution' processor. Required with custom, not allowed otherwise.",
+          "default": null,
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/ReferenceHistogramConfig"
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "shannon": {
+          "default": null,
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ShannonConfig"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "name"
+      ]
+    },
+    "RetryConfig": {
+      "title": "RetryConfig",
+      "description": "Retry policy for storage operations.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "max_attempts": {
+          "title": "Max Attempts",
+          "description": "Maximum number of retry attempts.",
+          "type": "integer",
+          "default": 3,
+          "exclusiveMinimum": 0
+        },
+        "mode": {
+          "title": "Mode",
+          "description": "Retry mode: 'default' uses exponential backoff, 'standard' uses fixed intervals.",
+          "type": "string",
+          "enum": [
+            "default",
+            "standard"
+          ],
+          "default": "standard"
+        }
+      }
+    },
+    "ShannonConfig": {
+      "title": "ShannonConfig",
+      "description": "Shannon-entropy threshold configuration for representativeness. Attributes: threshold: Entropy of the observed counts above which a column is labelled high diversity.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "threshold": {
+          "title": "Threshold",
+          "description": "Entropy (natural log) of the observed counts above which the label is 'high_diversity'; the entropy is at most ln(bins), 2.30 for 10 bins.",
+          "type": "number",
+          "default": 2.0
+        }
+      }
+    },
+    "SplitConfig": {
+      "title": "SplitConfig",
+      "description": "How to split data into named groups (e.g. train / test).",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "by": {
+          "title": "By",
+          "description": "Column used to determine the split group.",
+          "type": "string"
+        },
+        "exclude": {
+          "title": "Exclude",
+          "description": "Split-group values to exclude (fnmatch patterns supported).",
+          "default": null,
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "values": {
+          "title": "Values",
+          "description": "Explicit list of split-group values to materialise. Auto-discovered if None.",
+          "default": null,
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "by"
+      ]
+    },
+    "StorageConfig": {
+      "title": "StorageConfig",
+      "description": "Remote or local storage configuration.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "title": "Type",
+          "description": "Storage backend type.",
+          "type": "string",
+          "enum": [
+            "s3",
+            "local"
+          ]
+        },
+        "access_key": {
+          "title": "Access Key",
+          "description": "AWS access key ID.",
+          "default": null,
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "anonymous": {
+          "title": "Anonymous",
+          "description": "Use anonymous (unsigned) requests.",
+          "type": "boolean",
+          "default": false
+        },
+        "bucket": {
+          "title": "Bucket",
+          "description": "S3 bucket name (required when type='s3').",
+          "default": null,
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "checksum_validation": {
+          "title": "Checksum Validation",
+          "description": "Controls S3 checksum validation behaviour.",
+          "type": "string",
+          "enum": [
+            "when_required",
+            "always",
+            "never"
+          ],
+          "default": "when_required"
+        },
+        "connect_timeout": {
+          "title": "Connect Timeout",
+          "description": "Connection timeout in seconds.",
+          "default": null,
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "endpoint": {
+          "title": "Endpoint",
+          "description": "Custom S3 endpoint URL.",
+          "default": null,
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "external_id": {
+          "title": "External Id",
+          "description": "External ID for role assumption.",
+          "default": null,
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "load_frequency": {
+          "title": "Load Frequency",
+          "description": "Frequency (seconds) to refresh credentials / role.",
+          "type": "integer",
+          "default": 900,
+          "exclusiveMinimum": 0
+        },
+        "proxy_options": {
+          "title": "Proxy Options",
+          "description": "Proxy configuration as a dict or URL string.",
+          "default": null,
+          "anyOf": [
+            {
+              "type": "object",
+              "additionalProperties": true
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "region": {
+          "title": "Region",
+          "description": "AWS region (e.g. 'us-east-1').",
+          "default": null,
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "request_timeout": {
+          "title": "Request Timeout",
+          "description": "Request timeout in seconds.",
+          "default": null,
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "retry": {
+          "default": null,
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RetryConfig"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "role_arn": {
+          "title": "Role Arn",
+          "description": "ARN of IAM role to assume.",
+          "default": null,
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "scheme": {
+          "title": "Scheme",
+          "description": "URI scheme (e.g. 'https').",
+          "default": null,
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "secret_key": {
+          "title": "Secret Key",
+          "description": "AWS secret access key.",
+          "default": null,
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "session_name": {
+          "title": "Session Name",
+          "description": "Name for the assumed role session.",
+          "default": null,
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "session_token": {
+          "title": "Session Token",
+          "description": "AWS session token.",
+          "default": null,
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "tls_ca_file_path": {
+          "title": "Tls Ca File Path",
+          "description": "Path to a custom TLS CA bundle.",
+          "default": null,
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "type"
+      ]
+    },
+    "SummaryConfig": {
+      "title": "SummaryConfig",
+      "description": "Embedding summary configuration for domain-gap computation. Attributes: collect_sum_outer: Collect sum-of-outer-products for covariance estimation. store_embeddings: Store full embedding vectors in output. histogram: Histogram configuration for embedding summaries.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "collect_sum_outer": {
+          "title": "Collect Sum Outer",
+          "description": "Collect sum-of-outer-products for covariance estimation.",
+          "default": null,
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "histogram": {
+          "default": null,
+          "anyOf": [
+            {
+              "$ref": "#/$defs/HistogramSummaryConfig"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "store_embeddings": {
+          "title": "Store Embeddings",
+          "description": "Store full embedding vectors.",
+          "default": null,
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "TabularErrorsConfig": {
+      "title": "TabularErrorsConfig",
+      "description": "Error-handling policy for tabular-data failures.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "on_file_not_found": {
+          "title": "On File Not Found",
+          "description": "Action when a data file is not found.",
+          "type": "string",
+          "enum": [
+            "silent_fail",
+            "fail_fast"
+          ],
+          "default": "fail_fast"
+        },
+        "on_missing_column": {
+          "title": "On Missing Column",
+          "description": "Action when a required column is missing.",
+          "type": "string",
+          "enum": [
+            "silent_fail",
+            "fail_fast"
+          ],
+          "default": "fail_fast"
+        }
+      }
+    },
+    "TextEmbeddingConfig": {
+      "title": "TextEmbeddingConfig",
+      "description": "Configuration of the ``text_embedding`` encoder (features, ``dqm-ml-pytorch``). Turns each text of one string column into the sentence embedding of a built-in model, downloaded at a pinned commit on first use. The prompt, the revision and the width are fixed per model. The output column is the processor's name. Attributes: type: Processor type discriminator (\"text_embedding\"). columns: Exactly one text input column. model: A model of ``TEXT_EMBEDDING_MODELS``.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "title": "Type",
+          "type": "string",
+          "const": "text_embedding",
+          "default": "text_embedding"
+        },
+        "columns": {
+          "description": "Exactly one text input column.",
+          "$ref": "#/$defs/ColumnsConfig"
+        },
+        "model": {
+          "title": "Model",
+          "description": "The sentence-embedding model: antoinelouis/french-me5-small.",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "description": "Unique processor name.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "columns",
+        "model"
+      ]
+    },
+    "TextHashingConfig": {
+      "title": "TextHashingConfig",
+      "description": "Configuration of the ``text_hashing`` encoder (features). Applies scikit-learn's ``HashingVectorizer`` to one string column, with the keys below (scikit-learn's names and defaults) and scikit-learn's defaults for the rest. The output column is the processor's name. Attributes: type: Processor type discriminator (\"text_hashing\"). columns: Exactly one text input column. n_features: Number of columns of the output vector. analyzer: Whether the features are word n-grams or character n-grams. ngram_range: Lower and upper bound of the n-gram lengths. norm: Norm used to normalise each row, or None. alternate_sign: Whether a hash-dependent sign is applied to each feature. lowercase: Whether the texts are lowercased before tokenizing. binary: Whether every non-zero count is set to 1.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "title": "Type",
+          "type": "string",
+          "const": "text_hashing",
+          "default": "text_hashing"
+        },
+        "alternate_sign": {
+          "title": "Alternate Sign",
+          "description": "When true, an alternating sign is added to the features to approximately conserve the inner product in the hashed space even for small n_features.",
+          "type": "boolean",
+          "default": true
+        },
+        "analyzer": {
+          "title": "Analyzer",
+          "description": "Whether the feature should be made of word or character n-grams; char_wb creates character n-grams only from text inside word boundaries.",
+          "type": "string",
+          "enum": [
+            "word",
+            "char",
+            "char_wb"
+          ],
+          "default": "word"
+        },
+        "binary": {
+          "title": "Binary",
+          "description": "If true, all non-zero counts are set to 1 (before the normalization).",
+          "type": "boolean",
+          "default": false
+        },
+        "columns": {
+          "description": "Exactly one text input column.",
+          "$ref": "#/$defs/ColumnsConfig"
+        },
+        "lowercase": {
+          "title": "Lowercase",
+          "description": "Convert all characters to lowercase before tokenizing.",
+          "type": "boolean",
+          "default": true
+        },
+        "n_features": {
+          "title": "N Features",
+          "description": "The number of features (columns) in the output vector.",
+          "type": "integer",
+          "exclusiveMinimum": 0
+        },
+        "name": {
+          "title": "Name",
+          "description": "Unique processor name.",
+          "type": "string"
+        },
+        "ngram_range": {
+          "title": "Ngram Range",
+          "description": "The lower and upper boundary of the range of n-values for the n-grams to be extracted.",
+          "type": "array",
+          "default": [
+            1,
+            1
+          ],
+          "prefixItems": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "integer"
+            }
+          ],
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "norm": {
+          "title": "Norm",
+          "description": "Norm used to normalize term vectors; null for no normalization.",
+          "default": "l2",
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "l1",
+                "l2"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "name",
+        "columns",
+        "n_features"
+      ]
+    },
+    "TextTokensConfig": {
+      "title": "TextTokensConfig",
+      "description": "Configuration of the ``text_tokens`` encoder (features). Turns each text of one string column into weighted token counts over the whole vocabulary of a Hugging Face tokenizer: one dimension per token id. The output column is the processor's name. Attributes: type: Processor type discriminator (\"text_tokens\"). columns: Exactly one text input column. tokenizer: A built-in tokenizer name, or the path of a ``tokenizer.json`` file. mode: Weighting of the per-text token counts.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "title": "Type",
+          "type": "string",
+          "const": "text_tokens",
+          "default": "text_tokens"
+        },
+        "columns": {
+          "description": "Exactly one text input column.",
+          "$ref": "#/$defs/ColumnsConfig"
+        },
+        "mode": {
+          "title": "Mode",
+          "description": "frequency: share of each token in the text; sqrt_frequency: its square root; counts: raw.",
+          "type": "string",
+          "enum": [
+            "frequency",
+            "sqrt_frequency",
+            "counts"
+          ],
+          "default": "frequency"
+        },
+        "name": {
+          "title": "Name",
+          "description": "Unique processor name.",
+          "type": "string"
+        },
+        "tokenizer": {
+          "title": "Tokenizer",
+          "description": "A built-in tokenizer (bert-base-uncased, bert-base-multilingual-cased, camembert-base), downloaded at a pinned commit on first use, or the path of a Hugging Face tokenizer.json file.",
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "name",
+        "columns",
+        "tokenizer"
+      ]
+    },
+    "TransformConfig": {
+      "title": "TransformConfig",
+      "description": "Column type-casting transformation.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "column": {
+          "title": "Column",
+          "description": "Column name to transform.",
+          "type": "string"
+        },
+        "in_place": {
+          "title": "In Place",
+          "description": "Overwrite the original column in place.",
+          "type": "boolean",
+          "default": false
+        },
+        "to_type": {
+          "description": "Target data type.",
+          "$ref": "#/$defs/TransformType"
+        }
+      },
+      "required": [
+        "column",
+        "to_type"
+      ]
+    },
+    "TransformType": {
+      "title": "TransformType",
+      "description": "Target data type for column transformations.",
+      "type": "string",
+      "enum": [
+        "int32",
+        "int64",
+        "float32",
+        "float64",
+        "bool",
+        "str",
+        "categorical"
+      ]
+    },
+    "TsneEncoderConfig": {
+      "title": "TsneEncoderConfig",
+      "description": "Configuration of the ``tsne`` encoder (features). Places each input row on a t-SNE map built by the user with openTSNE and pickled, and emits its map coordinates. The input is several scalar numeric columns, in the order of the map's columns, or one Embedding column. The output column is the processor's name. Attributes: type: Processor type discriminator (\"tsne\"). columns: The input column names (no pattern). encoder: The map file. transform: Placement settings (openTSNE's ``transform`` arguments).",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "title": "Type",
+          "type": "string",
+          "const": "tsne",
+          "default": "tsne"
+        },
+        "columns": {
+          "description": "Scalar numeric columns, in the order of the map's columns, or one Embedding column.",
+          "$ref": "#/$defs/ColumnsConfig"
+        },
+        "encoder": {
+          "description": "The t-SNE map file.",
+          "$ref": "#/$defs/TsneMapConfig"
+        },
+        "name": {
+          "title": "Name",
+          "description": "Unique processor name.",
+          "type": "string"
+        },
+        "transform": {
+          "$ref": "#/$defs/TsneTransformConfig"
+        }
+      },
+      "required": [
+        "name",
+        "columns",
+        "encoder"
+      ]
+    },
+    "TsneMapConfig": {
+      "title": "TsneMapConfig",
+      "description": "The t-SNE map of the ``tsne`` encoder (``encoder:``). Attributes: path: Pickle (or joblib dump) of an ``openTSNE.TSNEEmbedding`` built by the user. Loading a pickle runs code: load only maps you built or trust.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "title": "Path",
+          "description": "Pickle or joblib dump of an openTSNE TSNEEmbedding; load only maps you built or trust.",
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "path"
+      ]
+    },
+    "TsneTransformConfig": {
+      "title": "TsneTransformConfig",
+      "description": "How the ``tsne`` encoder places new rows on the map (openTSNE's ``transform``). Attributes: perplexity: Neighbors of each new row among the reference rows. k: Reference neighbors used for the starting position. n_iter: Optimization iterations. learning_rate: Gradient-descent step. early_exaggeration_iter: Iterations with exaggerated attraction.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "early_exaggeration_iter": {
+          "title": "Early Exaggeration Iter",
+          "description": "Iterations with exaggerated attraction.",
+          "type": "integer",
+          "default": 0,
+          "minimum": 0
+        },
+        "k": {
+          "title": "K",
+          "description": "Reference neighbors used for the starting position.",
+          "type": "integer",
+          "default": 25,
+          "minimum": 1
+        },
+        "learning_rate": {
+          "title": "Learning Rate",
+          "description": "Gradient-descent step.",
+          "type": "number",
+          "default": 0.1,
+          "exclusiveMinimum": 0.0
+        },
+        "n_iter": {
+          "title": "N Iter",
+          "description": "Optimization iterations.",
+          "type": "integer",
+          "default": 250,
+          "minimum": 1
+        },
+        "perplexity": {
+          "title": "Perplexity",
+          "description": "Neighbors of each new row among the reference rows.",
+          "type": "number",
+          "default": 5.0,
+          "exclusiveMinimum": 0.0
+        }
+      }
+    }
+  }
+}

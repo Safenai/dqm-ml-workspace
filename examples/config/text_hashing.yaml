@@ -1,0 +1,51 @@
+# yaml-language-server: $schema=../../docs/schema/config.json
+## Text hashing — compare the words and word pairs of the splits
+##
+## Hashes the words and pairs of words of every report into a fixed-width
+## vector (scikit-learn's HashingVectorizer, no vocabulary to build), then
+## measures the domain gap between the splits with `mmd_linear`. The `val`
+## split uses words the training reports never use: its gap to `train` is
+## larger than `test`'s.
+##
+## Like text_tokens, the gap compares words, not meaning (see
+## docs/metrics/text_hashing.md). The output column is named after the
+## processor (`report_hash`).
+##
+## Usage:
+##     dqm-ml process -p examples/config/text_hashing.yaml
+##
+## Requires dqm-ml-encoders (pip install "dqm-ml[encoders]").
+
+---
+
+dataloaders:
+  loaders:
+    - name: reports
+      type: parquet
+      path: examples/data/texts.parquet
+      id_column: report_id
+      batch_size: 500
+      split:
+        by: split
+        values: [train, test, val]
+
+features:
+  processors:
+    - name: report_hash
+      type: text_hashing
+      columns:
+        input: [report_text]
+      n_features: 4096                              # required: the width of the vector
+      analyzer: word                                # word | char | char_wb
+      ngram_range: [1, 2]                           # words and pairs of words
+
+gap:
+  outputs:
+    path: examples/outputs/text_hashing_gap.parquet
+  processors:
+    - name: gap_mmd_linear
+      type: domain_gap
+      columns:
+        input: [report_hash]
+      distance:
+        metric: mmd_linear
