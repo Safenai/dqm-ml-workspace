@@ -1,0 +1,45 @@
+# yaml-language-server: $schema=../../docs/schema/config.json
+## t-SNE — place every row on a map built beforehand
+##
+## Places every row of every split on an openTSNE map built on 1,000
+## training rows (examples/data/tsne_map.pkl, written by
+## examples/script/generate_data.py). Each row is placed independently of
+## the others: half of the `val` rows come from a cluster absent from the
+## training rows and land away from the training clusters.
+##
+## The input is the 16-wide `embedding` column, the width of the rows the
+## map was built on. To build your own map, see docs/metrics/tsne.md.
+##
+## The features files hold `embedding_map` (x, y as a 2-wide float32
+## vector, named after the processor), and `sample_id` and `class_name`
+## for coloring the points in a viewer.
+##
+## Usage:
+##     dqm-ml process -p examples/config/tsne_apply.yaml
+##
+## Requires dqm-ml-encoders (pip install "dqm-ml[encoders]"). Loading a
+## pickle runs code: load only maps you built or trust.
+
+---
+
+dataloaders:
+  loaders:
+    - name: data
+      type: parquet
+      path: examples/data/embeddings.parquet
+      id_column: sample_id
+      split:
+        by: split
+        values: [train, test, val]
+
+features:
+  outputs:
+    path: examples/outputs/tsne_apply_{}-{}.parquet
+    include: [sample_id, class_name]
+  processors:
+    - name: embedding_map
+      type: tsne
+      columns:
+        input: [embedding]
+      encoder:
+        path: examples/data/tsne_map.pkl

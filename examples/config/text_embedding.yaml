@@ -1,0 +1,49 @@
+# yaml-language-server: $schema=../../docs/schema/config.json
+## Text embedding — compare what the reports say
+##
+## Embeds every report with a pretrained sentence model
+## (antoinelouis/french-me5-small, 384 values per report), then measures the
+## domain gap between the splits with `mmd_rbf`. Unlike text_tokens and
+## text_hashing, the embedding places reports that say the same thing in
+## other words close together: the gap follows the topics, not the wording
+## (see docs/metrics/text_embedding.md). The output column is named after
+## the processor (`report_meaning`).
+##
+## Usage:
+##     dqm-ml process -p examples/config/text_embedding.yaml
+##
+## Requires dqm-ml-pytorch (pip install "dqm-ml[pytorch]"). The first run
+## downloads the model (about 140 MB) into the Hugging Face cache
+## (HF_HOME, ~/.cache/huggingface by default); later runs read the cache.
+
+---
+
+dataloaders:
+  loaders:
+    - name: reports
+      type: parquet
+      path: examples/data/texts.parquet
+      id_column: report_id
+      batch_size: 500
+      split:
+        by: split
+        values: [train, test, val]
+
+features:
+  processors:
+    - name: report_meaning
+      type: text_embedding
+      columns:
+        input: [report_text]
+      model: antoinelouis/french-me5-small
+
+gap:
+  outputs:
+    path: examples/outputs/text_embedding_gap.parquet
+  processors:
+    - name: gap_mmd_rbf
+      type: domain_gap
+      columns:
+        input: [report_meaning]
+      distance:
+        metric: mmd_rbf
