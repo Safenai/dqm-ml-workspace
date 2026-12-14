@@ -33,6 +33,10 @@ jobs:
     environment: release
     permissions:
       id-token: write
+    # Named once for the six publish steps: the script requires it, so no
+    # step can publish to the wrong index.
+    env:
+      PUBLISH_URL: https://upload.pypi.org/legacy/
     steps:
       - uses: actions/checkout@v4
         with:
@@ -60,19 +64,19 @@ jobs:
           uv build packages/dqm-ml
 
       - name: Publish dqm-ml-core
-        run: uv publish dist/dqm_ml_core-*
+        run: bash .github/scripts/publish-tolerantly.sh 'dist/dqm_ml_core-*' "$PUBLISH_URL"
 
       - name: Publish dqm-ml-encoders
-        run: uv publish dist/dqm_ml_encoders-*
+        run: bash .github/scripts/publish-tolerantly.sh 'dist/dqm_ml_encoders-*' "$PUBLISH_URL"
 
       - name: Publish dqm-ml-images
-        run: uv publish dist/dqm_ml_images-*
+        run: bash .github/scripts/publish-tolerantly.sh 'dist/dqm_ml_images-*' "$PUBLISH_URL"
 
       - name: Publish dqm-ml-job
-        run: uv publish dist/dqm_ml_job-*
+        run: bash .github/scripts/publish-tolerantly.sh 'dist/dqm_ml_job-*' "$PUBLISH_URL"
 
       - name: Publish dqm-ml-pytorch
-        run: uv publish dist/dqm_ml_pytorch-*
+        run: bash .github/scripts/publish-tolerantly.sh 'dist/dqm_ml_pytorch-*' "$PUBLISH_URL"
 
       - name: Publish dqm-ml
-        run: uv publish dist/dqm_ml-*
+        run: bash .github/scripts/publish-tolerantly.sh 'dist/dqm_ml-*' "$PUBLISH_URL"
