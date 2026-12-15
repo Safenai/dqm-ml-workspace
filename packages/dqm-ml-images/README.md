@@ -245,5 +245,5 @@ pip install dqm-ml-job dqm-ml-core dqm-ml-images dqm-ml-pytorch
 
 ## See Also
 
-- [Visual Features Documentation](https://safenai.github.io/dqm-ml-workspace/docs/metrics/visual_features/)
-- [Configuration Guide](https://safenai.github.io/dqm-ml-workspace/docs/configuration/)
+- [Visual Features Documentation](https://safenai.github.io/dqm-ml-workspace/metrics/visual_features.html)
+- [Configuration Guide](https://safenai.github.io/dqm-ml-workspace/configuration/overview.html)

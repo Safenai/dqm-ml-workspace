@@ -247,6 +247,6 @@ pip install dqm-ml-job dqm-ml-core dqm-ml-images dqm-ml-pytorch
 
 ## See Also
 
-- [Formal and Core Concepts](https://safenai.github.io/dqm-ml-workspace/docs/formal_concepts.md) for definitions of **Sample**, **Metric**, **Data Selection**, **Batch**, and related terminology.
-- [Metrics Documentation](https://safenai.github.io/dqm-ml-workspace/docs/metrics/)
-- [API Reference](https://safenai.github.io/dqm-ml-workspace/reference/)
+- [Formal and Core Concepts](https://safenai.github.io/dqm-ml-workspace/formal_concepts.html) for definitions of **Sample**, **Metric**, **Data Selection**, **Batch**, and related terminology.
+- [Metrics Documentation](https://safenai.github.io/dqm-ml-workspace/metrics.html)
+- [API Reference](https://safenai.github.io/dqm-ml-workspace/reference/dqm_ml_core/index.html)

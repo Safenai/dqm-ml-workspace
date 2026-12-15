@@ -162,7 +162,7 @@ dataloaders:
 
 ## See Also
 
-- [Formal and Core Concepts](https://safenai.github.io/dqm-ml-workspace/docs/formal_concepts.md) for definitions of **Processor**, **Metric**, **Feature**, and related terminology.
+- [Formal and Core Concepts](https://safenai.github.io/dqm-ml-workspace/formal_concepts.html) for definitions of **Processor**, **Metric**, **Feature**, and related terminology.
 - [Documentation](https://safenai.github.io/dqm-ml-workspace/)
-- [Metrics Guide](https://safenai.github.io/dqm-ml-workspace/docs/metrics/)
-- [Configuration Guide](https://safenai.github.io/dqm-ml-workspace/docs/configuration/)
+- [Metrics Guide](https://safenai.github.io/dqm-ml-workspace/metrics.html)
+- [Configuration Guide](https://safenai.github.io/dqm-ml-workspace/configuration/overview.html)

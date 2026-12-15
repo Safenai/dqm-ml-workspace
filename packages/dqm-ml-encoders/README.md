@@ -1,7 +1,7 @@
 # DQM-ML Encoders
 
 Encoders for DQM-ML V2: features processors that turn columns or texts into
-vectors, for a [Domain Gap](https://irt-systemx.github.io/dqm-ml/metrics/domain_gap/)
+vectors, for a [Domain Gap](https://safenai.github.io/dqm-ml-workspace/metrics/domain_gap.html)
 or for viewing. dqm-ml fits nothing: the PCA parameters, the t-SNE map and
 the tokenizer come from you, so that every run is compared in the same space.
 
@@ -56,9 +56,9 @@ gap:
     - {name: gap, type: domain_gap, columns: {input: [project]}, distance: {metric: mmd_linear}}
 ```
 
-See the [PCA](https://irt-systemx.github.io/dqm-ml/metrics/pca/),
-[t-SNE](https://irt-systemx.github.io/dqm-ml/metrics/tsne/),
-[Text Tokens](https://irt-systemx.github.io/dqm-ml/metrics/text_tokens/) and
-[Text Hashing](https://irt-systemx.github.io/dqm-ml/metrics/text_hashing/)
+See the [PCA](https://safenai.github.io/dqm-ml-workspace/metrics/pca.html),
+[t-SNE](https://safenai.github.io/dqm-ml-workspace/metrics/tsne.html),
+[Text Tokens](https://safenai.github.io/dqm-ml-workspace/metrics/text_tokens.html) and
+[Text Hashing](https://safenai.github.io/dqm-ml-workspace/metrics/text_hashing.html)
 encoder pages for every key. Sentence embeddings of texts
 (`text_embedding`) need PyTorch: they are in `dqm-ml-pytorch`.

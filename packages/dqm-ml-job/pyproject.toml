@@ -25,9 +25,9 @@ classifiers = [
 ]
 
 [project.urls]
-Homepage = "https://irt-systemx.github.io/dqm-ml"
-Documentation = "https://irt-systemx.github.io/dqm-ml"
-Repository = "https://github.com/IRT-SystemX/dqm-ml"
+Homepage = "https://safenai.github.io/dqm-ml-workspace/"
+Documentation = "https://safenai.github.io/dqm-ml-workspace/"
+Repository = "https://github.com/Safenai/dqm-ml-workspace"
 
 [project.entry-points."dqm_ml.dataloaders"]
 parquet = "dqm_ml_job.dataloaders:ParquetDataLoader"

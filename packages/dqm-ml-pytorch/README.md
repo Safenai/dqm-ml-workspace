@@ -154,7 +154,7 @@ features:
       model: antoinelouis/french-me5-small
 ```
 
-See the [Text Embedding encoder](https://irt-systemx.github.io/dqm-ml/metrics/text_embedding/) page.
+See the [Text Embedding encoder](https://safenai.github.io/dqm-ml-workspace/metrics/text_embedding.html) page.
 
 ## Gap Processors
 
@@ -414,6 +414,6 @@ pip install dqm-ml-job dqm-ml-core dqm-ml-images dqm-ml-pytorch
 
 ## See Also
 
-- [Formal and Core Concepts](https://safenai.github.io/dqm-ml-workspace/docs/formal_concepts.md) for definitions of **Domain Gap**, **Embedding**, **Metric**, and related terminology.
-- [Domain Gap Documentation](https://safenai.github.io/dqm-ml-workspace/docs/metrics/domain_gap/)
-- [Configuration Guide](https://safenai.github.io/dqm-ml-workspace/docs/configuration/)
+- [Formal and Core Concepts](https://safenai.github.io/dqm-ml-workspace/formal_concepts.html) for definitions of **Domain Gap**, **Embedding**, **Metric**, and related terminology.
+- [Domain Gap Documentation](https://safenai.github.io/dqm-ml-workspace/metrics/domain_gap.html)
+- [Configuration Guide](https://safenai.github.io/dqm-ml-workspace/configuration/overview.html)

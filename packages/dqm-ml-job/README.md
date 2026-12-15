@@ -270,6 +270,6 @@ csv = "my_package.outputwriters:CsvOutputWriter"
 
 ## See Also
 
-- [Formal and Core Concepts](https://safenai.github.io/dqm-ml-workspace/docs/formal_concepts.md) for definitions of **Data Selection**, **Processor**, **Batch**, and related terminology.
-- [Configuration Guide](https://safenai.github.io/dqm-ml-workspace/docs/configuration/)
-- [Architecture Documentation](https://safenai.github.io/dqm-ml-workspace/docs/dqm-ml-v2/)
+- [Formal and Core Concepts](https://safenai.github.io/dqm-ml-workspace/formal_concepts.html) for definitions of **Data Selection**, **Processor**, **Batch**, and related terminology.
+- [Configuration Guide](https://safenai.github.io/dqm-ml-workspace/configuration/overview.html)
+- [Architecture Documentation](https://safenai.github.io/dqm-ml-workspace/dqm-ml-v2.html)

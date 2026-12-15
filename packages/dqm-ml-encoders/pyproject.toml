@@ -3,7 +3,7 @@ name = "dqm-ml-encoders"
 dynamic = ["dependencies", "version"]
 description = "Encoders for dqm-ml: PCA, t-SNE and text encoders"
 authors = [
-  {name = "SafenAI", email="support@safenai.io"}, 
+  {name = "Safenai", email="support@safenai.io"}, 
 ]
 
 license ="Apache-2.0"
@@ -25,9 +25,9 @@ classifiers = [
 ]
 
 [project.urls]
-Homepage = "https://irt-systemx.github.io/dqm-ml"
-Documentation = "https://irt-systemx.github.io/dqm-ml"
-Repository = "https://github.com/IRT-SystemX/dqm-ml"
+Homepage = "https://safenai.github.io/dqm-ml-workspace/"
+Documentation = "https://safenai.github.io/dqm-ml-workspace/"
+Repository = "https://github.com/Safenai/dqm-ml-workspace"
 
 
 # Encoders (type: pca, text_hashing, text_tokens, tsne)

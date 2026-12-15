@@ -111,6 +111,7 @@ plugins:
   - api-autonav:
       modules: [
         "packages/dqm-ml-core/src/dqm_ml_core/",
+        "packages/dqm-ml-encoders/src/dqm_ml_encoders/",
         "packages/dqm-ml-images/src/dqm_ml_images/",
         "packages/dqm-ml-job/src/dqm_ml_job/",
         "packages/dqm-ml-pytorch/src/dqm_ml_pytorch/",
@@ -132,11 +133,11 @@ watch:
   - "packages/dqm-ml-pytorch/src/dqm_ml_pytorch/"
   - "docs"
 site_name: DQM-ML V2
-copyright: Copyright &copy; SafenAI
+copyright: Copyright &copy; Safenai
 # GitHub Specific Configuration.
 repo_name: dqm-ml-workspace
 repo_url: https://github.com/Safenai/dqm-ml-workspace
-edit_uri: edit/main/docs/user_guide/docs/
+edit_uri: edit/main/docs/
 nav:
   - Home: index.md
   - Concepts: formal_concepts.md
