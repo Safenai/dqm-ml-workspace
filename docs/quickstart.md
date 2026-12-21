@@ -42,11 +42,11 @@ Here's a complete example below:
 
 **1. Create a data file (`data.csv`):**
 ```csv
-name,age,score
-Alice,25,0.9
-Bob,30,0.8
-,35,0.7
-Diana,,0.6
+id,name,age,score
+1,Alice,25,0.9
+2,Bob,30,0.8
+3,,35,0.7
+4,Diana,,0.6
 ```
 
 **2. Create a config file (`config.yaml`):**
@@ -65,6 +65,7 @@ dataloaders:
     - name: my_data
       type: csv
       path: data.csv
+      id_column: id
 ```
 
 **3. Run the pipeline:**

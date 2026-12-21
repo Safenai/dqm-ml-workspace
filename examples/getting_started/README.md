@@ -27,6 +27,7 @@ dqm-ml process -p config.yaml
 ### Data Description
 
 The `data.csv` file contains:
+- `id`: row identifier (the loader's `id_column`)
 - `name`: String column with 1 null value (row 3)
 - `age`: Numeric column with 1 null value (Diana)
 - `score`: Numeric column with no null value

@@ -716,6 +716,7 @@ dataloaders:
     - name: source
       type: parquet
       path: data/source.parquet
+      id_column: id
 
 features:
   processors:

@@ -113,6 +113,7 @@ dataloaders:
     - name: images
       type: parquet
       path: test_images.parquet   # ← generated file
+      id_column: sample_id
       batch_size: 32
 
 features:
@@ -258,6 +259,7 @@ dataloaders:
     - name: animals
       type: parquet
       path: test_images.parquet   # ← same file
+      id_column: sample_id
       batch_size: 32
       split:
         by: class_name  # auto-discover: cat, dog, bird, car

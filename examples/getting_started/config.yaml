@@ -12,3 +12,4 @@ dataloaders:
     - name: my_data
       type: csv
       path: data.csv
+      id_column: id

@@ -50,6 +50,7 @@ dataloaders:
     - name: my_data
       type: parquet
       path: data/train.parquet
+      id_column: id
 ```
 
 ## Dependencies

@@ -77,6 +77,7 @@ dataloaders:
     - name: train
       type: parquet
       path: data/train.parquet
+      id_column: id
 ```
 
 ### Representativeness Example
@@ -96,6 +97,7 @@ dataloaders:
     - name: train
       type: parquet
       path: data/train.parquet
+      id_column: id
 ```
 
 ### Domain Gap Example
@@ -115,9 +117,11 @@ dataloaders:
     - name: source
       type: parquet
       path: data/source.parquet
+      id_column: id
     - name: target
       type: parquet
       path: data/target.parquet
+      id_column: id
 ```
 
 ### Image Features Example
@@ -135,6 +139,7 @@ dataloaders:
     - name: images
       type: parquet
       path: data/images.parquet
+      id_column: id
 ```
 
 ### Multiple Metrics Example
@@ -157,6 +162,7 @@ dataloaders:
     - name: train
       type: parquet
       path: data/train.parquet
+      id_column: id
 ```
 
 ## See Also

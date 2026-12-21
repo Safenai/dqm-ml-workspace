@@ -35,7 +35,9 @@ feature = rng.normal(0, 1, n)
 # Diversity: categorical with 5 imbalanced classes
 categories = rng.choice(["A", "B", "C", "D", "E"], n, p=[0.4, 0.25, 0.15, 0.12, 0.08])
 
-table = pa.table({"col_a": col_a, "col_b": col_b, "feature": feature, "category": categories})
+table = pa.table(
+    {"sample_id": np.arange(n), "col_a": col_a, "col_b": col_b, "feature": feature, "category": categories}
+)
 pq.write_table(table, "data/core_metrics.parquet")
 print(f"Generated {n} rows -> data/core_metrics.parquet")
 ```
@@ -124,6 +126,7 @@ dataloaders:
     - name: core_data
       type: parquet
       path: data/core_metrics.parquet
+      id_column: sample_id
       batch_size: 500
 
 metrics:

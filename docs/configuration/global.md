@@ -30,22 +30,22 @@ Without any of them, files are local. To read local data next to an S3 root
 storage:
   type: s3                              # or local
   bucket: datasets                      # required when type=s3
-  # Auth — choose one strategy
+  # Auth — choose one strategy: keys (shown), anonymous, or a role to assume
   access_key: AKIAIOSFODNN7EXAMPLE
   secret_key: wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY
-  session_token: <token>                # temporary credentials
-  anonymous: false                      # anonymous access
-  role_arn: arn:aws:iam::123456789012:role/MyRole
-  session_name: dqm-ml                  # session name for role assumption
-  external_id: <external_id>
-  load_frequency: 900                   # credential reload frequency (seconds)
+  # session_token: FwoGZXIvYXdzEXAMPLE  # temporary credentials, with the keys
+  # anonymous: true                     # anonymous access, without keys
+  # role_arn: arn:aws:iam::123456789012:role/MyRole   # role to assume, without keys
+  # session_name: dqm-ml                # session name for role assumption
+  # external_id: my-external-id
+  # load_frequency: 900                 # credential reload frequency (seconds)
   # Connection
   region: us-east-1
   endpoint: https://s3.amazonaws.com    # S3-compatible endpoint
   request_timeout: 60                   # seconds
   connect_timeout: 5                    # seconds
   scheme: https
-  proxy_options: <url>
+  proxy_options: http://proxy.example.com:3128
   tls_ca_file_path: /path/to/ca.pem
   # Retry
   retry:

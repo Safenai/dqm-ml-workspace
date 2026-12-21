@@ -82,6 +82,7 @@ loaders:
   - name: train_data
     type: parquet
     path: "data/train.parquet"
+    id_column: id
 ```
 
 → Creates 1 selection: `train_data`
@@ -93,6 +94,7 @@ loaders:
   - name: wildlife
     type: parquet
     path: "data/images.parquet"
+    id_column: id
     filters:
       - column: animal           # boolean column — keep only rows where animal=True
         values: [True]
@@ -109,6 +111,7 @@ loaders:
   - name: by_class
     type: parquet
     path: "data/images.parquet"
+    id_column: id
     split:
       by: class                   # column to split on
       values: [cat, dog, bird]    # create one selection per value (wildcards supported)
@@ -126,6 +129,7 @@ loaders:
   - name: wildlife
     type: parquet
     path: "data/images.parquet"
+    id_column: id
     filters:
       - column: animal
         values: [True]
@@ -155,12 +159,14 @@ dataloaders:
     - name: animals
       type: parquet
       path: animals.parquet
+      id_column: id
       split:
         by: source
         values: [studio, outdoor, zoo]   # animals_studio, animals_outdoor, animals_zoo
     - name: kitti
       type: parquet
       path: kitti.parquet                # kitti
+      id_column: id
   pairs:
     include:
       - [animals_studio, animals_outdoor]
@@ -214,6 +220,7 @@ loaders:
   - name: source_dataset
     type: parquet
     path: "data/images.parquet"
+    id_column: id
     decoders:
       - column: image_path
         type: image
@@ -256,6 +263,7 @@ loaders:
   - name: data
     type: parquet
     path: "data/dataset.parquet"
+    id_column: id
     transform:
       - column: age
         to_type: float32          # cast int → float32

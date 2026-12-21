@@ -35,7 +35,7 @@ for _ in range(5):
     img.save(buf, format="PNG")
     images.append(buf.getvalue())
 
-table = pa.table({"image_bytes": images})
+table = pa.table({"sample_id": np.arange(len(images)), "image_bytes": images})
 pq.write_table(table, "data/images.parquet")
 print(f"Generated {len(images)} images -> data/images.parquet")
 ```
@@ -97,6 +97,7 @@ dataloaders:
     - name: images
       type: parquet
       path: data/images.parquet
+      id_column: sample_id
       batch_size: 100
 
 features:
