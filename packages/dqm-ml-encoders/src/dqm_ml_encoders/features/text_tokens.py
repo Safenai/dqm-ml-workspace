@@ -92,6 +92,7 @@ def weigh(counts: np.ndarray, mode: str, tf: str = "counts", idf: np.ndarray | N
         shares: np.ndarray = np.divide(counts, totals, out=np.zeros_like(counts), where=totals > 0)
         return np.sqrt(shares) if mode == "sqrt_frequency" else shares
     transform = tf if mode == "tfidf" else mode
+    weighted: np.ndarray
     if transform == "log1p":
         weighted = np.log1p(counts)
     elif transform == "binary":

@@ -108,7 +108,7 @@ def _list_matrix(owner: str, column: str, array: pa.Array, names: Sequence[Any] 
     child = array.flatten()
     value_nulls = np.asarray(child.is_null().to_numpy(zero_copy_only=False), dtype=bool).reshape(len(array), width)
     values = np.asarray(child.fill_null(0).to_numpy(zero_copy_only=False), dtype=np.float64).reshape(len(array), width)
-    _bad_rows(owner, column, values, value_nulls.any(axis=1))
+    _bad_rows(owner, column, values, np.asarray(value_nulls.any(axis=1), dtype=bool))
     return values
 
 
