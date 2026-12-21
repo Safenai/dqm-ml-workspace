@@ -13,7 +13,18 @@ errors:      # what happens on failures? (4.3)
 
 ### 4.1 Storage
 
-Configure the storage platform for datasets and outputs:
+Configure the storage platform for datasets and outputs. The root `storage`
+is the default of every part of the job:
+
+- a loader reads its data through its own `storage`, else
+  `dataloaders.storage`, else the root `storage`
+  (see [Data Loaders](data_selection.md#31-data-loaders));
+- an interface writes its outputs through its own `storage`, else the root
+  `storage` (see [Interfaces](interfaces.md)).
+
+Without any of them, files are local. To read local data next to an S3 root
+`storage`, set `storage: {type: local}` on the loaders (or on `dataloaders`).
+
 
 ```yaml
 storage:

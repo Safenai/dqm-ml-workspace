@@ -6,7 +6,7 @@ The `dataloaders` section defines one or more data sources. Each data source pro
 
 ```yaml
 dataloaders:
-  # Global config for all loaders (optional, see Global Configuration)
+  # Storage of every loader without its own (optional, overrides the root storage)
   storage:
     type: local                    # or s3
 
@@ -24,7 +24,9 @@ dataloaders:
 Both loader types read their data file, and the image files listed in it
 (see [3.3](#33-decoders)), through the loader's `storage`:
 with an `s3` storage, `path` and the image paths are relative to the bucket.
-Without a `storage`, they are local paths.
+A loader without its own `storage` uses `dataloaders.storage`, else the root
+`storage` (see [Storage](global.md#41-storage)); without any of them, they are
+local paths.
 
 `id_column` names the column that identifies each row: the features output
 always holds it, so its rows can be joined back to the input rows. The

@@ -27,7 +27,8 @@ class LoaderFiles:
 
         Args:
             storage: The loader's ``storage`` block (already resolved against
-                ``dataloaders.storage``), or None for local files.
+                ``dataloaders.storage``, then the root ``storage``), or None
+                for local files.
         """
         self.storage_config = StorageConfig.model_validate(storage) if storage else None
         self.filesystem: Any = None

@@ -171,7 +171,9 @@ def _init_dataloaders(validated: JobConfig, compute: ComputeConfig) -> dict[str,
     """
     dataloaders_registry = PluginLoadedRegistry.get_dataloaders_registry()
     dataloader_dicts = [loader.model_dump(by_alias=True) for loader in validated.dataloaders.loaders]
-    dl_storage = validated.dataloaders.storage.model_dump(by_alias=True) if validated.dataloaders.storage else None
+    # A loader without its own storage reads through dataloaders.storage, else the root storage.
+    default_storage = validated.dataloaders.storage or validated.storage
+    dl_storage = default_storage.model_dump(by_alias=True) if default_storage else None
     for dl in dataloader_dicts:
         if not dl.get("id_column"):
             warn_no_id_column(dl["name"])
