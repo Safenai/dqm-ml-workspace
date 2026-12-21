@@ -142,11 +142,20 @@ class TestDistributionConfig:
         cfg = DistributionProcessorConfig.model_validate({"name": "d", **_config(histogram={"ranges": ranges})})
         assert cfg.histogram.column_edges()["income"] == [0.0, 5.0, 10.0]
 
+    def test_column_bins_override_the_default(self) -> None:
+        """A range with its own ``bins`` is cut into that many bins; the others take ``histogram.bins``."""
+        ranges = [{"column": "age", "min": 0.0, "max": 100.0, "bins": 4}, _RANGES[1]]
+        values = {"name": "d", **_config(histogram={"bins": 10, "ranges": ranges})}
+        cfg = DistributionProcessorConfig.model_validate(values)
+        edges = cfg.histogram.column_edges()
+        assert edges["age"] == [0.0, 25.0, 50.0, 75.0, 100.0]
+        np.testing.assert_array_equal(edges["income"], np.linspace(0.0, 10.0, 11))
+
     def test_bins_refused_with_edges_only(self) -> None:
         """``histogram.bins`` is refused when every column gives edges: it would be read by none."""
         ranges = [{"column": "age", "edges": _AGE_EDGES}, {"column": "income", "edges": [0.0, 5.0, 10.0]}]
         values = {"name": "d", **_config(histogram={"bins": 10, "ranges": ranges})}
-        with pytest.raises(ValidationError, match="every column gives 'edges': remove it"):
+        with pytest.raises(ValidationError, match=r"every column gives 'edges' or its own 'bins' .*: remove it"):
             DistributionProcessorConfig.model_validate(values)
 
     def test_bins_required_with_a_range(self) -> None:
@@ -165,6 +174,7 @@ class TestDistributionConfig:
             ({"column": "age", "edges": [0.0, 60.0, 12.0]}, "needs strictly increasing 'edges'"),
             ({"column": "age", "edges": [0.0, 12.0, 12.0]}, "needs strictly increasing 'edges'"),
             ({"column": "age", "edges": [0.0, float("inf")]}, "needs finite 'edges'"),
+            ({"column": "age", "edges": [0.0, 10.0], "bins": 2}, "gives both 'edges' and 'bins'"),
         ],
     )
     def test_invalid_column_bins(self, entry: dict[str, Any], message: str) -> None:

@@ -790,10 +790,12 @@ class ColumnRange(BaseModel):
     Attributes:
         column: Column name (must be one of ``columns.input``).
         min: Lower edge of the first bin; with ``max``, the range is cut into
-            ``histogram.bins`` equal-width bins.
+            ``bins`` (or ``histogram.bins``) equal-width bins.
         max: Upper edge of the last bin (must be greater than ``min``).
+        bins: Number of equal-width bins of this column's range; overrides
+            ``histogram.bins`` for this column (not with ``edges``).
         edges: Explicit bin edges, finite and strictly increasing (at least
-            2 values, so at least one bin); replaces ``min`` and ``max``.
+            2 values, so at least one bin); replaces ``min``, ``max`` and ``bins``.
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -805,6 +807,11 @@ class ColumnRange(BaseModel):
     max: float | None = Field(
         default=None, description="Upper edge of the last bin (must be greater than min; not with edges)."
     )
+    bins: int | None = Field(
+        default=None,
+        gt=0,
+        description="Number of equal-width bins of this column's range (overrides histogram.bins; not with edges).",
+    )
     edges: list[float] | None = Field(
         default=None,
         description="Explicit bin edges, finite and strictly increasing, at least 2 values (instead of min and max).",
@@ -812,12 +819,17 @@ class ColumnRange(BaseModel):
 
     @model_validator(mode="after")
     def _validate_range(self) -> "ColumnRange":
-        """Require either finite ``min < max`` or finite, strictly increasing ``edges``."""
+        """Require either finite ``min < max`` (optional ``bins``) or finite, strictly increasing ``edges``."""
         has_bounds = self.min is not None or self.max is not None
         if self.edges is not None:
             if has_bounds:
                 raise ValueError(
                     f"histogram.ranges: column '{self.column}' gives both 'edges' and 'min'/'max': keep one"
+                )
+            if self.bins is not None:
+                raise ValueError(
+                    f"histogram.ranges: column '{self.column}' gives both 'edges' and 'bins': "
+                    "the edges already fix the bins, remove 'bins'"
                 )
             return self._validate_edges(self.edges)
         if self.min is None or self.max is None:
@@ -849,9 +861,11 @@ class DistributionHistogramConfig(BaseModel):
     """Histogram parameters of the distribution processor.
 
     Attributes:
-        bins: Number of equal-width bins of the columns given with ``min`` and
-            ``max``; required when one is, refused when every column gives ``edges``.
-        ranges: One entry per input column: ``{column, min, max}`` or ``{column, edges}``.
+        bins: Default number of equal-width bins of the columns given with ``min``
+            and ``max``; required when one of them has no ``bins`` of its own,
+            refused when no column reads it.
+        ranges: One entry per input column: ``{column, min, max}`` (optional
+            ``bins``) or ``{column, edges}``.
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -859,12 +873,13 @@ class DistributionHistogramConfig(BaseModel):
     bins: int | None = Field(
         default=None,
         gt=0,
-        description="Number of equal-width bins of the columns given with min and max (same for each of them).",
+        description="Default number of equal-width bins of the columns given with min and max but without bins.",
     )
     ranges: list[ColumnRange] = Field(
         min_length=1,
         description=(
-            "Bins per input column: a list of {column, min, max} or {column, edges}; columns must equal columns.input."
+            "Bins per input column: a list of {column, min, max} (optional bins) or {column, edges}; "
+            "columns must equal columns.input."
         ),
     )
 
@@ -875,13 +890,15 @@ class DistributionHistogramConfig(BaseModel):
         duplicates = sorted({c for c in columns if columns.count(c) > 1})
         if duplicates:
             raise ValueError(f"histogram.ranges: duplicate column(s) {duplicates}")
-        with_bounds = [r.column for r in self.ranges if r.edges is None]
-        if with_bounds and self.bins is None:
-            raise ValueError(f"histogram.bins is required: column(s) {with_bounds} give 'min' and 'max'")
-        if not with_bounds and self.bins is not None:
+        default_bins = [r.column for r in self.ranges if r.edges is None and r.bins is None]
+        if default_bins and self.bins is None:
             raise ValueError(
-                "histogram.bins is only read for columns given with 'min' and 'max'; "
-                "every column gives 'edges': remove it"
+                f"histogram.bins is required: column(s) {default_bins} give 'min' and 'max' without their own 'bins'"
+            )
+        if not default_bins and self.bins is not None:
+            raise ValueError(
+                "histogram.bins is only read for columns given with 'min' and 'max' without their own 'bins'; "
+                f"every column gives 'edges' or its own 'bins' ({self.range_columns()}): remove it"
             )
         return self
 
@@ -890,7 +907,9 @@ class DistributionHistogramConfig(BaseModel):
         return [r.column for r in self.ranges]
 
     def column_edges(self) -> dict[str, list[float]]:
-        """Return the bin edges of each declared column: its ``edges``, or ``bins`` equal-width bins of its range.
+        """Return the bin edges of each declared column: its ``edges``, or equal-width bins of its range.
+
+        The number of equal-width bins is the column's own ``bins``, else ``histogram.bins``.
 
         Equal-width edges are computed as ``numpy.linspace`` does (``min + i * step``, last edge exactly ``max``).
         """
@@ -898,9 +917,11 @@ class DistributionHistogramConfig(BaseModel):
         for r in self.ranges:
             if r.edges is not None:
                 edges[r.column] = list(r.edges)
-            elif r.min is not None and r.max is not None and self.bins is not None:
-                step = (r.max - r.min) / self.bins
-                edges[r.column] = [r.min + i * step for i in range(self.bins)] + [r.max]
+            elif r.min is not None and r.max is not None:
+                bins = r.bins if r.bins is not None else self.bins
+                if bins is not None:
+                    step = (r.max - r.min) / bins
+                    edges[r.column] = [r.min + i * step for i in range(bins)] + [r.max]
         return edges
 
 

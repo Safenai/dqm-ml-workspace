@@ -22,7 +22,7 @@ flowchart LR
 ```
 
 1. **Run 1.** The `distribution` processor counts each column on its
-   declared bins (`bins` equal-width bins between `min` and `max`, or explicit
+   declared bins (equal-width bins between `min` and `max`, or explicit
    `edges`), and the job writes the histograms to `metrics.outputs`.
 2. **Copy.** Print the edges and counts of each column with the script of
    [Getting the values](representativeness.md#getting-the-values), and paste
@@ -75,17 +75,31 @@ something (age groups, thresholds, operating limits) or for skewed data:
             max: 200000
 ```
 
+Columns rarely need the same resolution. A column given with `min` and `max`
+can set its own number of bins; the others keep `histogram.bins`:
+
+```yaml
+      histogram:
+        bins: 10                                       # default of the min/max columns
+        ranges:
+          - {column: brightness, min: 0.0, max: 1.0}   # 10 bins
+          - {column: width, min: 0, max: 4096, bins: 64}
+          - {column: contrast, edges: [0.0, 0.2, 0.6, 1.0]}
+```
+
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
 | `columns.input` | list[string] | — (required) | Columns to describe. Wildcards are allowed; they are resolved on the first batch of each selection |
-| `histogram.bins` | int | — | Number of equal-width bins of the columns given with `min` and `max`. Required when one column is; refused when every column gives `edges` |
-| `histogram.ranges` | list | — (required) | One entry per input column: `column` names the input column described, then either `min` and `max` (the range is cut into `histogram.bins` equal-width bins, `min < max`) or `edges` (the bin edges, written in the configuration: at least 2 values, finite and strictly increasing). Its columns must equal `columns.input` |
+| `histogram.bins` | int | — | Default number of equal-width bins of the columns given with `min` and `max`. Required when one of them has no `bins` of its own; refused when no column reads it (every column gives `edges` or its own `bins`) |
+| `histogram.ranges` | list | — (required) | One entry per input column: `column` names the input column described, then either `min` and `max` (the range is cut into equal-width bins, `min < max`: the entry's own `bins` if given, an integer > 0, else `histogram.bins`) or `edges` (the bin edges, written in the configuration: at least 2 values, finite and strictly increasing). Its columns must equal `columns.input` |
 
 Validation rules:
 
 - The columns of `histogram.ranges` must be **exactly** the input columns. A
   missing or extra range is a configuration error that lists both sides.
 - A column gives either `min` and `max` or `edges`, never both; a column may appear only once.
+- `bins` in an entry is only for `min` and `max`: with `edges` it is an error (the edges already fix the bins).
+- `histogram.bins` is required when a `min`/`max` column has no `bins` of its own, and refused when no column reads it.
 - `min` and `max` must be finite with `min < max`.
 - `edges` needs at least 2 values (one bin), all finite and strictly increasing.
 - `metrics.outputs.path` must be set, since that is where the histograms go.
@@ -112,7 +126,7 @@ input column:
 | Column | Type | Description |
 |--------|------|-------------|
 | `{column}_count` | int64 | Number of valid numeric values counted (nulls and non-numeric values are ignored), clipped values included |
-| `{column}_hist_edges` | list[float64] | Bin edges: the declared `edges`, or `bins + 1` equal-width edges |
+| `{column}_hist_edges` | list[float64] | Bin edges: the declared `edges`, or `bins + 1` equal-width edges (the column's `bins`, else `histogram.bins`) |
 | `{column}_hist_counts` | list[int64] | Count per bin, clipped values included; sums to `{column}_count` |
 | `{column}_hist_proportions` | list[float64] | Share of the values in each bin (counts divided by `{column}_count`), summing to 1; null when the column has no valid value |
 | `{column}_hist_underflow` | int64 | Values below the first edge (counted in the first bin) |

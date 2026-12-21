@@ -166,21 +166,22 @@ metrics:
       columns:
         input: ["age", "income"]
       histogram:
-        bins: 20                          # equal-width bins of the columns given with min and max
+        bins: 20                          # default equal-width bins of the columns given with min and max
         ranges:                           # one entry per input column, no more, no less
           - column: age                   # bins given as edges: 4 age groups
             edges: [0, 12, 18, 60, 100]
           - column: income                # bins given as a range: 20 equal-width bins
             min: 0
             max: 200000
+          # - {column: width, min: 0, max: 4096, bins: 64}   # a range with its own number of bins
 ```
 
 Parameters:
 
 | Parameter | Default | Description |
 |-----------|---------|-------------|
-| `histogram.bins` | — | Number of equal-width bins of the columns given with `min` and `max`; required when one is, refused when every column gives `edges` |
-| `histogram.ranges` | — (required) | One entry per input column: `column` names the input column described, then either `min` and `max` (the range is cut into `histogram.bins` equal-width bins, `min < max`) or `edges` (the bin edges, written in the configuration: at least 2 values, finite and strictly increasing). Its columns must equal `columns.input` |
+| `histogram.bins` | — | Default number of equal-width bins of the columns given with `min` and `max`; required when one of them has no `bins` of its own, refused when no column reads it (every column gives `edges` or its own `bins`) |
+| `histogram.ranges` | — (required) | One entry per input column: `column` names the input column described, then either `min` and `max` (the range is cut into equal-width bins, `min < max`: the entry's own `bins` if given, an integer > 0, else `histogram.bins`; not with `edges`) or `edges` (the bin edges, written in the configuration: at least 2 values, finite and strictly increasing). Its columns must equal `columns.input` |
 
 Values outside the declared bins are counted in the first or last bin and
 reported as underflow/overflow, with a warning.

@@ -720,11 +720,16 @@ metrics.processors[distribution].columns.rename[].to:
 metrics.processors[distribution].columns.suffix:
 - tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
 metrics.processors[distribution].histogram.bins:
+- tests/unit/job/test_distribution_bins.py::test_entry_bins_override_the_default
 - tests/unit/core/test_distribution.py::TestDistributionConfig::test_bins_refused_with_edges_only
 - tests/unit/core/test_distribution.py::TestDistributionConfig::test_bins_required_with_a_range
 - tests/unit/job/test_column_resolution.py::test_excluding_a_listed_column_warns
 - tests/unit/job/test_column_resolution.py::test_pattern_minus_exclude_equals_the_listed_columns
 - tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+metrics.processors[distribution].histogram.ranges[].bins:
+- tests/unit/job/test_distribution_bins.py::test_entry_bins_override_the_default
+- tests/unit/job/test_distribution_bins.py::test_every_range_with_its_own_bins
+- tests/unit/job/test_distribution_bins.py::test_rejected_before_reading_data
 metrics.processors[distribution].histogram.ranges[].column:
 - tests/unit/job/test_column_resolution.py::test_excluding_a_listed_column_warns
 - tests/unit/job/test_column_resolution.py::test_pattern_minus_exclude_equals_the_listed_columns

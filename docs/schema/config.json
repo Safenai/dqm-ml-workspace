@@ -144,10 +144,24 @@
     },
     "ColumnRange": {
       "title": "ColumnRange",
-      "description": "Bins of one column for the distribution histogram: a range or explicit edges. Attributes: column: Column name (must be one of ``columns.input``). min: Lower edge of the first bin; with ``max``, the range is cut into ``histogram.bins`` equal-width bins. max: Upper edge of the last bin (must be greater than ``min``). edges: Explicit bin edges, finite and strictly increasing (at least 2 values, so at least one bin); replaces ``min`` and ``max``.",
+      "description": "Bins of one column for the distribution histogram: a range or explicit edges. Attributes: column: Column name (must be one of ``columns.input``). min: Lower edge of the first bin; with ``max``, the range is cut into ``bins`` (or ``histogram.bins``) equal-width bins. max: Upper edge of the last bin (must be greater than ``min``). bins: Number of equal-width bins of this column's range; overrides ``histogram.bins`` for this column (not with ``edges``). edges: Explicit bin edges, finite and strictly increasing (at least 2 values, so at least one bin); replaces ``min``, ``max`` and ``bins``.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "bins": {
+          "title": "Bins",
+          "description": "Number of equal-width bins of this column's range (overrides histogram.bins; not with edges).",
+          "default": null,
+          "anyOf": [
+            {
+              "type": "integer",
+              "exclusiveMinimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "column": {
           "title": "Column",
           "description": "Column name (one of columns.input).",
@@ -720,13 +734,13 @@
     },
     "DistributionHistogramConfig": {
       "title": "DistributionHistogramConfig",
-      "description": "Histogram parameters of the distribution processor. Attributes: bins: Number of equal-width bins of the columns given with ``min`` and ``max``; required when one is, refused when every column gives ``edges``. ranges: One entry per input column: ``{column, min, max}`` or ``{column, edges}``.",
+      "description": "Histogram parameters of the distribution processor. Attributes: bins: Default number of equal-width bins of the columns given with ``min`` and ``max``; required when one of them has no ``bins`` of its own, refused when no column reads it. ranges: One entry per input column: ``{column, min, max}`` (optional ``bins``) or ``{column, edges}``.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
         "bins": {
           "title": "Bins",
-          "description": "Number of equal-width bins of the columns given with min and max (same for each of them).",
+          "description": "Default number of equal-width bins of the columns given with min and max but without bins.",
           "default": null,
           "anyOf": [
             {
@@ -740,7 +754,7 @@
         },
         "ranges": {
           "title": "Ranges",
-          "description": "Bins per input column: a list of {column, min, max} or {column, edges}; columns must equal columns.input.",
+          "description": "Bins per input column: a list of {column, min, max} (optional bins) or {column, edges}; columns must equal columns.input.",
           "type": "array",
           "items": {
             "$ref": "#/$defs/ColumnRange"

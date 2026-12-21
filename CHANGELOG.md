@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+* **Added:** A `{column, min, max}` entry of the `distribution` processor's `histogram.ranges` can set its own `bins` (for example `{column: width, min: 0, max: 4096, bins: 64}`), so columns of one processor no longer share one number of bins; the other `min`/`max` entries keep `histogram.bins` as their default. `bins` next to `edges` in one entry stops the job at startup, and `histogram.bins` is refused when no entry reads it (every entry gives `edges` or its own `bins`). Existing configurations are unchanged and give the same histograms.
+
 ### Changed
 
 * **Changed:** Every processor follows one rule for its input columns, checked before any batch. A column named in `columns.input` of a `metrics` processor that is in no loader's data and that no features processor produces now stops the job at startup like the `features` and `gap` processors, naming the processor and the column, with the available columns and the closest name, even with `on_missing_column: silent_fail` (before: a bare `KeyError` at the first batch, or with `silent_fail` a warning per batch and a job ending without these metrics). A named column that only some loaders have makes the processor skip the selections lacking it, with one warning naming the selection: `pca`, `tsne`, `text_hashing`, `text_tokens`, `text_embedding`, `domain_gap` and the `metrics` processors stopped the job there before; their metrics cells for these selections are now empty and the gap compares no pair including them. A pattern or `exclude` entry that matches no column logs a warning naming the processor and the pattern (before: silent for most processors), and a processor left with no column stops the job at startup. A processor naming several columns skips the whole selection when one of them is missing there: before, `image_features`, `features_embeddings` and the `metrics` processors under `silent_fail` still computed the columns present, so those selections lose these values. `errors.tabular.on_missing_column` now applies only with a loader that does not report its columns, such as a third-party loader.
