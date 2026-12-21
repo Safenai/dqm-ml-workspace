@@ -274,7 +274,7 @@ features.processors[image_features].batch_size:
 - tests/unit/job/test_config_round_trip.py::test_processors_get_no_storage
 - tests/e2e/test_examples.py::test_example_builds
 features.processors[image_features].clip_percentiles:
-- tests/unit/job/test_image_features.py::test_clip_percentiles_stretch_each_image
+- tests/unit/job/test_image_features.py::test_clip_percentiles_clip_without_stretching
 features.processors[image_features].columns.exclude:
 - tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
 features.processors[image_features].columns.input:
