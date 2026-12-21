@@ -29,6 +29,7 @@ from dqm_ml_core.models.interfaces import FeaturesInterfaceConfig, GapInterfaceC
 from dqm_ml_core.models.outputs import FeaturesOutputsConfig, GapOutputsConfig, MetricsOutputsConfig
 from dqm_ml_core.models.processors import (
     TEXT_EMBEDDING_MODELS,
+    AngleConfig,
     ColumnRange,
     CompletenessProcessorConfig,
     DistributionHistogramConfig,
@@ -53,6 +54,7 @@ from dqm_ml_core.models.processors import (
 
 __all__ = [
     "TEXT_EMBEDDING_MODELS",
+    "AngleConfig",
     "ColumnRange",
     "ColumnRename",
     "ColumnsConfig",

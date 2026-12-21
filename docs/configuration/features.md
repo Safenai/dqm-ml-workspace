@@ -186,3 +186,21 @@ features:
 ```
 
 > See [t-SNE Encoder](../metrics/tsne.md) for what the map shows, how to build it, scaling, security, the supported openTSNE versions and the checks made at startup.
+
+#### Angle
+
+Writes the sine and the cosine of each angle column, as `<column>_sin` and
+`<column>_cos`, so that angles on both sides of 0° (359° and 1°) get close
+values. Requires `dqm-ml-encoders`.
+
+```yaml
+features:
+  processors:
+    - name: heading_angle
+      type: angle
+      columns:
+        input: [heading]   # numeric columns, by name or pattern
+      unit: degrees        # required: degrees or radians
+```
+
+> See [Angle](../metrics/angle.md) for the outputs, the nulls, and how histograms and distances should read the two columns.

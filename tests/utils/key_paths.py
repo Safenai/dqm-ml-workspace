@@ -21,6 +21,7 @@ from pydantic import BaseModel
 
 PLACEMENT = {
     "features": (
+        "angle",
         "image_features",
         "image_embedding",
         "pca",

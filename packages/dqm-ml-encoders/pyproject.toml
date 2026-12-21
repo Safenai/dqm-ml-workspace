@@ -30,8 +30,9 @@ Documentation = "https://safenai.github.io/dqm-ml-workspace/"
 Repository = "https://github.com/Safenai/dqm-ml-workspace"
 
 
-# Encoders (type: pca, text_hashing, text_tokens, tsne)
+# Encoders (type: pca, text_hashing, text_tokens, tsne) and the angle transform (type: angle)
 [project.entry-points."dqm_ml.features"]
+angle = "dqm_ml_encoders.features.angle:AngleProcessor"
 pca = "dqm_ml_encoders.features.pca:PcaEncoderProcessor"
 text_hashing = "dqm_ml_encoders.features.text_hashing:TextHashingProcessor"
 text_tokens = "dqm_ml_encoders.features.text_tokens:TextTokensProcessor"

@@ -56,7 +56,7 @@ class _ProcessorBase(BaseModel):
         for affix in ("prefix", "suffix"):
             if getattr(self.columns, affix):
                 raise ValueError(
-                    f"[{self.name}] columns.{affix} is only applied by image_features and image_embedding; "
+                    f"[{self.name}] columns.{affix} is only applied by image_features, image_embedding and angle; "
                     f"'{self.type}' does not name its outputs after its input columns: remove it"
                 )
         return self
@@ -1498,6 +1498,34 @@ class TsneEncoderConfig(_EncoderBase):
     transform: TsneTransformConfig = Field(default_factory=TsneTransformConfig)
 
 
+class AngleConfig(_ProcessorBase):
+    """Configuration of the ``angle`` transform (features).
+
+    Writes the sine and the cosine of each input column, an angle in
+    ``unit``, as two columns ``<column>_sin`` and ``<column>_cos`` (with
+    ``columns.prefix`` / ``suffix``). A null stays null.
+
+    Attributes:
+        type: Processor type discriminator ("angle").
+        columns: The angle columns (names or patterns), required.
+        unit: The unit of the input angles, required: a wrong unit gives
+            wrong values without any error.
+    """
+
+    type: Literal["angle"] = "angle"
+    names_outputs_after_inputs: ClassVar[bool] = True
+
+    columns: ColumnsConfig = Field(description="The numeric columns holding angles (names or patterns).")
+    unit: Literal["degrees", "radians"] = Field(description="Unit of the input angles: degrees or radians.")
+
+    @model_validator(mode="after")
+    def _input_required(self) -> "AngleConfig":
+        """The angle columns are named, never guessed."""
+        if not self.columns.input:
+            raise ValueError(f"[{self.name}] columns.input is required: list the column(s) holding the angles")
+        return self
+
+
 ProcessorConfig = Annotated[
     ImageFeaturesProcessorConfig
     | FeaturesEmbeddingsProcessorConfig
@@ -1510,6 +1538,7 @@ ProcessorConfig = Annotated[
     | TextHashingConfig
     | TextEmbeddingConfig
     | TsneEncoderConfig
+    | AngleConfig
     | DomainGapProcessorConfig,
     Field(discriminator="type"),
 ]

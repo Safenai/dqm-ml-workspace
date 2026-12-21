@@ -3,17 +3,20 @@
 Each encoder is a features processor configured in one job: ``pca`` applies
 inline PCA parameters, ``tsne`` places rows on a pickled openTSNE map, and
 ``text_tokens`` counts the tokens of a text column over a tokenizer's
-vocabulary and ``text_hashing`` hashes its n-grams. dqm-ml fits nothing: the
+vocabulary and ``text_hashing`` hashes its n-grams. The ``angle`` transform
+writes the sine and the cosine of angle columns. dqm-ml fits nothing: the
 parameters, map and tokenizer come from the user. The package installs its
 libraries (openTSNE, scikit-learn, tokenizers): there are no extras.
 """
 
+from dqm_ml_encoders.features.angle import AngleProcessor
 from dqm_ml_encoders.features.pca import PcaEncoderProcessor
 from dqm_ml_encoders.features.text_hashing import TextHashingProcessor
 from dqm_ml_encoders.features.text_tokens import TextTokensProcessor
 from dqm_ml_encoders.features.tsne import TsneEncoderProcessor
 
 __all__ = [
+    "AngleProcessor",
     "PcaEncoderProcessor",
     "TextHashingProcessor",
     "TextTokensProcessor",

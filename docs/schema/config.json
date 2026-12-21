@@ -80,6 +80,43 @@
     "dataloaders"
   ],
   "$defs": {
+    "AngleConfig": {
+      "title": "AngleConfig",
+      "description": "Configuration of the ``angle`` transform (features). Writes the sine and the cosine of each input column, an angle in ``unit``, as two columns ``<column>_sin`` and ``<column>_cos`` (with ``columns.prefix`` / ``suffix``). A null stays null. Attributes: type: Processor type discriminator (\"angle\"). columns: The angle columns (names or patterns), required. unit: The unit of the input angles, required: a wrong unit gives wrong values without any error.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "title": "Type",
+          "type": "string",
+          "const": "angle",
+          "default": "angle"
+        },
+        "columns": {
+          "description": "The numeric columns holding angles (names or patterns).",
+          "$ref": "#/$defs/ColumnsConfig"
+        },
+        "name": {
+          "title": "Name",
+          "description": "Unique processor name.",
+          "type": "string"
+        },
+        "unit": {
+          "title": "Unit",
+          "description": "Unit of the input angles: degrees or radians.",
+          "type": "string",
+          "enum": [
+            "degrees",
+            "radians"
+          ]
+        }
+      },
+      "required": [
+        "name",
+        "columns",
+        "unit"
+      ]
+    },
     "ColumnDistributionParams": {
       "title": "ColumnDistributionParams",
       "description": "Per-column distribution parameters for user_provided mean_std_estimation.",
@@ -1251,11 +1288,15 @@
                 "$ref": "#/$defs/TsneEncoderConfig"
               },
               {
+                "$ref": "#/$defs/AngleConfig"
+              },
+              {
                 "$ref": "#/$defs/DomainGapProcessorConfig"
               }
             ],
             "discriminator": {
               "mapping": {
+                "angle": "#/$defs/AngleConfig",
                 "completeness": "#/$defs/CompletenessProcessorConfig",
                 "distribution": "#/$defs/DistributionProcessorConfig",
                 "diversity": "#/$defs/DiversityProcessorConfig",
@@ -1536,11 +1577,15 @@
                 "$ref": "#/$defs/TsneEncoderConfig"
               },
               {
+                "$ref": "#/$defs/AngleConfig"
+              },
+              {
                 "$ref": "#/$defs/DomainGapProcessorConfig"
               }
             ],
             "discriminator": {
               "mapping": {
+                "angle": "#/$defs/AngleConfig",
                 "completeness": "#/$defs/CompletenessProcessorConfig",
                 "distribution": "#/$defs/DistributionProcessorConfig",
                 "diversity": "#/$defs/DiversityProcessorConfig",
@@ -2209,11 +2254,15 @@
                 "$ref": "#/$defs/TsneEncoderConfig"
               },
               {
+                "$ref": "#/$defs/AngleConfig"
+              },
+              {
                 "$ref": "#/$defs/DomainGapProcessorConfig"
               }
             ],
             "discriminator": {
               "mapping": {
+                "angle": "#/$defs/AngleConfig",
                 "completeness": "#/$defs/CompletenessProcessorConfig",
                 "distribution": "#/$defs/DistributionProcessorConfig",
                 "diversity": "#/$defs/DiversityProcessorConfig",

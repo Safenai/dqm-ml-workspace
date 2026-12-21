@@ -14,7 +14,7 @@ pip install dqm-ml-encoders      # the package alone
 
 | Install | Enables | Installs | Downloads at first use |
 |---|---|---|---|
-| `dqm-ml[encoders]` | `pca`, `tsne`, `text_tokens`, `text_hashing` | openTSNE, scikit-learn, the Hugging Face `tokenizers` library | the built-in tokenizer used: bert-base-uncased, bert-base-multilingual-cased or camembert-base (0.5–2 MB, the `tokenizer.json` only) |
+| `dqm-ml[encoders]` | `pca`, `tsne`, `text_tokens`, `text_hashing`, `angle` | openTSNE, scikit-learn, the Hugging Face `tokenizers` library | the built-in tokenizer used: bert-base-uncased, bert-base-multilingual-cased or camembert-base (0.5–2 MB, the `tokenizer.json` only) |
 
 The package has no extras and does not install PyTorch. openTSNE has no
 Linux aarch64 wheel: there, the install builds it from source and needs a
@@ -27,7 +27,8 @@ C/C++ compiler.
 ## Processors
 
 All are features processors, registered under the `dqm_ml.features`
-entry-point group. Each writes one column named after the processor.
+entry-point group. Each encoder writes one column named after the
+processor; `angle` writes two columns per input column.
 
 | Type | Class | What it does |
 |------|-------|--------------|
@@ -35,6 +36,7 @@ entry-point group. Each writes one column named after the processor.
 | `tsne` | `TsneEncoderProcessor` | Places each row on a t-SNE map you built and pickled with openTSNE (`encoder: {path}`), for viewing |
 | `text_tokens` | `TextTokensProcessor` | Counts the tokens of one text column over the whole vocabulary of a Hugging Face tokenizer (built-in name or `tokenizer.json` path) |
 | `text_hashing` | `TextHashingProcessor` | Hashes the word or character n-grams of one text column into `n_features` values (scikit-learn `HashingVectorizer`) |
+| `angle` | `AngleProcessor` | Writes the sine and the cosine of angle columns in degrees or radians (`<column>_sin`, `<column>_cos`), so that 359° and 1° are close |
 
 ## Example
 
@@ -60,5 +62,6 @@ See the [PCA](https://safenai.github.io/dqm-ml-workspace/metrics/pca.html),
 [t-SNE](https://safenai.github.io/dqm-ml-workspace/metrics/tsne.html),
 [Text Tokens](https://safenai.github.io/dqm-ml-workspace/metrics/text_tokens.html) and
 [Text Hashing](https://safenai.github.io/dqm-ml-workspace/metrics/text_hashing.html)
-encoder pages for every key. Sentence embeddings of texts
+encoder pages and the [Angle](https://safenai.github.io/dqm-ml-workspace/metrics/angle.html)
+page for every key. Sentence embeddings of texts
 (`text_embedding`) need PyTorch: they are in `dqm-ml-pytorch`.

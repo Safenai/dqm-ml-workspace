@@ -176,6 +176,7 @@ nav:
       - Text Tokens : metrics/text_tokens.md
       - Text Hashing : metrics/text_hashing.md
       - Text Embedding : metrics/text_embedding.md
+    - Angle : metrics/angle.md
   - Tutorials and Examples:
     - Fictive Scenario:
       - Overview: examples/overview.md

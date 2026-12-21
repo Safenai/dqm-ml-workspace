@@ -216,6 +216,36 @@ features.processors:
 - tests/unit/job/test_column_resolution.py::test_encoders_reject_exclude
 - tests/unit/job/test_column_resolution.py::test_excluding_a_listed_column_warns
 - tests/unit/job/test_column_resolution.py::test_pattern_minus_exclude_equals_the_listed_columns
+features.processors[angle].columns.exclude:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+- tests/unit/job/test_angle_settings.py::test_pattern_input_with_exclude_and_nulls
+features.processors[angle].columns.input:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+- tests/unit/job/test_angle_settings.py::test_pattern_input_with_exclude_and_nulls
+- tests/unit/job/test_angle_settings.py::test_config_errors
+- tests/e2e/test_angle_gap.py::test_angle_then_gap
+features.processors[angle].columns.prefix:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+- tests/unit/job/test_angle_settings.py::test_prefix_and_suffix
+features.processors[angle].columns.rename[].from:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+features.processors[angle].columns.rename[].to:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+features.processors[angle].columns.suffix:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+- tests/unit/job/test_angle_settings.py::test_prefix_and_suffix
+features.processors[angle].name:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+- tests/e2e/test_angle_gap.py::test_angle_then_gap
+features.processors[angle].type:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+- tests/e2e/test_angle_gap.py::test_angle_then_gap
+features.processors[angle].unit:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+- tests/unit/job/test_angle_settings.py::test_unit_degrees_and_radians
+- tests/unit/job/test_angle_settings.py::test_wrong_unit_changes_the_values
+- tests/unit/job/test_angle_settings.py::test_config_errors
+- tests/e2e/test_angle_gap.py::test_angle_then_gap
 features.processors[image_embedding].columns.exclude:
 - tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
 features.processors[image_embedding].columns.input:
