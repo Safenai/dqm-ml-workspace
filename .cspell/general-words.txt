@@ -121,6 +121,7 @@ nanmean
 nanstd
 ndarray
 ndim
+ndimage
 neighbours
 normalisation
 Normalisation

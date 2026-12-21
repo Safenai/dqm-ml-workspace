@@ -113,6 +113,8 @@ BT.709 uses the primaries of sRGB, the color space of most JPEG and PNG images. 
 
 *Tip:* If your dataset has naturally low texture (e.g. medical X-rays, satellite imagery), try `"5x5"` — the 3x3 kernel may falsely mark sharp low-texture images as blurry.
 
+At the image border, the kernel reads the image mirrored about its edge pixels (the edge pixel is not repeated: OpenCV's `BORDER_REFLECT_101`). A flat image has blur 0 whatever its size and brightness.
+
 ### `clip_percentiles`
 
 When `None` (default): uses raw pixel values. When set, e.g. `[1, 99]`: clips the bottom 1% and top 1% of pixel values before computing features, then normalizes the remaining range to [0, 1].
@@ -193,7 +195,7 @@ For each image, the processor generates one column per enabled feature:
 |--------|------|-------------|
 | `luminosity` | float | Mean intensity in [0, 1] (after normalization) |
 | `contrast` | float | RMS contrast in [0, ~0.5] |
-| `blur` | float | Variance of Laplacian (higher = sharper) |
+| `blur` | float | Variance of Laplacian (higher = sharper), the border mirrored: 0 on a flat image |
 | `entropy` | float | Shannon entropy of the grey histogram, natural log: from 0 to ln(`histogram.bins`), 5.55 at 256 bins |
 
 These columns can be used directly as inputs to Diversity (`columns.input: ["luminosity", "blur"]`) or Representativeness (`columns.input: ["contrast"]`).

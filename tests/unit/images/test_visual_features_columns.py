@@ -156,22 +156,61 @@ class TestVisualFeaturesEdgeCases:
 class TestVisualFeaturesExtremeValues:
     """Tests for extreme value handling and edge case behavior in visual features processing."""
 
-    def test_constant_image_variance_of_laplacian_zero(self) -> None:
-        """Verify variance of Laplacian handles constant images with 3x3 kernel."""
-        proc = _make_processor()
-        gray = np.full((10, 10), 128, dtype=np.uint8)
-        result = proc._variance_of_laplacian(gray)
-        assert result > 0.0
-
-    def test_constant_image_5x5_kernel_zero(self) -> None:
-        """Verify variance of Laplacian handles constant images with 5x5 kernel."""
+    @pytest.mark.parametrize("kernel", ["3x3", "5x5"])
+    @pytest.mark.parametrize("shape", [(3, 3), (10, 10), (64, 48), (512, 512)])
+    @pytest.mark.parametrize("level", [0, 64, 128, 200, 255])
+    def test_flat_image_has_no_blur(self, kernel: str, shape: tuple[int, int], level: int) -> None:
+        """A flat image has blur 0 whatever its size and gray level: the border adds nothing."""
         proc = VisualFeaturesProcessor(
             name="test",
-            config={"columns": {"input": ["img"]}, "laplacian_kernel": "5x5"},
+            config={"columns": {"input": ["img"]}, "laplacian_kernel": kernel},
         )
-        gray = np.full((10, 10), 128, dtype=np.uint8)
-        result = proc._variance_of_laplacian(gray)
-        assert result > 0.0
+        gray = np.full(shape, level, dtype=np.uint8)
+        assert proc._variance_of_laplacian(gray) == 0.0
+
+    @pytest.mark.parametrize(
+        ("kernel", "stencil"),
+        [
+            ("3x3", [[0, 1, 0], [1, -4, 1], [0, 1, 0]]),
+            (
+                "5x5",
+                [
+                    [0, 0, -1, 0, 0],
+                    [0, -1, -2, -1, 0],
+                    [-1, -2, 16, -2, -1],
+                    [0, -1, -2, -1, 0],
+                    [0, 0, -1, 0, 0],
+                ],
+            ),
+        ],
+    )
+    def test_blur_mirrors_the_border_as_opencv(self, kernel: str, stencil: list[list[int]]) -> None:
+        """The border is reflected about the edge pixel, without repeating it (OpenCV's BORDER_REFLECT_101)."""
+        gray = np.array([[10, 20, 30, 40], [50, 60, 70, 80], [90, 100, 110, 125], [5, 15, 25, 35]], dtype=np.float32)
+        weights = np.array(stencil, dtype=np.float64)
+        radius = weights.shape[0] // 2
+        rows, cols = gray.shape
+
+        def reflect_101(i: int, n: int) -> int:
+            # ... 2 1 | 0 1 2 3 | 2 1 ...: the edge pixel is not repeated
+            return -i if i < 0 else 2 * (n - 1) - i if i >= n else i
+
+        lap = np.zeros(gray.shape)
+        for r in range(rows):
+            for c in range(cols):
+                for dr in range(-radius, radius + 1):
+                    for dc in range(-radius, radius + 1):
+                        pixel = gray[reflect_101(r + dr, rows), reflect_101(c + dc, cols)]
+                        lap[r, c] += weights[dr + radius, dc + radius] * pixel
+        # the 3x3 corner by hand: 20 + 50 (neighbours) + 20 + 50 (their mirrors) - 4 * 10
+        if kernel == "3x3":
+            assert lap[0, 0] == 100.0
+
+        proc = VisualFeaturesProcessor(
+            name="test",
+            config={"columns": {"input": ["img"]}, "laplacian_kernel": kernel},
+        )
+        assert proc._variance_of_laplacian(gray) == pytest.approx(float(np.var(lap)), rel=1e-6)
 
     def test_single_pixel_image_3x3_kernel(self) -> None:
         """Verify single pixel image works with 3x3 Laplacian kernel."""
@@ -249,13 +288,6 @@ class TestVisualFeaturesExtremeValues:
         gray = np.zeros((10, 10), dtype=np.uint8)
         result = proc._variance_of_laplacian(gray)
         assert result == pytest.approx(0.0)
-
-    def test_variance_of_laplacian_all_255(self) -> None:
-        """Verify variance of Laplacian handles all-255 image."""
-        proc = _make_processor()
-        gray = np.full((10, 10), 255, dtype=np.uint8)
-        result = proc._variance_of_laplacian(gray)
-        assert result > 0.0
 
     def test_to_float01_constant_image_returns_zeros(self) -> None:
         """Verify _to_float01 returns zeros for constant input image."""

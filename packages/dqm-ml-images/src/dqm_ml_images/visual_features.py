@@ -16,7 +16,7 @@ from dqm_ml_core.models.processors import _LUMINOSITY_STANDARDS, ImageFeaturesPr
 import numpy as np
 from PIL import Image
 import pyarrow as pa
-from scipy import signal
+from scipy import ndimage
 
 # COMPATIBILITY : from typing import Any, override # When support of 3.11 will be removed
 from typing_extensions import override
@@ -413,6 +413,10 @@ class VisualFeaturesProcessor(FeaturesProcessor):
     def _variance_of_laplacian(self, gray: np.ndarray) -> float:
         """Variance of Laplacian as a blur metric.
 
+        The image is mirrored about its edge pixels (OpenCV's
+        ``BORDER_REFLECT_101``): a flat image has blur 0 whatever its size
+        and brightness.
+
         Args:
             gray: Grayscale image array.
 
@@ -435,8 +439,7 @@ class VisualFeaturesProcessor(FeaturesProcessor):
         else:
             kernel = np.array([[0, 1, 0], [1, -4, 1], [0, 1, 0]], dtype=np.float32)
 
-        # Use scipy for optimized convolution
-        lap = signal.convolve2d(gray, kernel, mode="same")
+        lap = ndimage.convolve(gray, kernel, mode="mirror")
         return float(np.var(lap))
 
     def _entropy(self, gray: np.ndarray) -> float:
