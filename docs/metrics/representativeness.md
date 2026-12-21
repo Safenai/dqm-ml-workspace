@@ -139,7 +139,9 @@ Controls how expected bin counts are computed for chi-square, GRTE, and Shannon 
 | Method | Behaviour | When to use |
 |--------|-----------|-------------|
 | `cdf` | Exact expected counts via the CDF of the reference distribution. Deterministic — same result regardless of batch size or RNG seed. | **Default.** Recommended for all use cases. Enables batch-invariance testing. |
-| `monte_carlo` | Draws `total_count` random samples from the reference distribution and histograms them. Stochastic — varies with batch size and RNG state. | Legacy behaviour. May be useful for comparing against previous results. |
+| `monte_carlo` | Draws `total_count` random samples from the reference distribution and histograms them. Stochastic — varies with batch size and RNG state. | Only to reproduce results computed with it: its chi-square p-values are not valid (see the warning below). |
+
+> **Warning: `monte_carlo` gives invalid p-values.** Its expected counts are a histogram of as many random draws as there are rows, so they are as noisy as the data, and chi-square reads that noise as a mismatch. Measured on rows that follow the target, at alpha 0.05: chi-square flags about 49 % of the datasets with `monte_carlo`, 4.8 % with `cdf`. GRTE gets the same noise through its expected entropy. Do not use `monte_carlo` to decide whether a column follows its distribution; use `cdf`.
 
 ### `distribution_params` (optional)
 

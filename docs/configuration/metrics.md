@@ -58,7 +58,7 @@ metrics:
       epsilon: 1e-9                     # division-by-zero prevention
       distribution: normal              # target distribution: normal, uniform, or custom (see below)
       mean_std_estimation: from_all_data  # how mean/std are estimated: from_all_data (default), from_first_batch, per_batch, user_provided
-      expected_counts_method: cdf       # expected bin counts: cdf (exact) or monte_carlo (stochastic)
+      expected_counts_method: cdf       # expected bin counts: cdf (exact) or monte_carlo (stochastic, invalid chi-square p-values)
       distribution_params:              # per-column params for user_provided strategy
         - column: feature_x
           mean: 0.0
@@ -90,7 +90,11 @@ A label left out of `interpretation` keeps its identifier
 (`follows_distribution`, `high_diversity`, …), as when the block is absent.
 With `mean_std_estimation: per_batch`, each batch is compared with the target
 around its own mean/std (min/max for `uniform`): a drift of the mean across
-batches is not detected.
+batches is not detected. Keep `expected_counts_method: cdf` (the default):
+`monte_carlo` draws its expected counts at random, and its chi-square p-values
+are not valid (about half of the datasets that follow the target are flagged
+at `alpha` 0.05; see
+[Representativeness](../metrics/representativeness.md#expected_counts_method-optional-default-cdf)).
 
 To compare against a reference histogram instead of a theoretical
 distribution, set `distribution: custom` and copy the edges and counts of
