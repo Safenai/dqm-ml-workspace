@@ -69,6 +69,7 @@ counts or model are given in the configuration.
 | `text_tokens` | One text column | `tokenizer`, `mode`, `norm`, `tf`, `document_frequencies` | The tokenizer's vocabulary | `dqm-ml-encoders` |
 | `text_hashing` | One text column | `n_features`, `analyzer`, `ngram_range`, `norm`, `alternate_sign`, `lowercase`, `binary` | `n_features` | `dqm-ml-encoders` |
 | `text_embedding` | One text column | `model` | The model's (384) | `dqm-ml-pytorch` |
+| `fourier` | The channels of a time Series loader, by name or pattern (every channel by default) | `detrend`, `taper`, `values`, `keep.first` | `keep.first` (at most W/2) × the channels | `dqm-ml-encoders` |
 
 #### PCA
 
@@ -94,6 +95,31 @@ features:
 ```
 
 > See [PCA Encoder](../metrics/pca.md) for what a projection cannot see, the checks made at startup and how to copy the parameters from scikit-learn.
+
+#### Fourier
+
+On a [time Series](data_selection.md#36-time-series) loader, encodes each
+Sample by the magnitudes of the first Fourier coefficients of each channel,
+after a constant detrend and a Hann taper: which rhythms the Sample holds,
+and how strong. The Embedding, named after the processor, is read by the
+Domain Gap; every Sample must have the same width and step. Requires
+`dqm-ml-encoders`.
+
+```yaml
+features:
+  processors:
+    - name: spectrum                  # also the output column
+      type: fourier
+      columns:
+        input: [altitude, speed]      # the default: every channel
+      detrend: constant               # or none
+      taper: hann                     # or none
+      values: magnitude               # or log_power
+      keep:
+        first: 16                     # coefficients per channel, coefficient 0 left out
+```
+
+> See [Fourier](../metrics/fourier.md) for why magnitudes, the Hann taper and the detrend, the one-width rule and the use with the Domain Gap.
 
 #### Text Tokens
 

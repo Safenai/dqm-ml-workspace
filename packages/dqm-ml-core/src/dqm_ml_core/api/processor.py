@@ -116,6 +116,16 @@ class Processor:
             decoders: The loader's ``decoders`` entries, keyed by column.
         """
 
+    def use_selection(self, name: str) -> None:
+        """Receive the name of the next selection.
+
+        Called by DatasetJob before each selection, as :meth:`use_id_column`.
+        Default: ignored.
+
+        Args:
+            name: The selection's name, as in the metrics output.
+        """
+
     def use_series(self, series: "SeriesConfig | None") -> None:
         """Receive the ``series`` block of the loader of the next selection.
 

@@ -328,6 +328,47 @@ features.processors[image_embedding].type:
 - tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
 - tests/unit/job/test_config_round_trip.py::test_processors_get_no_storage
 - tests/unit/job/test_errors_config.py::test_default_is_the_fallback_of_unset_policies
+features.processors[fourier].columns.exclude:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+- tests/unit/job/test_fourier_settings.py::test_errors
+features.processors[fourier].columns.input:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+- tests/unit/job/test_fourier_settings.py::test_input_by_name_and_pattern
+- tests/unit/job/test_fourier_settings.py::test_generated_angle_channel_on_whole_series
+- tests/unit/job/test_fourier_settings.py::test_errors
+- tests/e2e/test_series.py::test_fourier_and_domain_gap_on_windows
+features.processors[fourier].columns.prefix:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+features.processors[fourier].columns.rename[].from:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+features.processors[fourier].columns.rename[].to:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+features.processors[fourier].columns.suffix:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+features.processors[fourier].detrend:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+- tests/unit/job/test_fourier_settings.py::test_settings
+features.processors[fourier].keep.first:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+- tests/unit/job/test_fourier_settings.py::test_defaults
+- tests/unit/job/test_fourier_settings.py::test_settings
+- tests/unit/job/test_fourier_settings.py::test_errors
+- tests/e2e/test_series.py::test_fourier_and_domain_gap_on_windows
+features.processors[fourier].name:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+- tests/unit/job/test_fourier_settings.py::test_defaults
+- tests/e2e/test_series.py::test_fourier_and_domain_gap_on_windows
+features.processors[fourier].taper:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+- tests/unit/job/test_fourier_settings.py::test_settings
+features.processors[fourier].type:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+- tests/unit/job/test_fourier_settings.py::test_loader_without_series_is_refused
+- tests/e2e/test_series.py::test_fourier_and_domain_gap_on_windows
+features.processors[fourier].values:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+- tests/unit/job/test_fourier_settings.py::test_settings
+- tests/unit/job/test_fourier_settings.py::test_errors
 features.processors[image_features].batch_size:
 - tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
 - tests/unit/job/test_config_round_trip.py::test_processors_get_no_storage

@@ -1000,7 +1000,7 @@ OUTPUT_NAME_HINT = "the output column is the processor's name; rename the proces
 
 
 class _EncoderBase(_ProcessorBase):
-    """Common rules of the encoders (``pca``, ``tsne``, ``text_tokens``, ``text_hashing``, ``text_embedding``).
+    """Common rules of the encoders (``pca``, ``tsne``, ``fourier`` and the text encoders).
 
     An encoder writes one column named after the processor, so
     ``columns.exclude`` (and ``prefix`` / ``suffix``, rejected by the base)
@@ -1562,6 +1562,56 @@ class SeriesFeaturesConfig(_ProcessorBase):
     )
 
 
+class FourierKeepConfig(BaseModel):
+    """Which Fourier coefficients the ``fourier`` encoder keeps (``keep:``).
+
+    Attributes:
+        first: The number of coefficients kept per channel, from the lowest
+            frequency up, coefficient 0 (the mean) left out.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    first: int = Field(
+        default=16,
+        ge=1,
+        description="Coefficients kept per channel, from the lowest frequency up, coefficient 0 (the mean) left "
+        "out; capped at W/2 for Samples of W steps.",
+    )
+
+
+class FourierConfig(_EncoderBase):
+    """Configuration of the ``fourier`` encoder (features).
+
+    Reads the channels of each Sample of a time Series loader, Samples of
+    one width W, and writes the magnitudes of their first Fourier
+    coefficients as one Embedding column named after the processor,
+    channel after channel.
+
+    Attributes:
+        type: Processor type discriminator ("fourier").
+        columns: The channels to read (names or patterns); empty or unset:
+            every channel of the selection.
+        detrend: What is removed from each channel of a Sample before the transform.
+        taper: The window the Sample is multiplied by before the transform.
+        values: What each kept coefficient gives: its magnitude, or the log of its power.
+        keep: Which coefficients are kept.
+    """
+
+    type: Literal["fourier"] = "fourier"
+    detrend: Literal["constant", "none"] = Field(
+        default="constant", description="constant: each channel of a Sample minus its mean; none: as read."
+    )
+    taper: Literal["hann", "none"] = Field(
+        default="hann", description="hann: the Sample multiplied by a Hann window, against leakage; none: as read."
+    )
+    values: Literal["magnitude", "log_power"] = Field(
+        default="magnitude",
+        description="magnitude: the amplitude of each frequency; log_power: ln(1 + amplitude squared).",
+    )
+    keep: FourierKeepConfig = Field(default_factory=FourierKeepConfig)
+
+
 ProcessorConfig = Annotated[
     ImageFeaturesProcessorConfig
     | FeaturesEmbeddingsProcessorConfig
@@ -1576,6 +1626,7 @@ ProcessorConfig = Annotated[
     | TsneEncoderConfig
     | AngleConfig
     | SeriesFeaturesConfig
+    | FourierConfig
     | DomainGapProcessorConfig,
     Field(discriminator="type"),
 ]

@@ -48,6 +48,7 @@ Domain Gap consumes **embeddings**: one numerical vector per sample, stored as a
 - **[PCA Encoder](pca.md)** — projects columns or an embedding on principal components given inline.
 - **[Text Tokens Encoder](text_tokens.md)** — turns a text column into token frequencies over the vocabulary of a tokenizer. See [which gap metrics suit token vectors](text_tokens.md#gap-metrics-on-token-vectors).
 - **[Text Hashing Encoder](text_hashing.md)** — turns a text column into hashed n-gram counts of a chosen width.
+- **[Fourier](fourier.md)** — turns each time Series Sample into the magnitudes of the first Fourier coefficients of its channels.
 - **[Text Embedding Encoder](text_embedding.md)** — turns a text column into sentence embeddings of a pinned model. See [which gap metrics suit them](text_embedding.md#gap-metrics-on-text-embeddings).
 
 > **Reduce the dimension first?** The cost of some metrics, and the value of `cmd`, grow with the embedding width. The [PCA encoder](pca.md) shortens an embedding with a basis usually fitted on the reference. A gap on the projection only sees shifts inside the kept components. See [what a projection cannot see](pca.md#read-this-first-what-a-projection-cannot-see).

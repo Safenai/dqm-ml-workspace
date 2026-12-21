@@ -23,6 +23,7 @@ Not sure which metric you need? Use this guide:
 | **Place data on a 2-D t-SNE map for viewing** | **Features** | [t-SNE Encoder](metrics/tsne.md) (map built with openTSNE) | Low to medium (CPU only) |
 | **Read angles (headings, directions) without the jump at 360°** | **Features** | [Angle](metrics/angle.md) | Low (CPU only) |
 | **Summarize time Series (statistics, derivatives, integral per channel)** | **Features** + **Metrics** | [Series Features](metrics/series_features.md) + any metric | Low (CPU only) |
+| **Compare the rhythms of time Series** | **Features** + **Gap** | [Fourier](metrics/fourier.md) + [Domain Gap](metrics/domain_gap.md) | Low (CPU only; the gap uses PyTorch) |
 
 ### Complexity Guide
 
@@ -78,6 +79,7 @@ For extracting feature columns from data:
 - **[t-SNE Encoder](metrics/tsne.md)** - Places the rows of any selection on a t-SNE map built with openTSNE, for viewing
 - **[Angle](metrics/angle.md)** - Writes the sine and the cosine of angle columns, so that 359° and 1° are close
 - **[Series Features](metrics/series_features.md)** - Summarizes each channel of each time Series Sample: statistics of its values, derivatives and integral
+- **[Fourier](metrics/fourier.md)** - Encodes each time Series Sample by the magnitudes of the first Fourier coefficients of its channels, for a Domain Gap
 
 Packages: `dqm-ml-core`, `dqm-ml-images`, `dqm-ml-pytorch`, `dqm-ml-encoders` | Entry Point: `dqm_ml.features`
 

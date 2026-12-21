@@ -14,7 +14,7 @@ pip install dqm-ml-encoders      # the package alone
 
 | Install | Enables | Installs | Downloads at first use |
 |---|---|---|---|
-| `dqm-ml[encoders]` | `pca`, `tsne`, `text_tokens`, `text_hashing`, `angle`, `series_features` | openTSNE, scikit-learn, the Hugging Face `tokenizers` library | the built-in tokenizer used: bert-base-uncased, bert-base-multilingual-cased or camembert-base (0.5–2 MB, the `tokenizer.json` only) |
+| `dqm-ml[encoders]` | `pca`, `tsne`, `text_tokens`, `text_hashing`, `fourier`, `angle`, `series_features` | openTSNE, scikit-learn, the Hugging Face `tokenizers` library | the built-in tokenizer used: bert-base-uncased, bert-base-multilingual-cased or camembert-base (0.5–2 MB, the `tokenizer.json` only) |
 
 The package has no extras and does not install PyTorch. openTSNE has no
 Linux aarch64 wheel: there, the install builds it from source and needs a
@@ -37,6 +37,7 @@ five per channel and summarized signal.
 | `tsne` | `TsneEncoderProcessor` | Places each row on a t-SNE map you built and pickled with openTSNE (`encoder: {path}`), for viewing |
 | `text_tokens` | `TextTokensProcessor` | Counts the tokens of one text column over the whole vocabulary of a Hugging Face tokenizer (built-in name or `tokenizer.json` path) |
 | `text_hashing` | `TextHashingProcessor` | Hashes the word or character n-grams of one text column into `n_features` values (scikit-learn `HashingVectorizer`) |
+| `fourier` | `FourierProcessor` | Encodes each time Series Sample by the magnitudes of the first Fourier coefficients of its channels (constant detrend, Hann taper), for a Domain Gap between the rhythms of two datasets |
 | `angle` | `AngleProcessor` | Writes the sine and the cosine of angle columns in degrees or radians (`<column>_sin`, `<column>_cos`), so that 359° and 1° are close |
 | `series_features` | `SeriesFeaturesProcessor` | Summarizes each channel of each time Series Sample: mean, std, min, max and median of its values, of its first and second derivatives and of its cumulative integral |
 
@@ -62,8 +63,9 @@ gap:
 
 See the [PCA](https://safenai.github.io/dqm-ml-workspace/metrics/pca.html),
 [t-SNE](https://safenai.github.io/dqm-ml-workspace/metrics/tsne.html),
-[Text Tokens](https://safenai.github.io/dqm-ml-workspace/metrics/text_tokens.html) and
-[Text Hashing](https://safenai.github.io/dqm-ml-workspace/metrics/text_hashing.html)
+[Text Tokens](https://safenai.github.io/dqm-ml-workspace/metrics/text_tokens.html),
+[Text Hashing](https://safenai.github.io/dqm-ml-workspace/metrics/text_hashing.html) and
+[Fourier](https://safenai.github.io/dqm-ml-workspace/metrics/fourier.html)
 encoder pages and the [Angle](https://safenai.github.io/dqm-ml-workspace/metrics/angle.html)
 and [Series Features](https://safenai.github.io/dqm-ml-workspace/metrics/series_features.html)
 pages for every key. Sentence embeddings of texts

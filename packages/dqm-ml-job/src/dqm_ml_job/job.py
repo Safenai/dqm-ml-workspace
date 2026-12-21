@@ -699,6 +699,7 @@ class DatasetJob:
             selection_decoders = getattr(selection, "decoders", {})
             selection_series = selection.series if isinstance(selection, SeriesSelection) else None
             for proc in ordered_processors:
+                proc.use_selection(selection_name)
                 proc.use_id_column(self._selection_id_column)
                 proc.use_decoders(selection_decoders)
                 proc.use_series(selection_series)

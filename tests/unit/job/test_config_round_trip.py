@@ -65,6 +65,17 @@ def _processors(tokenizer: str, tsne_map: str = "map.pkl") -> list[tuple[str, di
         ("features", {"name": "map", "type": "tsne", "encoder": {"path": tsne_map}, "transform": {"k": 10}}),
         ("features", {"name": "turn", "type": "angle", "unit": "radians"}),
         ("features", {"name": "summary", "type": "series_features", "features": ["statistics", "integral"]}),
+        (
+            "features",
+            {
+                "name": "spectrum",
+                "type": "fourier",
+                "detrend": "none",
+                "taper": "none",
+                "values": "log_power",
+                "keep": {"first": 4},
+            },
+        ),
         ("metrics", {"name": "completeness", "type": "completeness"}),
         ("metrics", {"name": "representativeness", "type": "representativeness", "distribution": "normal"}),
         ("metrics", {"name": "diversity", "type": "diversity"}),
@@ -93,7 +104,7 @@ def _single_input(columns: dict[str, Any]) -> dict[str, Any]:
     return {**columns, "input": ["a"], "exclude": None}
 
 
-SINGLE_INPUT_TYPES = {"pca", "text_tokens", "text_hashing", "text_embedding", "tsne", "domain_gap"}
+SINGLE_INPUT_TYPES = {"pca", "text_tokens", "text_hashing", "text_embedding", "tsne", "fourier", "domain_gap"}
 AFFIX_TYPES = {"image_features", "image_embedding", "angle", "series_features"}
 """The processors applying ``prefix`` / ``suffix`` (the others reject them)."""
 

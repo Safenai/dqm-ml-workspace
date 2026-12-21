@@ -2,10 +2,12 @@
 
 A small generated recording: three splits of a few Series of 50 to 300
 steps, every 0.5 s, with three channels: a speed, an altitude and a heading
-in degrees. One loader reads Windows of 32 steps, another the whole Series;
-``angle`` writes the sine and the cosine of the heading, ``series_features``
-summarizes every channel (the sine and the cosine included), and
-Completeness reads Series Features.
+in degrees; the altitude oscillates faster in the test split. One loader
+reads Windows of 32 steps, another the whole Series; ``angle`` writes the
+sine and the cosine of the heading, ``series_features`` summarizes every
+channel (the sine and the cosine included), and Completeness reads Series
+Features. Another job encodes the Windows with ``fourier`` and measures the
+Domain Gap between the splits on that Embedding.
 """
 
 from pathlib import Path
@@ -18,6 +20,8 @@ from tests.utils.seeds import get_test_seed
 import yaml
 
 SPLITS = ("train", "val", "test")
+ALTITUDE_PERIOD = {"train": 20.0, "val": 20.0, "test": 4.0}
+"""Steps per radian of the altitude oscillation: faster in the test split."""
 SERIES_PER_SPLIT = 4
 WINDOW = 32
 STEP = 0.5
@@ -36,7 +40,7 @@ def _recording(path: Path) -> dict[str, list[int]]:
             columns["t"] += list(np.arange(length) * STEP)
             columns["split"] += [split] * length
             columns["speed"] += list(10.0 + np.cumsum(rng.normal(0.0, 0.2, length)))
-            columns["altitude"] += list(100.0 + 5.0 * np.sin(np.arange(length) / 20.0))
+            columns["altitude"] += list(100.0 + 5.0 * np.sin(np.arange(length) / ALTITUDE_PERIOD[split]))
             columns["heading"] += list(np.mod(350.0 + np.cumsum(rng.normal(0.0, 2.0, length)), 360.0))
     pq.write_table(pa.table(columns), path)
     return lengths
@@ -106,3 +110,44 @@ def test_series_features_on_windows_and_whole_series(tmp_path: Path) -> None:
         for name in ("windows", "trips"):
             for column in measured:
                 assert by_selection[f"{name}_{split}"][f"completeness_{column}"] == 1.0
+
+
+def test_fourier_and_domain_gap_on_windows(tmp_path: Path) -> None:
+    """``fourier`` on the Windows, then ``domain_gap`` between the splits: the test split, faster, stands out."""
+    data = tmp_path / "recording.parquet"
+    _recording(data)
+    channels = ["speed", "altitude", "heading_sin", "heading_cos"]
+    config = {
+        "compute": {"progress_bar": False, "seed": 42},
+        "dataloaders": {"loaders": [_loader("windows", data, "window")]},
+        "features": {
+            "outputs": {"path": str(tmp_path / "features_{}-{}.parquet"), "exclude": ["speed", "altitude", "heading"]},
+            "processors": [
+                {"name": "heading_angle", "type": "angle", "columns": {"input": ["heading"]}, "unit": "degrees"},
+                {"name": "spectrum", "type": "fourier", "columns": {"input": channels}, "keep": {"first": 8}},
+            ],
+        },
+        "gap": {
+            "outputs": {"path": str(tmp_path / "gap.parquet")},
+            "processors": [
+                {
+                    "name": "spectrum_gap",
+                    "type": "domain_gap",
+                    "columns": {"input": ["spectrum"]},
+                    "distance": {"metric": "mmd_linear"},
+                }
+            ],
+        },
+    }
+    config_path = tmp_path / "fourier.yaml"
+    config_path.write_text(yaml.safe_dump(config, sort_keys=False))
+
+    execute(["-p", str(config_path)])
+
+    windows = pa.concat_tables([pq.read_table(p) for p in sorted(tmp_path.glob("features_windows_test-*.parquet"))])
+    assert windows.schema.field("spectrum").type == pa.list_(pa.float32(), 8 * len(channels))
+    gap = pq.read_table(tmp_path / "gap.parquet").to_pylist()
+    scores = {frozenset((row["selection_source"], row["selection_target"])): row["mmd_linear"] for row in gap}
+    same = scores[frozenset(("windows_train", "windows_val"))]
+    assert same < scores[frozenset(("windows_train", "windows_test"))] / 5
+    assert same < scores[frozenset(("windows_val", "windows_test"))] / 5

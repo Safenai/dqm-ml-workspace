@@ -176,6 +176,7 @@ nav:
       - Text Tokens : metrics/text_tokens.md
       - Text Hashing : metrics/text_hashing.md
       - Text Embedding : metrics/text_embedding.md
+      - Fourier : metrics/fourier.md
     - Angle : metrics/angle.md
     - Series Features : metrics/series_features.md
   - Tutorials and Examples:

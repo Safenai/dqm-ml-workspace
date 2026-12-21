@@ -1306,6 +1306,9 @@
                 "$ref": "#/$defs/SeriesFeaturesConfig"
               },
               {
+                "$ref": "#/$defs/FourierConfig"
+              },
+              {
                 "$ref": "#/$defs/DomainGapProcessorConfig"
               }
             ],
@@ -1317,6 +1320,7 @@
                 "diversity": "#/$defs/DiversityProcessorConfig",
                 "domain_gap": "#/$defs/DomainGapProcessorConfig",
                 "features_embeddings": "#/$defs/FeaturesEmbeddingsProcessorConfig",
+                "fourier": "#/$defs/FourierConfig",
                 "image_embedding": "#/$defs/FeaturesEmbeddingsProcessorConfig",
                 "image_features": "#/$defs/ImageFeaturesProcessorConfig",
                 "pca": "#/$defs/PcaEncoderConfig",
@@ -1439,6 +1443,87 @@
         "column",
         "values"
       ]
+    },
+    "FourierConfig": {
+      "title": "FourierConfig",
+      "description": "Configuration of the ``fourier`` encoder (features). Reads the channels of each Sample of a time Series loader, Samples of one width W, and writes the magnitudes of their first Fourier coefficients as one Embedding column named after the processor, channel after channel. Attributes: type: Processor type discriminator (\"fourier\"). columns: The channels to read (names or patterns); empty or unset: every channel of the selection. detrend: What is removed from each channel of a Sample before the transform. taper: The window the Sample is multiplied by before the transform. values: What each kept coefficient gives: its magnitude, or the log of its power. keep: Which coefficients are kept.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "title": "Type",
+          "type": "string",
+          "const": "fourier",
+          "default": "fourier"
+        },
+        "columns": {
+          "default": null,
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ColumnsConfig"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "detrend": {
+          "title": "Detrend",
+          "description": "constant: each channel of a Sample minus its mean; none: as read.",
+          "type": "string",
+          "enum": [
+            "constant",
+            "none"
+          ],
+          "default": "constant"
+        },
+        "keep": {
+          "$ref": "#/$defs/FourierKeepConfig"
+        },
+        "name": {
+          "title": "Name",
+          "description": "Unique processor name.",
+          "type": "string"
+        },
+        "taper": {
+          "title": "Taper",
+          "description": "hann: the Sample multiplied by a Hann window, against leakage; none: as read.",
+          "type": "string",
+          "enum": [
+            "hann",
+            "none"
+          ],
+          "default": "hann"
+        },
+        "values": {
+          "title": "Values",
+          "description": "magnitude: the amplitude of each frequency; log_power: ln(1 + amplitude squared).",
+          "type": "string",
+          "enum": [
+            "magnitude",
+            "log_power"
+          ],
+          "default": "magnitude"
+        }
+      },
+      "required": [
+        "name"
+      ]
+    },
+    "FourierKeepConfig": {
+      "title": "FourierKeepConfig",
+      "description": "Which Fourier coefficients the ``fourier`` encoder keeps (``keep:``). Attributes: first: The number of coefficients kept per channel, from the lowest frequency up, coefficient 0 (the mean) left out.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "first": {
+          "title": "First",
+          "description": "Coefficients kept per channel, from the lowest frequency up, coefficient 0 (the mean) left out; capped at W/2 for Samples of W steps.",
+          "type": "integer",
+          "default": 16,
+          "minimum": 1
+        }
+      }
     },
     "GapComputeConfig": {
       "title": "GapComputeConfig",
@@ -1599,6 +1684,9 @@
                 "$ref": "#/$defs/SeriesFeaturesConfig"
               },
               {
+                "$ref": "#/$defs/FourierConfig"
+              },
+              {
                 "$ref": "#/$defs/DomainGapProcessorConfig"
               }
             ],
@@ -1610,6 +1698,7 @@
                 "diversity": "#/$defs/DiversityProcessorConfig",
                 "domain_gap": "#/$defs/DomainGapProcessorConfig",
                 "features_embeddings": "#/$defs/FeaturesEmbeddingsProcessorConfig",
+                "fourier": "#/$defs/FourierConfig",
                 "image_embedding": "#/$defs/FeaturesEmbeddingsProcessorConfig",
                 "image_features": "#/$defs/ImageFeaturesProcessorConfig",
                 "pca": "#/$defs/PcaEncoderConfig",
@@ -2280,6 +2369,9 @@
                 "$ref": "#/$defs/SeriesFeaturesConfig"
               },
               {
+                "$ref": "#/$defs/FourierConfig"
+              },
+              {
                 "$ref": "#/$defs/DomainGapProcessorConfig"
               }
             ],
@@ -2291,6 +2383,7 @@
                 "diversity": "#/$defs/DiversityProcessorConfig",
                 "domain_gap": "#/$defs/DomainGapProcessorConfig",
                 "features_embeddings": "#/$defs/FeaturesEmbeddingsProcessorConfig",
+                "fourier": "#/$defs/FourierConfig",
                 "image_embedding": "#/$defs/FeaturesEmbeddingsProcessorConfig",
                 "image_features": "#/$defs/ImageFeaturesProcessorConfig",
                 "pca": "#/$defs/PcaEncoderConfig",
