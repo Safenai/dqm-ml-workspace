@@ -325,7 +325,9 @@ A loader with a `series` block reads its rows as the steps of time Series:
 one row per step, a column naming the Series, a column giving the time of
 the step, and numeric columns holding the values (the **channels**). The
 job groups the rows into Series and builds the **Samples** the processors
-receive, one row per Sample.
+receive, one row per Sample. The terms (Series, channel, Window,
+`read_window`, regular steps) are defined in
+[Concepts](../formal_concepts.md#time-series).
 
 ```yaml
 dataloaders:

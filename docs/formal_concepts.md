@@ -65,3 +65,61 @@ See [Data Selection](configuration/data_selection.md) for configuration details.
 A **Processor** is a set of tools that process **Batches** or **Samples** to compute **Features**, **Metrics**, or **Domain Gaps**.
 
 See [Configuration Guide](configuration/overview.md) for how processors are configured.
+
+## Time Series
+
+These concepts apply to a loader that reads time Series. They follow the
+[kcai-data-sampling terminology](https://safenai.github.io/kcai-data-sampling/terminology.html#time-series-the-sample-is-a-window),
+which defines the same series, window and channels: a term used by both
+tools means the same thing in both. DQM-ML is a reader: it reads Series
+and builds its Samples from them, it does not generate samples for a
+model, nor cut overlapping Windows (see
+[how windows are cut](https://safenai.github.io/kcai-data-sampling/terminology.html#how-windows-are-cut)
+for stride and overlap).
+
+See [Time Series](configuration/data_selection.md#36-time-series) for how a
+series loader is configured.
+
+### Series
+
+A **Series** is one whole recording: the values of its **channels** at each
+of its steps, in time order, with an id (the Series id). DQM-ML reads one
+step per row: a column holds the Series id, a column the time of the step,
+and one column per channel; the rows of a Series follow each other.
+
+### Channel
+
+A **channel** is one quantity recorded at every step of a Series (an
+altitude, a speed, a temperature): a numeric column of the step rows.
+
+### Regular Steps
+
+The steps of a Series are **regular** when the time between two steps is
+the same everywhere in the Series. DQM-ML reads only Series with regular
+steps; the derivatives and the integral of the
+[Series Features](metrics/series_features.md) use that constant step.
+
+### Window
+
+A **Window** is a run of consecutive steps of one Series, over its
+channels. Windows cut by DQM-ML follow each other without overlap.
+
+### Read Window
+
+`read_window` is the number of rows DQM-ML reads at each read of a series
+loader, the same at every read. With `sample: window` it is also the length
+of each Window.
+
+### Sample of a Time Series
+
+On a series loader, a **Sample** is one of:
+
+- **a Window** (`sample: window`), for an endless recording: each Series is
+  cut into Windows of `read_window` steps;
+- **the whole Series** (`sample: series`), for Series of varied length: a
+  Series longer than `read_window` is kept until the next reads complete
+  it.
+
+Each Sample gives one row to the processors and one row of the features
+output, which carries the Series id: results are joined back to the data by
+Series.

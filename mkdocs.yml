@@ -202,6 +202,7 @@ nav:
   #   - Welding Challenge: tutorials/welding_challenge.md
   - Developer Guide:
     - What to consider: developer.md
+    - Batch Contract: batch_contract.md
     - Contributing: contributing.md
     - Testing: testing.md
     - Packaging Tests: packaging-tests.md
