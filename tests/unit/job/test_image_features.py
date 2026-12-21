@@ -3,7 +3,9 @@
 - ``features`` lists the features computed (all four by default).
 - ``batch_size`` caps the number of images decoded at once: a loader batch
   is worked through in groups of that size, with the same results. Larger
-  than the loader batch, the whole loader batch is used and a warning says so.
+  than a loader's configured ``batch_size`` (its default when unset), the
+  whole loader batch is used and a warning says so at startup; smaller
+  batches from a filter or a split do not warn.
 - ``laplacian_kernel`` is ``3x3`` or ``5x5``.
 - ``luminosity_weights`` (BT.709 by default) converts every RGB image to
   gray, whatever ``grayscale``.
@@ -22,13 +24,14 @@ from pathlib import Path
 from typing import Any
 
 from dqm_ml_images.visual_features import VisualFeaturesProcessor
-from dqm_ml_job.cli import run
+from dqm_ml_job.cli import JobConfig, _build_job, _init_dataloaders, _init_interfaces, _resolve_compute_config, run
 import numpy as np
 from PIL import Image
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 from tests.utils.images import jpeg_bytes, write_images_parquet
+import yaml
 
 ROWS = 120
 FEATURES = ["luminosity", "contrast", "blur", "entropy"]
@@ -102,19 +105,84 @@ def test_batch_size_splits_the_loader_batch(data: Path, tmp_path: Path, monkeypa
     assert pq.read_table(split).equals(pq.read_table(whole))
 
 
+def _batch_size_warnings(caplog: pytest.LogCaptureFixture) -> list[str]:
+    return [
+        r.getMessage()
+        for r in caplog.records
+        if r.levelno == logging.WARNING and "batch_size" in r.getMessage() and "loader" in r.getMessage()
+    ]
+
+
 def test_batch_size_above_the_loader_batch_warns(
     data: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
-    """``batch_size: 500`` above a loader batch of 100: whole loader batches, one warning."""
+    """``batch_size: 500`` above a loader batch of 100: whole loader batches, one warning naming both sizes."""
     sizes = _group_sizes(monkeypatch)
 
     with caplog.at_level(logging.WARNING):
         run(_job(data, tmp_path / "features.parquet", batch_size=500))
 
     assert sizes == [100, 20]
-    warnings = [r for r in caplog.records if "batch_size" in r.getMessage() and r.levelno == logging.WARNING]
+    warnings = _batch_size_warnings(caplog)
     assert len(warnings) == 1
-    assert "500" in warnings[0].getMessage()
+    assert "500" in warnings[0]
+    assert "100" in warnings[0]
+    assert "'d'" in warnings[0]
+
+
+def test_batch_size_above_the_default_loader_batch_warns(
+    data: Path, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A loader without ``batch_size`` is compared with its default, 10,000 rows."""
+    config = _job(data, tmp_path / "features.parquet", batch_size=20_000)
+    del config["dataloaders"]["loaders"][0]["batch_size"]
+
+    with caplog.at_level(logging.WARNING):
+        run(config)
+
+    warnings = _batch_size_warnings(caplog)
+    assert len(warnings) == 1
+    assert "10000" in warnings[0]
+
+
+def test_batch_size_below_the_loader_batch_does_not_warn(
+    data: Path, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """``batch_size: 16`` under a loader batch of 100: no warning, even on the last batch of 20 rows."""
+    with caplog.at_level(logging.WARNING):
+        run(_job(data, tmp_path / "features.parquet", batch_size=16))
+
+    assert _batch_size_warnings(caplog) == []
+
+
+def test_filter_and_split_do_not_warn(data: Path, tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+    """A filter and a split give loader batches smaller than ``batch_size``: no warning, the configuration is right."""
+    table = pq.read_table(data)
+    groups = pa.array(["abc"[i % 3] for i in range(ROWS)])
+    pq.write_table(table.append_column("group", groups), data)
+    config = _job(data, tmp_path / "features.parquet", batch_size=64)
+    config["dataloaders"]["loaders"][0].update(
+        {"filters": [{"column": "group", "values": ["a", "b"]}], "split": {"by": "group"}}
+    )
+
+    with caplog.at_level(logging.WARNING):
+        run(config)
+
+    assert _batch_size_warnings(caplog) == []
+
+
+def test_full_story_example_does_not_warn(caplog: pytest.LogCaptureFixture) -> None:
+    """The ``full_story`` example (loaders of 500 rows, filtered and split) builds without a batch_size warning."""
+    pytest.importorskip("dqm_ml_pytorch")
+    config = yaml.safe_load(Path("examples/config/scenario/full_story.yaml").read_text())
+    validated = JobConfig.model_validate(config)
+
+    with caplog.at_level(logging.WARNING):
+        dataloaders = _init_dataloaders(validated, _resolve_compute_config(validated))
+        processors, _ = _init_interfaces(validated)
+        _build_job(validated, dataloaders, processors, {"features": None, "metrics": None, "gap": None})
+
+    assert _batch_size_warnings(caplog) == []
 
 
 def test_laplacian_kernel_values(data: Path, tmp_path: Path) -> None:

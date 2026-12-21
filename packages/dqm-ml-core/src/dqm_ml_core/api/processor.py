@@ -112,3 +112,14 @@ class Processor:
         Args:
             decoders: The loader's ``decoders`` entries, keyed by column.
         """
+
+    def check_loader_batch_size(self, loader: str, batch_size: int) -> None:
+        """Check the processor's settings against a loader's ``batch_size``.
+
+        Called by DatasetJob once per loader, at startup, before any row is
+        read. Default: nothing to check.
+
+        Args:
+            loader: Name of the loader.
+            batch_size: The loader's configured ``batch_size`` (its default when unset).
+        """

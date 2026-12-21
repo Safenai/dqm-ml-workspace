@@ -80,7 +80,7 @@ Image features are numeric columns that Diversity and Representativeness can ana
 | `clip_percentiles` | list[int] | `None` | e.g. `[1, 99]` — clip each image to these percentiles of its own gray levels, without rescaling |
 | `histogram.bins` | int | `256` | Bins for entropy calculation |
 | `luminosity_weights` | string or list | `"bt709"` | RGB → grayscale weights: `"bt601"`, `"bt709"`, `"bt2020"`, or `[R, G, B]`; applied to every RGB image |
-| `batch_size` | int | `64` | Images decoded at once: each loader batch is worked through in groups of this size (bounds memory; results unchanged). Above the loader `batch_size`, the whole loader batch is used and a warning says so |
+| `batch_size` | int | `64` | Images decoded at once: each loader batch is worked through in groups of this size (bounds memory; results unchanged). Above a loader's configured `batch_size`, the whole loader batch is used and a warning says so at startup; smaller batches from a filter or a split do not warn |
 
 ## Practical Effect of Parameters
 

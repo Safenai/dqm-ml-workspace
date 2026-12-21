@@ -103,7 +103,6 @@ class VisualFeaturesProcessor(FeaturesProcessor):
         self.laplacian_kernel: str = cfg.laplacian_kernel
         self.features: list[str] = list(cfg.features)
         self.batch_size: int = cfg.batch_size
-        self._batch_size_checked = False
         raw = cfg.luminosity_weights
         if isinstance(raw, str):
             self._luminosity_weights = _LUMINOSITY_STANDARDS[raw]
@@ -234,18 +233,22 @@ class VisualFeaturesProcessor(FeaturesProcessor):
         """
         return [self._output_column_name(col, fk) for col in self.resolve_input(available) for fk in self.features]
 
-    def _warn_if_batch_size_above(self, rows: int) -> None:
-        """Warn once when ``batch_size`` exceeds the first loader batch: that batch is processed whole."""
-        if self._batch_size_checked:
-            return
-        self._batch_size_checked = True
-        if self.batch_size > rows:
+    @override
+    def check_loader_batch_size(self, loader: str, batch_size: int) -> None:
+        """Warn when ``batch_size`` is above the loader's: each loader batch is then processed whole.
+
+        Args:
+            loader: Name of the loader.
+            batch_size: The loader's configured ``batch_size``.
+        """
+        if self.batch_size > batch_size:
             logger.warning(
-                "[%s] batch_size %d is larger than the loader batch (%d rows): each loader batch is "
-                "processed whole; set the loader batch_size to process more images at once",
+                "[%s] batch_size %d is larger than the batch_size %d of loader '%s': each of its "
+                "batches is processed whole; set the loader batch_size to process more images at once",
                 self.name,
                 self.batch_size,
-                rows,
+                batch_size,
+                loader,
             )
 
     def _compute_group(self, values: list[Any], offset: int, column: str = "") -> dict[str, pa.Array]:
@@ -293,7 +296,6 @@ class VisualFeaturesProcessor(FeaturesProcessor):
                 continue
 
             values = batch.column(image_column).to_pylist()
-            self._warn_if_batch_size_above(len(values))
             groups = [
                 self._compute_group(values[start : start + self.batch_size], start, image_column)
                 for start in range(0, len(values), self.batch_size)

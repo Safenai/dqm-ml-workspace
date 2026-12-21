@@ -126,6 +126,7 @@ class DatasetJob:
         seed = compute_seed if compute_seed is not None else 42
         default = ComputeConfig().model_copy(update={"seed": seed, "device": compute_device, "threads": threads})
         self._inject_per_interface_compute(compute_by_interface or {}, default)
+        self._check_loader_batch_sizes()
         uses_threads = threads is not None or any(c.threads for c in (compute_by_interface or {}).values())
         self._pools = ThreadPools() if uses_threads else None
 
@@ -296,6 +297,15 @@ class DatasetJob:
             proc.compute_threads = compute.threads
             proc.compute_seed = compute.seed
             self._threads_by_processor[id(proc)] = compute.threads
+
+    def _check_loader_batch_sizes(self) -> None:
+        """Let every processor check its settings against each loader's configured ``batch_size``."""
+        for loader_name, loader in self.dataloaders.items():
+            size = getattr(loader, "batch_size", None)
+            if not isinstance(size, int):
+                continue
+            for proc in self.all_processors.values():
+                proc.check_loader_batch_size(loader_name, size)
 
     def _use_threads(self, proc: Processor | None = None) -> None:
         """Size the thread pools for ``proc``'s interface, or for the loaders (root) when None."""
