@@ -5,11 +5,16 @@ metric computation processors must inherit from.
 """
 
 import logging
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import pyarrow as pa
+from typing_extensions import override
 
 from dqm_ml_core.api.processor import Processor
+from dqm_ml_core.utils.matching import has_pattern
+
+if TYPE_CHECKING:
+    from dqm_ml_core.models.dataloaders import SeriesConfig
 
 logger = logging.getLogger(__name__)
 
@@ -25,6 +30,65 @@ class MetricsProcessor(Processor):
 
     selected_columns: list[str] | None = None
     """Columns resolved on the last batch by :meth:`select_columns` (None before the first batch)."""
+
+    _series_channels: frozenset[str] = frozenset()
+    """The channel columns of the current series selection, left out of the metrics (empty on rows)."""
+
+    _channels_reported = False
+
+    @override
+    def check_series_loader(self, loader: str, series: "SeriesConfig") -> None:
+        """Refuse a channel named in ``columns.input``: on Series a channel holds whole Samples, not one value per row.
+
+        Args:
+            loader: Name of the series loader.
+            series: Its ``series`` block.
+
+        Raises:
+            ValueError: Naming the processor, the channel and the loader.
+        """
+        for column in self.input_columns:
+            if not has_pattern(column) and column in series.channels:
+                raise ValueError(
+                    f"[{self.name}] columns.input names '{column}', a channel of series loader '{loader}': on a "
+                    "series selection a channel holds the values of a whole Sample, not one value per row. Run "
+                    "this metric on the step rows with a loader without series:, or on the Series Features"
+                )
+
+    @override
+    def use_series(self, series: "SeriesConfig | None") -> None:
+        """Leave the channel columns of a series selection out of the columns this metric reads.
+
+        Args:
+            series: The loader's ``series`` block, or None on a row selection.
+        """
+        self._series_channels = frozenset(series.channels) if series is not None else frozenset()
+        self._channels_reported = False
+
+    @override
+    def resolve_input(self, available: list[str]) -> list[str]:
+        """Resolve ``columns.input`` as :meth:`Processor.resolve_input`, without the channels of a series selection.
+
+        A pattern or an empty ``input`` matching channels skips them, with one
+        warning per selection.
+
+        Args:
+            available: Column names of the batch and of the features computed before.
+
+        Returns:
+            The columns the processor reads.
+        """
+        resolved = super().resolve_input(available)
+        if not self._series_channels:
+            return resolved
+        channels = [column for column in resolved if column in self._series_channels]
+        if channels and not self._channels_reported:
+            logger.warning(
+                f"[{self.name}] channel columns {channels} left out: on a series selection they hold the values of "
+                "whole Samples; metrics read the scalar columns"
+            )
+            self._channels_reported = True
+        return [column for column in resolved if column not in self._series_channels]
 
     def analyzed_columns(self) -> list[str]:
         """Return the columns resolved on the last batch, or ``columns.input`` as written before any batch."""

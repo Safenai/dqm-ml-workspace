@@ -20,6 +20,7 @@ from scipy import stats
 from typing_extensions import override
 
 from dqm_ml_core.api.metrics_processor import MetricsProcessor
+from dqm_ml_core.models.dataloaders import SeriesConfig
 from dqm_ml_core.models.processors import InterpretationConfig, RepresentativenessProcessorConfig
 from dqm_ml_core.utils.histogram import HistogramRecord, clipped_histogram, to_numeric_series
 from dqm_ml_core.utils.matching import has_pattern
@@ -1085,6 +1086,25 @@ class RepresentativenessProcessor(MetricsProcessor):
     @_rng.setter
     def _rng(self, generator: np.random.Generator) -> None:
         self._rng_state = generator
+
+    @override
+    def check_series_loader(self, loader: str, series: SeriesConfig) -> None:
+        """Refuse the per-batch estimations on a series loader: how Series fall into batches would change results.
+
+        Args:
+            loader: Name of the series loader.
+            series: Its ``series`` block.
+
+        Raises:
+            ValueError: With ``mean_std_estimation`` ``per_batch`` or ``from_first_batch``.
+        """
+        super().check_series_loader(loader, series)
+        if self.mean_std_estimation in ("per_batch", "from_first_batch"):
+            raise ValueError(
+                f"[{self.name}] mean_std_estimation: {self.mean_std_estimation} on series loader '{loader}': a batch "
+                "holds whole Series, so the estimate would depend on how Series fall into batches; use "
+                "from_all_data (the default) or user_provided"
+            )
 
     @override
     def reset(self) -> None:

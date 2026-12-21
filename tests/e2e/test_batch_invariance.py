@@ -14,6 +14,7 @@ import numpy as np
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
+import ruamel.yaml
 from tests.utils.pipeline_configs import ProcessorSpec, build_pipeline_config, make_loader
 
 # ---------------------------------------------------------------------------
@@ -442,3 +443,66 @@ class TestBatchInvariance:
             results[name] = pq.read_table(output_path / f"domain_gap_cmd_{name}_gap.parquet")
 
         _compare_results(results, **_TOL["gap"])
+
+
+# -- Series ---------------------------------------------------------------
+
+SERIES_READ_WINDOWS: dict[str, int] = {"small": 7, "medium": 100, "single": 100_000}
+
+
+def test_whole_series_do_not_depend_on_read_window(tmp_path: Path) -> None:
+    """``sample: series``: the same Samples and metrics whatever ``read_window``, above the row count included."""
+    rng = np.random.default_rng(0)
+    lengths = rng.integers(1, 300, size=40)
+    ids = np.repeat([f"s{i:02d}" for i in range(lengths.size)], lengths)
+    steps = np.concatenate([np.arange(n) for n in lengths])
+    table = pa.table(
+        {
+            "sid": ids,
+            "t": steps,
+            "x": rng.normal(size=ids.size),
+            "y": rng.normal(size=ids.size),
+            "kind": np.repeat([f"k{i % 3}" for i in range(lengths.size)], lengths),
+        }
+    )
+    data = tmp_path / "steps.parquet"
+    pq.write_table(table, data, row_group_size=64)
+    features: dict[str, pa.Table] = {}
+    metrics: dict[str, pa.Table] = {}
+    for name, read_window in SERIES_READ_WINDOWS.items():
+        out = tmp_path / name
+        config = {
+            "compute": {"progress_bar": False},
+            "dataloaders": {
+                "loaders": [
+                    {
+                        "name": "recordings",
+                        "type": "parquet",
+                        "path": str(data),
+                        "series": {
+                            "series_id_column": "sid",
+                            "timestep_column": "t",
+                            "channels": ["x", "y"],
+                            "read_window": read_window,
+                            "sample": "series",
+                        },
+                    }
+                ]
+            },
+            "features": {"outputs": {"path": str(out / "features.parquet")}},
+            "metrics": {
+                "outputs": {"path": str(out / "metrics.parquet")},
+                "processors": [{"name": "complete", "type": "completeness", "columns": {"input": ["kind"]}}],
+            },
+        }
+        path = tmp_path / f"{name}.yaml"
+        with path.open("w") as stream:
+            ruamel.yaml.YAML().dump(config, stream)
+        execute(["-p", str(path)])
+        features[name] = pq.read_table(out / "features.parquet")
+        metrics[name] = pq.read_table(out / "metrics.parquet")
+
+    assert features["single"].num_rows == lengths.size
+    for name in ("small", "medium"):
+        assert features[name].equals(features["single"]), name
+        assert metrics[name].equals(metrics["single"]), name

@@ -59,6 +59,31 @@ dataloaders.loaders[].decoders[].type:
 - tests/unit/job/test_config_round_trip.py::test_loader_keeps_its_settings
 - tests/unit/job/test_decoders.py::test_rejected_before_reading_data
 - tests/e2e/test_decoder_mode.py::test_grey_decoder_read_by_two_processors
+dataloaders.loaders[].series.channels:
+- tests/unit/job/test_series_reading.py::test_windows_side_by_side
+- tests/unit/job/test_series_reading.py::test_channel_must_be_numeric
+- tests/unit/job/test_series_reading.py::test_missing_series_column_stops_at_startup
+- tests/unit/job/test_series_metrics_columns.py::test_channel_named_stops_at_startup
+dataloaders.loaders[].series.missing_values:
+- tests/unit/job/test_series_missing_values.py::test_fail_on_whole_series
+- tests/unit/job/test_series_missing_values.py::test_drop_sample_windows
+- tests/unit/job/test_series_missing_values.py::test_drop_sample_whole_series
+dataloaders.loaders[].series.read_window:
+- tests/unit/job/test_series_reading.py::test_windows_side_by_side
+- tests/unit/job/test_series_reading.py::test_whole_series_do_not_depend_on_read_window
+- tests/unit/job/test_series_reading.py::test_series_block_errors
+dataloaders.loaders[].series.sample:
+- tests/unit/job/test_series_reading.py::test_windows_side_by_side
+- tests/unit/job/test_series_reading.py::test_whole_series_of_varied_length
+- tests/unit/job/test_series_reading.py::test_series_block_errors
+dataloaders.loaders[].series.series_id_column:
+- tests/unit/job/test_series_reading.py::test_windows_side_by_side
+- tests/unit/job/test_series_reading.py::test_series_rows_must_be_contiguous
+- tests/unit/job/test_series_reading.py::test_series_id_is_the_id_column
+dataloaders.loaders[].series.timestep_column:
+- tests/unit/job/test_series_reading.py::test_unsorted_series_sorted_and_counted
+- tests/unit/job/test_series_reading.py::test_irregular_step_stops
+- tests/unit/job/test_series_reading.py::test_timestamp_step_in_seconds
 dataloaders.loaders[].split.by:
 - tests/unit/job/test_config_round_trip.py::test_loader_keeps_its_settings
 dataloaders.loaders[].split.exclude:

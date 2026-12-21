@@ -532,6 +532,18 @@
           "description": "Glob pattern or path to data files.",
           "type": "string"
         },
+        "series": {
+          "description": "Read the rows as steps of Series; each Features row is then a Sample.",
+          "default": null,
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SeriesConfig"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "split": {
           "default": null,
           "anyOf": [
@@ -2748,6 +2760,65 @@
           "default": "standard"
         }
       }
+    },
+    "SeriesConfig": {
+      "title": "SeriesConfig",
+      "description": "How a loader's step rows form Series, and which Sample the job builds from them.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "channels": {
+          "title": "Channels",
+          "description": "Numeric columns read as the values of the Series, one per step (names, no patterns).",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1
+        },
+        "missing_values": {
+          "title": "Missing Values",
+          "description": "A null or NaN in a channel: fail stops the job; drop_sample leaves the Sample out and counts it.",
+          "type": "string",
+          "enum": [
+            "fail",
+            "drop_sample"
+          ],
+          "default": "fail"
+        },
+        "read_window": {
+          "title": "Read Window",
+          "description": "Rows of each read, set once. sample: window: the size of each Window; sample: series: the read size (a longer Series waits in memory until complete).",
+          "type": "integer",
+          "minimum": 2
+        },
+        "sample": {
+          "title": "Sample",
+          "description": "window: each Sample is a Window of read_window steps, side by side (endless recording); series: each Sample is a whole Series, whatever its length.",
+          "type": "string",
+          "enum": [
+            "window",
+            "series"
+          ]
+        },
+        "series_id_column": {
+          "title": "Series Id Column",
+          "description": "Column holding the Series id; the id of the Features rows.",
+          "type": "string"
+        },
+        "timestep_column": {
+          "title": "Timestep Column",
+          "description": "Column ordering the steps of a Series: numbers, timestamps or durations.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "series_id_column",
+        "timestep_column",
+        "channels",
+        "read_window",
+        "sample"
+      ]
     },
     "ShannonConfig": {
       "title": "ShannonConfig",

@@ -187,8 +187,12 @@ def _init_dataloaders(validated: JobConfig, compute: ComputeConfig) -> dict[str,
     default_storage = validated.dataloaders.storage or validated.storage
     dl_storage = default_storage.model_dump(by_alias=True) if default_storage else None
     for dl in dataloader_dicts:
+        series = dl.pop("series", None)
+        if series is not None:
+            dl["batch_size"] = series["read_window"]  # one read size on a series loader
         if dl.get("id_column") is None:
-            warn_no_id_column(dl["name"])
+            if series is None:  # a series loader is identified by its series_id_column
+                warn_no_id_column(dl["name"])
         elif dl["id_column"] is False:
             dl["id_column"] = None  # no id column, on purpose: read as a loader without one, without the warning
         dl["threads"] = compute.threads
@@ -424,6 +428,7 @@ def _build_job(
         compute_max_memory=by_interface["features"].max_memory,
         pairs=validated.dataloaders.pairs,
         compute_by_interface=by_interface,
+        series={loader.name: loader.series for loader in validated.dataloaders.loaders if loader.series},
     )
 
 

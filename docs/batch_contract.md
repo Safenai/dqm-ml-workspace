@@ -38,12 +38,24 @@ their expected input type. They do not guess or auto-decode.
 The batch declares one sample unit for all rows:
 
 - `row`: one independent sample per row.
-- `window`: one sample per sliding or fixed window.
+- `window`: one sample per Window of a time Series (a loader with
+  `series: {sample: window}`).
+- `series`: one sample per whole time Series (`series: {sample: series}`).
 - `clip`: one sample per video clip.
 - `image`: one sample per image.
 
 The sample unit must be preserved end to end so per-sample results can be
 joined back to their source records.
+
+On `window` and `series` batches, each channel is a list column
+(`FixedSizeList<float64>` for Windows, `LargeList<float64>` for whole
+Series) and the batch carries the Series id. Processors read the channels
+through `dqm_ml_core.utils.series`: `to_windows` gives an `(n, W, C)` array
+when the Samples share one length, `to_series` the values and offsets of
+Samples of any length, `series_slices` the Samples of each Series. The job
+gives each processor the loader's `series` block before each selection
+(`Processor.use_series`, None on row batches) and once per series loader at
+startup (`Processor.check_series_loader`).
 
 ## Image decoding contract
 

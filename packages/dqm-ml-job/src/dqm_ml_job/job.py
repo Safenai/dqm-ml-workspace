@@ -18,7 +18,7 @@ from dqm_ml_core.api.features_processor import FeaturesProcessor
 from dqm_ml_core.api.gap_processor import GapProcessor
 from dqm_ml_core.api.metrics_processor import MetricsProcessor
 from dqm_ml_core.api.processor import Processor
-from dqm_ml_core.models.dataloaders import PairsConfig
+from dqm_ml_core.models.dataloaders import PairsConfig, SeriesConfig
 from dqm_ml_core.models.global_ import ComputeConfig
 from dqm_ml_core.utils.matching import has_pattern, resolve_include_exclude
 import numpy as np
@@ -29,6 +29,7 @@ from dqm_ml_job.dataloaders import DataLoader, DataSelection
 from dqm_ml_job.missing_columns import SelectionColumns
 from dqm_ml_job.outputwriter import OutputWriter
 from dqm_ml_job.pairs import resolve_pairs
+from dqm_ml_job.series import SERIES_METRICS, SeriesSelection, check_series_columns, sample_columns
 from dqm_ml_job.threads import ThreadPools
 
 logger = logging.getLogger(__name__)
@@ -79,6 +80,7 @@ class DatasetJob:
         compute_max_memory: str | None = None,
         pairs: PairsConfig | None = None,
         compute_by_interface: dict[str, ComputeConfig] | None = None,
+        series: dict[str, SeriesConfig] | None = None,
     ) -> None:
         """Initialize the pipeline components.
 
@@ -98,6 +100,8 @@ class DatasetJob:
             compute_by_interface: The resolved compute settings of each interface
                 (``features``, ``metrics``, ``gap``): seed, device and threads of
                 its processors.
+            series: The ``series`` block of each series loader, by loader name: its
+                selections are read as Series, one row per Sample.
         """
         # We initialize loaded plugin elements
         self.dataloaders = dataloaders
@@ -110,6 +114,7 @@ class DatasetJob:
         self.errors_by_interface = errors_by_interface or {}
         self.compute_max_memory = compute_max_memory
         self.pairs = pairs
+        self.series = {name: config for name, config in (series or {}).items() if name in dataloaders}
         self._loader_of_selection: dict[str, str] = {}  # selection name -> loader name, set by _discover_selections
         self._absent_columns: dict[str, dict[str, list[str]]] = {}  # selection -> processor -> missing inputs
 
@@ -127,6 +132,7 @@ class DatasetJob:
         default = ComputeConfig().model_copy(update={"seed": seed, "device": compute_device, "threads": threads})
         self._inject_per_interface_compute(compute_by_interface or {}, default)
         self._check_loader_batch_sizes()
+        self._check_series_loaders()
         uses_threads = threads is not None or any(c.threads for c in (compute_by_interface or {}).values())
         self._pools = ThreadPools() if uses_threads else None
 
@@ -166,6 +172,8 @@ class DatasetJob:
             for name, loader in self.dataloaders.items()
             if getattr(loader, "id_column", None)
         }
+        # On a series loader the Features rows are Samples, identified by the Series id.
+        self.id_columns.update({name: series.series_id_column for name, series in self.series.items()})
         self._selection_id_column: str | None = None
         if not self.features_output:
             return
@@ -307,6 +315,32 @@ class DatasetJob:
             for proc in self.all_processors.values():
                 proc.check_loader_batch_size(loader_name, size)
 
+    def _check_series_loaders(self) -> None:
+        """Refuse the reserved ``series`` name, and let every processor check its settings against each series loader.
+
+        Raises:
+            ValueError: If a processor is named ``series`` in a job with a series loader.
+        """
+        if not self.series:
+            return
+        if SERIES_METRICS in self.all_processors:
+            raise ValueError(
+                f"processor name '{SERIES_METRICS}' is reserved in a job with a series loader: the metrics output "
+                "holds the Series counts under it; rename the processor"
+            )
+        for loader_name, series in self.series.items():
+            for proc in self.all_processors.values():
+                proc.check_series_loader(loader_name, series)
+
+    def _data_columns(self, loader_name: str) -> list[str] | None:
+        """The columns of a loader's batches as the processors receive them: Sample columns on a series loader."""
+        columns: list[str] | None = getattr(self.dataloaders.get(loader_name), "data_columns", None)
+        series = self.series.get(loader_name)
+        if columns is None or series is None:
+            return columns
+        check_series_columns(loader_name, columns, series)
+        return sample_columns(columns, series)
+
     def _use_threads(self, proc: Processor | None = None) -> None:
         """Size the thread pools for ``proc``'s interface, or for the loaders (root) when None."""
         if self._pools is not None:
@@ -447,7 +481,10 @@ class DatasetJob:
         all_selections: list[DataSelection] = []
         loaders_of: dict[str, list[str]] = {}
         for loader_name, loader in self.dataloaders.items():
+            series = self.series.get(loader_name)
             for selection in loader.get_selections():
+                if series is not None:
+                    selection = SeriesSelection(selection, series, loader_name)  # noqa: PLW2901
                 all_selections.append(selection)
                 loaders_of.setdefault(selection.name, []).append(loader_name)
         self._loader_of_selection = {name: loaders[0] for name, loaders in loaders_of.items()}
@@ -479,9 +516,7 @@ class DatasetJob:
 
     def _loader_columns(self) -> list[list[str]] | None:
         """Return the columns of each loader's data, or None when a loader does not report them."""
-        per_loader: list[list[str] | None] = [
-            getattr(loader, "data_columns", None) for loader in self.dataloaders.values()
-        ]
+        per_loader: list[list[str] | None] = [self._data_columns(name) for name in self.dataloaders]
         if not per_loader or any(columns is None for columns in per_loader):
             return None
         return [columns or [] for columns in per_loader]
@@ -571,7 +606,7 @@ class DatasetJob:
         result: dict[str, SelectionColumns] = {}
         for selection in all_selections:
             loader_name = self._loader_of_selection.get(selection.name, "")
-            columns: list[str] | None = getattr(self.dataloaders.get(loader_name), "data_columns", None)
+            columns = self._data_columns(loader_name)
             plan = SelectionColumns(selection.name, loader_name, list(columns or []), inputs)
             if columns is not None:
                 plan.plan(ordered_processors)
@@ -655,9 +690,11 @@ class DatasetJob:
 
             self._selection_id_column = getattr(selection, "id_column", None)
             selection_decoders = getattr(selection, "decoders", {})
+            selection_series = selection.series if isinstance(selection, SeriesSelection) else None
             for proc in ordered_processors:
                 proc.use_id_column(self._selection_id_column)
                 proc.use_decoders(selection_decoders)
+                proc.use_series(selection_series)
             selection.bootstrap(self.needed_input_columns)
             plan = plans[selection_name]
             with plan.applied(ordered_processors):
@@ -672,6 +709,8 @@ class DatasetJob:
                     selection_name, batches_metrics_array, metrics_and_gap, plan
                 )
             plan.report()
+            if isinstance(selection, SeriesSelection):
+                dataset_metrics[SERIES_METRICS] = selection.counts.as_metrics(selection.series.sample)
             dataselection_metrics_list[selection_name] = dataset_metrics
             self._absent_columns[selection_name] = plan.absent
 

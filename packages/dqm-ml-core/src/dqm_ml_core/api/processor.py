@@ -5,7 +5,10 @@ metrics, features, and gap processors must inherit from.
 """
 
 import logging
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from dqm_ml_core.models.dataloaders import SeriesConfig
 
 logger = logging.getLogger(__name__)
 
@@ -111,6 +114,31 @@ class Processor:
 
         Args:
             decoders: The loader's ``decoders`` entries, keyed by column.
+        """
+
+    def use_series(self, series: "SeriesConfig | None") -> None:
+        """Receive the ``series`` block of the loader of the next selection.
+
+        Called by DatasetJob before each selection, as :meth:`use_id_column`.
+        On a series selection each batch row is a Sample (a Window or a whole
+        Series) and each channel a list column (see
+        :mod:`dqm_ml_core.utils.series`). Default: ignored.
+
+        Args:
+            series: The loader's ``series`` block (Series id column, timestep
+                column, channels, ``read_window``, Sample), or None on a row
+                selection.
+        """
+
+    def check_series_loader(self, loader: str, series: "SeriesConfig") -> None:
+        """Check the processor's settings against a series loader.
+
+        Called by DatasetJob once per series loader, at startup, before any
+        row is read. Default: nothing to check.
+
+        Args:
+            loader: Name of the loader.
+            series: The loader's ``series`` block.
         """
 
     def check_loader_batch_size(self, loader: str, batch_size: int) -> None:

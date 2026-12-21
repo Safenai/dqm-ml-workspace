@@ -7,9 +7,10 @@ and loader configurations for Parquet and CSV sources.
 from enum import StrEnum
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from dqm_ml_core.models.global_ import StorageConfig
+from dqm_ml_core.utils.matching import has_pattern
 
 
 class FilterConfig(BaseModel):
@@ -75,6 +76,52 @@ class TransformConfig(BaseModel):
     in_place: bool = Field(default=False, description="Overwrite the original column in place.")
 
 
+class SeriesConfig(BaseModel):
+    """How a loader's step rows form Series, and which Sample the job builds from them."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    series_id_column: str = Field(description="Column holding the Series id; the id of the Features rows.")
+    timestep_column: str = Field(description="Column ordering the steps of a Series: numbers, timestamps or durations.")
+    channels: list[str] = Field(
+        min_length=1, description="Numeric columns read as the values of the Series, one per step (names, no patterns)."
+    )
+    read_window: int = Field(
+        ge=2,
+        description=(
+            "Rows of each read, set once. sample: window: the size of each Window; "
+            "sample: series: the read size (a longer Series waits in memory until complete)."
+        ),
+    )
+    sample: Literal["window", "series"] = Field(
+        description=(
+            "window: each Sample is a Window of read_window steps, side by side (endless recording); "
+            "series: each Sample is a whole Series, whatever its length."
+        ),
+    )
+    missing_values: Literal["fail", "drop_sample"] = Field(
+        default="fail",
+        description="A null or NaN in a channel: fail stops the job; drop_sample leaves the Sample out and counts it.",
+    )
+
+    @model_validator(mode="after")
+    def _distinct_columns(self) -> "SeriesConfig":
+        """Channels are names, distinct from each other and from the id and timestep columns."""
+        patterns = [channel for channel in self.channels if has_pattern(channel)]
+        if patterns:
+            raise ValueError(f"channels are column names, not patterns: {patterns}")
+        if self.series_id_column == self.timestep_column:
+            raise ValueError("series_id_column and timestep_column must be two columns")
+        seen: set[str] = set()
+        for channel in self.channels:
+            if channel in (self.series_id_column, self.timestep_column):
+                raise ValueError(f"channel '{channel}' is the series_id_column or the timestep_column")
+            if channel in seen:
+                raise ValueError(f"channel '{channel}' is listed twice")
+            seen.add(channel)
+        return self
+
+
 class DataLoaderConfig(BaseModel):
     """Configuration for a single loader (Parquet or CSV)."""
 
@@ -96,6 +143,27 @@ class DataLoaderConfig(BaseModel):
     split: SplitConfig | None = None
     transform: list[TransformConfig] | None = None
     storage: StorageConfig | None = None
+    series: SeriesConfig | None = Field(
+        default=None, description="Read the rows as steps of Series; each Features row is then a Sample."
+    )
+
+    @model_validator(mode="after")
+    def _series_rules(self) -> "DataLoaderConfig":
+        """A series loader reads ``read_window`` rows at a time and identifies its Samples by the Series id."""
+        if self.series is None:
+            return self
+        if "batch_size" in self.model_fields_set:
+            raise ValueError(
+                f"loader '{self.name}': batch_size is not used on a series loader: each read is "
+                f"series.read_window rows; remove batch_size"
+            )
+        if isinstance(self.id_column, str):
+            raise ValueError(
+                f"loader '{self.name}': id_column '{self.id_column}' on a series loader: the Features rows are "
+                f"Samples and carry the Series id (series.series_id_column '{self.series.series_id_column}'); "
+                "remove id_column"
+            )
+        return self
 
     @field_validator("decoders")
     @classmethod
