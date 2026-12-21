@@ -214,12 +214,22 @@ def test_alpha_sets_the_verdict(data: Path, tmp_path: Path) -> None:
 
 
 def test_epsilon_replaces_a_zero_std(data: Path, tmp_path: Path) -> None:
-    """``user_provided`` ``std: 0`` is replaced by ``epsilon``: N(0, 1) data follows with ``epsilon: 1`` only."""
+    """``user_provided`` ``std: 0`` is replaced by ``epsilon``: N(0, 1) data follows with ``epsilon: 1`` only.
+
+    ``alpha`` is set far below the default so the verdict on ``epsilon: 1`` does not depend on
+    the draw (with ``alpha: 0.05`` one seed in twenty rejects a true N(0, 1) by chance), while
+    ``epsilon: 1e-9`` still gives a p-value of zero.
+    """
     params = [{"column": "normal", "mean": 0.0, "std": 0.0}]
     verdicts = []
     for epsilon in (1e-9, 1.0):
         out = tmp_path / f"epsilon_{epsilon}.parquet"
-        settings = {"mean_std_estimation": "user_provided", "distribution_params": params, "epsilon": epsilon}
+        settings = {
+            "mean_std_estimation": "user_provided",
+            "distribution_params": params,
+            "epsilon": epsilon,
+            "alpha": 1e-6,
+        }
         processor = {"columns": {"input": ["normal"]}, "metrics": ["chi-square"], **settings}
         config = _job(data, out)
         config["metrics"]["processors"][0].update(processor)
