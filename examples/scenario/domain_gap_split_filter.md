@@ -66,6 +66,9 @@ gap:
         input: [image_bytes_embedding]
       distance:
         metric: wasserstein_1d
+      summary:
+        histogram:
+          range: [-0.5, 7.0]   # ResNet-18 embeddings are >= 0; the 64 dimensions read stay below 7
 ```
 
 ## Run
@@ -80,8 +83,8 @@ dqm-ml process -p examples/config/scenario/domain_gap_with_split_and_filter.yaml
 
 Two files are written to `examples/outputs/`:
 
-- `domain_gap_split_filter_features.parquet` — per-image embeddings with source/class labels
-- `gap_split_filter.parquet` — Wasserstein score between every class pair (6 pairs)
+- `story_domain_gap_split_filter_features.parquet` — per-image embeddings with source/class labels
+- `story_gap_split_filter.parquet` — Wasserstein score between every class pair (6 pairs)
 
 ```python
 import pandas as pd
@@ -92,13 +95,15 @@ print(df.to_markdown(index=False))
 
 The gap output has 6 rows — one for each unordered class pair within the zoo environment:
 
-|   wasserstein_1d | selection_source | selection_target | source_target                     |
-|-----------------:|:-----------------|:-----------------|:----------------------------------|
-|         0.075    | zoo_elephant     | zoo_giraffe      | zoo_elephant_zoo_giraffe          |
-|         0.123    | zoo_elephant     | zoo_lion         | zoo_elephant_zoo_lion             |
-|         0.092    | zoo_elephant     | zoo_zebra        | zoo_elephant_zoo_zebra            |
-|         0.087    | zoo_giraffe      | zoo_lion         | zoo_giraffe_zoo_lion              |
-|         0.065    | zoo_giraffe      | zoo_zebra        | zoo_giraffe_zoo_zebra             |
-|         0.118    | zoo_lion         | zoo_zebra        | zoo_lion_zoo_zebra                |
+|   wasserstein_1d |   wasserstein_1d_dims |   wasserstein_1d_outside_source |   wasserstein_1d_outside_target | selection_source   | selection_target   | source_target            |
+|-----------------:|----------------------:|--------------------------------:|--------------------------------:|:-------------------|:-------------------|:-------------------------|
+|        0.0786105 |                    64 |                               0 |                               0 | zoo_giraffe        | zoo_lion           | zoo_giraffe_zoo_lion     |
+|        0.0561344 |                    64 |                               0 |                               0 | zoo_giraffe        | zoo_elephant       | zoo_giraffe_zoo_elephant |
+|        0.107005  |                    64 |                               0 |                               0 | zoo_giraffe        | zoo_zebra          | zoo_giraffe_zoo_zebra    |
+|        0.0691344 |                    64 |                               0 |                               0 | zoo_lion           | zoo_elephant       | zoo_lion_zoo_elephant    |
+|        0.101341  |                    64 |                               0 |                               0 | zoo_lion           | zoo_zebra          | zoo_lion_zoo_zebra       |
+|        0.0749136 |                    64 |                               0 |                               0 | zoo_elephant       | zoo_zebra          | zoo_elephant_zoo_zebra   |
 
-These 6 distances can be visualised as a 4 × 4 heatmap, where each cell shows the Wasserstein-1D distance between a pair of classes (the diagonal is zero). The heatmap makes it easy to spot which classes overlap in embedding space (low values) and which are well separated (high values). In this scenario, `zoo_elephant → zoo_lion` (0.123) and `zoo_lion → zoo_zebra` (0.118) show the strongest separation, while `zoo_giraffe → zoo_zebra` (0.065) and `zoo_elephant → zoo_giraffe` (0.075) are the most overlapping pairs — consistent with large herbivores sharing similar enclosure backgrounds. A Wasserstein score near 0 would indicate complete distribution overlap; values approaching 0.2 or higher would suggest near-perfect separation. None of the pairs exceed 0.15 in this dataset, confirming that the embedding space preserves some class-specific signal but the four species are not strongly separable from appearance alone within a single controlled environment.
+`wasserstein_1d_dims` is the number of embedding dimensions compared (the first 64). `wasserstein_1d_outside_source` and `wasserstein_1d_outside_target` are the shares of values outside `summary.histogram.range`, clipped into the edge bins: 0 here, as the range is set to the scale of these embeddings (with the default `[-3.0, 3.0]`, about 2.5 % of the values fall outside and a warning is logged).
+
+These 6 distances can be visualised as a 4 × 4 heatmap, where each cell shows the Wasserstein-1D distance between a pair of classes (the diagonal is zero). The heatmap makes it easy to spot which classes overlap in embedding space (low values) and which are well separated (high values). In this scenario, the pairs with `zoo_zebra` show the strongest separation — `zoo_giraffe → zoo_zebra` (0.107) and `zoo_lion → zoo_zebra` (0.101) — while `zoo_giraffe → zoo_elephant` (0.056) and `zoo_lion → zoo_elephant` (0.069) are the most overlapping pairs. A Wasserstein score near 0 would indicate complete distribution overlap. All the pairs stay between 0.05 and 0.11 in this dataset: the embedding space preserves some class-specific signal, but the four species are not strongly separable from appearance alone within a single environment.

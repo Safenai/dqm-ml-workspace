@@ -19,7 +19,7 @@
 ## Usage:
 ##     dqm-ml process -p examples/config/scenario/full_story.yaml
 ##
-## See also: docs/examples/overview.md
+## See also: examples/overview.md
 
 ---
 
@@ -147,3 +147,6 @@ gap:
         input: [image_bytes_embedding]
       distance:
         metric: wasserstein_1d
+      summary:
+        histogram:
+          range: [-0.5, 7.0]   # ResNet-18 embeddings are >= 0; the 64 dimensions read stay below 7

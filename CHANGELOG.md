@@ -19,6 +19,10 @@
 * **Changed:** `representativeness` with `distribution: custom` runs a two-sample chi-square: the homogeneity test of the reference counts and the observed counts (2 × k table, on the bins where either count is positive, k − 1 degrees of freedom), so the reference is read as a sample, not as exact proportions. Before, chi-square took the reference proportions as exact and its false alarms grew with the size of the compared data relative to the reference: on data drawn from the reference's distribution, at alpha 0.05, 15 % for an 80 / 20 split and 53 % at equal sizes; the two-sample test stays at alpha whatever the sizes. Observed values in bins where the reference has no value now count in chi-square (before, they were left out; they are still reported as `observed_in_empty_reference_bins`). Every `custom` processor running `chi-square` is affected: its statistic, p-value and interpretation change; recompute stored values and thresholds. Reference counts must be the counts as produced, not rescaled. GRTE and Shannon entropy do not change. The documentation now says that with `normal` / `uniform` the default fits the target to the data checked, so it checks a shape, not a reference: comparing with a reference dataset is `custom` (or `user_provided` with that dataset's parameters).
 * **Changed:** The `representativeness` documentation warns that `expected_counts_method: monte_carlo` gives invalid chi-square p-values: its expected counts are a histogram of random draws, as noisy as the data, so on rows that follow the target chi-square flags about half of the datasets at alpha 0.05 (`cdf`, the default: 4.8 %), and GRTE gets the same noise. Before, the documentation called it legacy behaviour, useful to compare with earlier results. Nothing changes in the code: keep `cdf`.
 
+### Fixed
+
+* **Fixed:** The configuration examples of the documentation and of `examples/` are valid and up to date: placeholders replaced by values, keys moved where the configuration reads them (a root `outputs`, `features` written as a list, `n_layer_feature` outside `model`), quoted `dataloaders.pairs` patterns holding `?` or `[...]` (YAML does not read them unquoted in a `[...]` list), no `grayscale` key in the README examples (it has no effect), and the quick start CSV with its four rows. `examples/config/representativeness.yaml` now writes its results, `config_v2.yaml` gives its gap the embedding column its features write (`img_crop_embedding`), the `wasserstein_1d` scenario examples set `summary.histogram.range` to the scale of their embeddings (no clipping warning), and the scenario pages show the values the current code gives. No change in the code.
+
 ## 2.1.0 — Encoders, domain gap on any embedding, configuration cleanup
 
 ### Issue ticket number and link
@@ -60,7 +64,7 @@
 * **Changed (breaking):** Images are read by the loaders, through the loader's `storage` (or `dataloaders.storage`) and the decoder `prefix`. Before, `image_features` and `features_embeddings` read them through the `features` storage (or the root `storage`). A job reading images from S3 sets the storage on its loaders; an interface `storage` now only writes that interface's outputs.
 * **Changed (breaking):** `sample_path` is replaced by `decoders`: move each `sample_path` entry to `decoders` and add `type: image`. A string value is a path read through the loader's `storage`, with `prefix`; bytes are kept. A decoder column absent from a data file stops the job before any row is read (`sample_path` skipped it silently).
 
-  ```yaml
+  ```text
   # before                         # after
   sample_path:                     decoders:
     - column: image_path             - column: image_path

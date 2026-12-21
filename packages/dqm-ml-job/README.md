@@ -37,7 +37,6 @@ features:
       columns:
         input: ["image_data"]
       features: [luminosity, contrast, blur, entropy]
-      grayscale: true
 
 metrics:
   processors:

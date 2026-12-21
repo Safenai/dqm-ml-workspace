@@ -88,8 +88,8 @@ dqm-ml process -p examples/config/scenario/domain_gap_with_filter.yaml
 
 Two files are written to `examples/outputs/`:
 
-- `domain_gap_filter_features.parquet` — per-image embeddings with source labels
-- `gap_filter.parquet` — MMD-RBF score between safari and reserve
+- `story_domain_gap_filter_features.parquet` — per-image embeddings with source labels
+- `story_gap_filter.parquet` — MMD-RBF score between safari and reserve
 
 ```python
 import pandas as pd
@@ -100,8 +100,8 @@ print(df.to_markdown(index=False))
 
 The gap output has a single row (MMD-RBF score between safari and reserve):
 
-|   mmd_rbf | selection_source   | selection_target   | source_target                  |
-|----------:|:-------------------|:-------------------|:-------------------------------|
-| 0.0049737 | safari     | reserve    | safari_reserve |
+|    mmd_rbf | selection_source   | selection_target   | source_target   |
+|-----------:|:-------------------|:-------------------|:----------------|
+| 0.00497188 | safari             | reserve            | safari_reserve  |
 
-The MMD-RBF score (0.005) is close to zero, suggesting the mean embeddings of safari and reserve images are nearly identical under the RBF kernel. Yet the split-based FID above measured a gap of 119 between the same two sources. This discrepancy is informative: FID captures differences in both the mean and the covariance of the embedding distributions, while MMD-RBF with a fixed kernel width is primarily sensitive to mean shifts. When two domains differ in their spread or correlation structure — not just their average embedding — FID will flag a gap that MMD-RBF may not detect. Choosing between these metrics depends on which aspect of distribution shift is relevant to your model's robustness.
+The MMD-RBF score (0.005) is close to zero, suggesting the mean embeddings of safari and reserve images are nearly identical under the RBF kernel. Yet the split-based FID measured a gap of 97 between the same two sources, the largest of the three source pairs (see [Domain Gap (Split)](domain_gap_split.md)). This discrepancy is informative: FID captures differences in both the mean and the covariance of the embedding distributions, while MMD-RBF with a fixed kernel width is primarily sensitive to mean shifts. When two domains differ in their spread or correlation structure — not just their average embedding — FID will flag a gap that MMD-RBF may not detect. Choosing between these metrics depends on which aspect of distribution shift is relevant to your model's robustness.

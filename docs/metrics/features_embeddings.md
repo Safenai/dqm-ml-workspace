@@ -99,7 +99,8 @@ Negative indices count from the end (`-1` = last, `-2` = second-to-last). For Re
 Specify exact layer names found in the torchvision model graph:
 
 ```yaml
-n_layer_feature: ["maxpool", "layer4.1.relu_1"]
+model:
+  n_layer_feature: ["maxpool", "layer4.1.relu_1"]
 ```
 
 Each named layer produces two output columns (embeddings + channel counts). Pass the embedding columns to a CMD processor: it compares each layer's per-dimension moments and combines the layers in a weighted average (`feature_weights`), capturing both low-level and high-level differences. The channel-count columns are informational; no domain gap metric reads them.

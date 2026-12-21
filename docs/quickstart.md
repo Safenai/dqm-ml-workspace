@@ -44,7 +44,8 @@ Here's a complete example below:
 ```csv
 name,age,score
 Alice,25,0.9
-Bob,30,0.8,35,0.7
+Bob,30,0.8
+,35,0.7
 Diana,,0.6
 ```
 

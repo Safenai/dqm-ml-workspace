@@ -10,7 +10,7 @@ storage:
   secret_key: <secret>
   retry:
     max_attempts: 4 # Max retry attempts on transient failure
-    mode: standard # adaptive | legacy
+    mode: standard # default | standard
   checksum_validation: when_required # Flexible checksum validation mode
   request_timeout: 5 # Socket read timeout in seconds
  
@@ -21,7 +21,7 @@ compute:
   threads: 4
   max_memory: 16GB
   progress_bar: true # Show tqdm progress bar during processors computation
-  log_level: warning # debug | info | error
+  log_level: warning # debug | info | warning | error
 
 # Global: what happens if your data contains errors ?
 errors:
@@ -87,8 +87,8 @@ features:
         norm_std: [0.229, 0.224, 0.225]
       columns:
         input: [img_crop]
-      # This processor will add these columns to the output:
-      # embedding
+      # This processor will add this column to the output:
+      # img_crop_embedding
 
 # Track 2: Per-Selection Metrics
 metrics:
@@ -102,12 +102,12 @@ metrics:
       distribution: normal  # uniform
       columns:
         input: [x, y, z, img_full_contrast, img_full_blur]
-        # Rename output columns
+        # rename is applied by image_features only: representativeness keeps its own column names
         rename:
           - from: representativeness
             to: repr
-        # This processor will add these columns to the output:
-        # x_repr | y_repr | z_repr | img_full_cat_contrast_repr | img_full_cat_blur_repr
+        # This processor will add these columns to the output, for each input column:
+        # x_chi-square_p_value | x_kolmogorov-smirnov_p_value | x_grte_grte_value | ...
 
 # Track 3: Pairwise Delta Metrics
 gap:
@@ -122,7 +122,7 @@ gap:
       summary:
         collect_sum_outer: true
       columns:
-        input: [embedding]   
+        input: [img_crop_embedding]
       # This processor will add these columns to the output (fid value is fictional):
       # fid    | selection_source | selection_target | source_target
-      # 15.61  | cat              | dog              | cat_dog
+      # 15.61  | coco_2018_cat    | coco_2018_dog    | coco_2018_cat_coco_2018_dog

@@ -127,6 +127,8 @@ dataloaders:
       batch_size: 500
 
 metrics:
+  outputs:
+    path: output/metrics.parquet
   processors:
     - name: completeness
       type: completeness
@@ -148,9 +150,6 @@ metrics:
       columns:
         input: ["category"]
       metrics: ["shannon", "gini", "simpson"]
-
-outputs:
-  path: output/metrics.parquet
 ```
 
 Execute from Python:

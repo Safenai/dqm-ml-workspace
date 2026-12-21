@@ -17,8 +17,9 @@ These files are referenced in `docs/quickstart.md` for users to copy and try loc
 ### Quick Test
 
 ```bash
-# From the repository root or any directory with these files
-dqm-ml process -p examples/getting_started/config.yaml
+# config.yaml reads data.csv from the current directory
+cd examples/getting_started
+dqm-ml process -p config.yaml
 ```
 
 > Configuration file: [`config.yaml`](config.yaml)
@@ -26,16 +27,15 @@ dqm-ml process -p examples/getting_started/config.yaml
 ### Data Description
 
 The `data.csv` file contains:
-- `name`: String column with 1 null value (Diana)
+- `name`: String column with 1 null value (row 3)
 - `age`: Numeric column with 1 null value (Diana)
-- `score`: Numeric column with 1 null value (row 3)
+- `score`: Numeric column with no null value
 
-Expected completeness result: ~75% overall (3 out of 4 values present for each column)
+Expected completeness result: 0.75 for `name` and `age`, 1.0 for `score`, about 0.83 overall (10 out of 12 values present)
 
 ## Adding More Examples
 
 To add new examples:
 1. Add data files (CSV, Parquet, etc.)
 2. Add corresponding YAML config files
-3. (removed — examples are in `examples/getting_started/`)
-4. Update documentation in `docs/quickstart.md`
+3. Update documentation in `docs/quickstart.md`

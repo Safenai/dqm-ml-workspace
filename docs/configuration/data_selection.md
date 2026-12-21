@@ -6,9 +6,9 @@ The `dataloaders` section defines one or more data sources. Each data source pro
 
 ```yaml
 dataloaders:
-  # Global config for all loaders (optional)
+  # Global config for all loaders (optional, see Global Configuration)
   storage:
-    ...
+    type: local                    # or s3
 
   # List of data sources
   loaders:
@@ -172,7 +172,8 @@ dataloaders:
   first with every selection matched by the second. An entry with
   **one** element compares the selections it matches with each other.
 - Each element is a selection name or a pattern with `*`, `?` or
-  `[...]`. A pattern matches every selection name, also a loader name
+  `[...]`. Quote a pattern holding `?` or `[...]` (`"cam?"`): YAML
+  does not read them unquoted in a `[...]` list. A pattern matches every selection name, also a loader name
   without split (`coco_*` matches a loader named `coco_extra`).
 - A selection is never compared with itself, the order in a pair does
   not matter, and a pair listed twice is compared once. In the output,
@@ -184,8 +185,8 @@ Wildcard examples:
   pairs:
     include:
       - [coco_*]            # every pair among coco_train, coco_val, coco_extra
-      - [cam?, kitti]       # cam1, cam2, cam3 against kitti
-      - [cam[12]]           # cam1 against cam2
+      - ["cam?", kitti]     # cam1, cam2, cam3 against kitti
+      - ["cam[12]"]         # cam1 against cam2
     exclude:
       - [coco_train, coco_extra]
 ```

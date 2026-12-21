@@ -141,7 +141,13 @@ When `None` (default): uses raw pixel values. When set, e.g. `[1, 99]`: clips th
 Select only the features you need to reduce compute:
 
 ```yaml
-features: ["luminosity", "contrast"]
+features:
+  processors:
+    - name: image_quality
+      type: image_features
+      columns:
+        input: ["image_data"]
+      features: ["luminosity", "contrast"]
 ```
 
 Omitting `blur` saves the Laplacian convolution (the most expensive single operation). Omitting `entropy` saves the histogram computation.

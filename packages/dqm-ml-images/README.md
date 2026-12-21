@@ -64,7 +64,6 @@ processor = VisualFeaturesProcessor(
     config={
         "columns": {"input": ["image_bytes"]},
         "features": ["luminosity", "contrast", "blur", "entropy"],
-        "grayscale": True,
         "normalize": True,
         "laplacian_kernel": "3x3",
     },
@@ -109,7 +108,6 @@ features:
       columns:
         input: ["image_bytes"]
       features: [luminosity, contrast, blur, entropy]
-      grayscale: true
       normalize: true
       laplacian_kernel: "3x3"
 ```
@@ -180,7 +178,7 @@ Add a static or instance method:
 @staticmethod
 def _colorfulness(gray: np.ndarray) -> float:
     """Mean saturation as a simple colorfulness proxy."""
-    # gray is already grayscale at this point if grayscale=True;
+    # gray is the single gray channel at this point (RGB reduced with luminosity_weights);
     # for a real colorfulness metric the method would need RGB input.
     return float(np.mean(gray))
 ```

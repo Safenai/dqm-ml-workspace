@@ -59,7 +59,7 @@ Two feature processors run sequentially: first `image_features` computes per-ima
 ```yaml
 features:
   outputs:
-    path: examples/outputs/full_story_features.parquet
+    path: examples/outputs/story_full_story_features.parquet
     include:
       - sample_id
       - source
@@ -98,15 +98,15 @@ Per-sample visual features and embeddings (605 rows — images that loaded succe
 
 | Feature | Safari (n=185) | Reserve (n=219) | Zoo (n=201) |
 |---|---|---|---|
-| Luminosity (mean ± std) | 0.518 ± 0.016 | 0.389 ± 0.022 | 0.501 ± 0.037 |
-| Contrast (mean ± std) | 0.199 ± 0.005 | 0.180 ± 0.009 | 0.154 ± 0.010 |
-| Blur (mean ± std) | 0.816 ± 0.050 | 0.666 ± 0.072 | 0.505 ± 0.064 |
-| Entropy (mean ± std) | 5.160 ± 0.020 | 4.902 ± 0.020 | 4.197 ± 0.022 |
+| Luminosity (mean ± std) | 0.528 ± 0.019 | 0.319 ± 0.019 | 0.525 ± 0.020 |
+| Contrast (mean ± std) | 0.214 ± 0.004 | 0.182 ± 0.005 | 0.205 ± 0.004 |
+| Blur (mean ± std) | 0.923 ± 0.047 | 0.668 ± 0.044 | 0.851 ± 0.045 |
+| Entropy (mean ± std) | 7.576 ± 0.027 | 7.314 ± 0.048 | 7.529 ± 0.025 |
 
-The three sources show distinct visual profiles matching the engineered generator parameters:
-- **Zoo** samples have lower contrast and less blur (enclosure shots, controlled conditions).
-- **Safari** samples have the highest contrast and blur (open savanna, vehicle-based photography).
-- **Reserve** samples have the lowest luminosity and mid-range blur (wild conditions, long-distance tourist photos).
+The three sources show the visual profiles of the generator parameters (pixel mean and spread per source):
+- **Reserve** samples are drawn darker and with a narrower spread: the lowest luminosity, contrast, blur and entropy.
+- **Safari** samples have the widest spread: the highest contrast, blur and entropy.
+- **Zoo** samples are close to safari on every feature, slightly lower in contrast, blur and entropy.
 
 ## Metrics Computation
 
@@ -144,18 +144,18 @@ metrics:
 
 | Selection | Count | Completeness<br>Overall | Completeness<br>`quality_score` | Diversity<br>Richness | Diversity<br>Shannon |
 |---|---|---|---|---|---|
-| `safari_elephant` | 86 | 0.995 | 0.965 | 1 | -0 |
-| `safari_zebra` | 99 | 0.991 | 0.939 | 1 | -0 |
-| `reserve_elephant` | 104 | 0.975 | 0.827 | 1 | -0 |
-| `reserve_zebra` | 115 | 0.971 | 0.800 | 1 | -0 |
-| `zoo_elephant` | 103 | 0.996 | 0.971 | 1 | -0 |
-| `zoo_zebra` | 98 | 0.997 | 0.980 | 1 | -0 |
+| `safari_elephant` | 86 | 0.993 | 0.965 | 1 | -0 |
+| `safari_zebra` | 99 | 0.988 | 0.939 | 1 | -0 |
+| `reserve_elephant` | 104 | 0.965 | 0.827 | 1 | -0 |
+| `reserve_zebra` | 115 | 0.960 | 0.800 | 1 | -0 |
+| `zoo_elephant` | 103 | 0.994 | 0.971 | 1 | -0 |
+| `zoo_zebra` | 98 | 0.996 | 0.980 | 1 | -0 |
 
-**Completeness** — The `quality_score` column shows source-dependent missingness that mirrors the engineered null rates: reserve (15% null → ~0.80–0.83 completeness), safari (8% null → ~0.94–0.97), zoo (2% null → ~0.97–0.98). Generated feature columns (luminosity, contrast, blur, entropy, embedding) are always present after pipeline generation, so their per-column completeness is 1.0 across all selections.
+**Completeness** — The `quality_score` column shows source-dependent missingness that mirrors the engineered null rates: reserve (15% null → ~0.80–0.83 completeness), safari (8% null → ~0.94–0.97), zoo (2% null → ~0.97–0.98). Generated feature columns (luminosity, contrast, blur, entropy) are always present after pipeline generation, so their per-column completeness is 1.0 across all selections, and the overall completeness is the mean of the five columns.
 
 **Diversity** — Each selection is filtered to a single class (the split key), yielding trivial per-selection diversity (richness=1, Shannon entropy ≈ 0). Diversity becomes meaningful when comparing selections with mixed classes or examining cross-selection distributions.
 
-**Representativeness** — Correctly analyzes all 4 visual feature columns (confirmed in `_metadata.columns_analyzed`). The `total_samples_rep` field (344–460 across selections) aggregates the per-column reference distribution samples. Chi-square results vary: some selections' features are flagged as "does_not_follow_distribution", while GRTE consistently reports "high_representativeness" (0.63–1.00). The KS test (random-sampling approximation) scores all features as "follows_distribution" — the larger KS p-values suggest the resampled reference loses sensitivity to distributional differences that chi-square detects.
+**Representativeness** — Analyzes all 4 visual feature columns (listed in `_metadata.columns_analyzed`); `_metadata.total_samples` (344–460 across selections) counts the values tested, rows × 4 columns. Each selection is one source and one class, a single population: chi-square (p-values 0.17–0.97), KS (0.34–0.995) and GRTE (0.76–0.95, "high_representativeness") all find every feature of every selection to follow the normal distribution, its mean and standard deviation estimated from all the rows of the selection. Tested on the whole dataset, where the three sources mix, the same features do not (see [Representativeness](representativeness.md)).
 
 ## Gap Computation
 
@@ -189,33 +189,36 @@ gap:
         input: [image_bytes_embedding]
       distance:
         metric: wasserstein_1d
+      summary:
+        histogram:
+          range: [-0.5, 7.0]   # ResNet-18 embeddings are >= 0; the 64 dimensions read stay below 7
 ```
 
 ### Gap Output (pivoted, sorted by FID descending)
 
 | Source | Target | FID | MMD-RBF | Wasserstein-1D |
 |---|---|---|---|---|
-| `safari_elephant` | `zoo_zebra` | 635.9 | 0.0230 | 0.379 |
-| `safari_elephant` | `zoo_elephant` | 624.0 | 0.0218 | 0.353 |
-| `safari_zebra` | `zoo_elephant` | 541.8 | 0.0203 | 0.311 |
-| `safari_zebra` | `zoo_zebra` | 532.7 | 0.0215 | 0.328 |
-| `reserve_elephant` | `zoo_elephant` | 408.1 | 0.0198 | 0.266 |
-| `reserve_elephant` | `zoo_zebra` | 406.4 | 0.0210 | 0.297 |
-| `reserve_zebra` | `zoo_elephant` | 387.9 | 0.0189 | 0.231 |
-| `reserve_zebra` | `zoo_zebra` | 362.1 | 0.0201 | 0.252 |
-| `safari_elephant` | `reserve_zebra` | 181.3 | 0.0204 | 0.192 |
-| `safari_elephant` | `reserve_elephant` | 156.9 | 0.0213 | 0.178 |
-| `safari_zebra` | `reserve_elephant` | 121.8 | 0.0198 | 0.163 |
-| `safari_zebra` | `reserve_zebra` | 121.4 | 0.0189 | 0.156 |
-| `safari_elephant` | `safari_zebra` | 45.6 | 0.0217 | 0.076 |
-| `reserve_elephant` | `reserve_zebra` | 36.3 | 0.0183 | 0.072 |
-| `zoo_elephant` | `zoo_zebra` | 35.9 | 0.0211 | 0.073 |
+| `safari_elephant` | `reserve_zebra` | 154.2 | 0.0204 | 0.210 |
+| `safari_elephant` | `reserve_elephant` | 130.6 | 0.0213 | 0.191 |
+| `reserve_elephant` | `zoo_zebra` | 115.9 | 0.0199 | 0.194 |
+| `reserve_zebra` | `zoo_elephant` | 107.1 | 0.0185 | 0.169 |
+| `reserve_elephant` | `zoo_elephant` | 104.4 | 0.0194 | 0.171 |
+| `safari_zebra` | `reserve_zebra` | 100.3 | 0.0188 | 0.169 |
+| `safari_zebra` | `reserve_elephant` | 99.1 | 0.0198 | 0.174 |
+| `reserve_zebra` | `zoo_zebra` | 95.2 | 0.0190 | 0.165 |
+| `safari_elephant` | `zoo_zebra` | 91.2 | 0.0219 | 0.154 |
+| `safari_elephant` | `zoo_elephant` | 53.8 | 0.0214 | 0.102 |
+| `safari_elephant` | `safari_zebra` | 45.6 | 0.0217 | 0.091 |
+| `safari_zebra` | `zoo_zebra` | 42.5 | 0.0203 | 0.086 |
+| `zoo_elephant` | `zoo_zebra` | 38.7 | 0.0199 | 0.075 |
+| `reserve_elephant` | `reserve_zebra` | 33.4 | 0.0183 | 0.074 |
+| `safari_zebra` | `zoo_elephant` | 32.9 | 0.0198 | 0.057 |
 
-The three domain-gap metrics consistently rank pairs by distributional difference:
+FID and Wasserstein-1D rank the pairs alike; MMD-RBF does not:
 
-- **FID** provides the widest dynamic range (36–636) and clearest separation between categories. Same-source, different-species pairs score lowest (36–46); cross-source pairs of the same species score higher (122–624). The zoo↔safari pairs rank highest (FID 533–636), reflecting the largest distribution shift between controlled enclosures and open safari conditions.
-- **MMD-RBF** (γ=1.0) shows minimal variation (0.018–0.023) across all pairs — the fixed kernel bandwidth is insensitive to these embedding distributions.
-- **Wasserstein-1D** follows the FID ranking (0.073–0.379) with moderate separation.
+- **FID** provides the widest dynamic range (33–154) and clearest separation between categories. The 8 pairs between a reserve selection and another source rank highest (FID 95–154), reflecting the darker reserve images. Same-source, different-species pairs score lowest (33–46), along with some zoo↔safari pairs (33–91): zoo and safari images are close.
+- **MMD-RBF** (γ=1.0) shows minimal variation (0.018–0.022) across all pairs — the fixed kernel bandwidth is insensitive to these embedding distributions.
+- **Wasserstein-1D** follows the FID ranking (0.057–0.210) with moderate separation.
 
 **Actionable insight**: For this dataset, FID alone suffices to detect and rank domain gaps. MMD-RBF with the default γ=1.0 adds no discriminative power; tuning γ via median heuristic or using multiple kernel bandwidths would improve sensitivity.
 
@@ -231,14 +234,14 @@ dqm-ml process -p examples/config/scenario/full_story.yaml
 
 | File | Rows | Description |
 |---|---|---|
-| `full_story_features.parquet` | 605 | Per-image visual features + embeddings |
+| `story_full_story_features.parquet` | 605 | Per-image visual features + embeddings |
 | `full_story_metrics.parquet` | 6 | Per-selection completeness, diversity, representativeness |
 | `full_story_gap.parquet` | 45 | Pairwise gap (3 processors × 15 pairs) |
 
 ```python
 import pandas as pd
 
-features = pd.read_parquet("examples/outputs/full_story_features.parquet")
+features = pd.read_parquet("examples/outputs/story_full_story_features.parquet")
 metrics = pd.read_parquet("examples/outputs/full_story_metrics.parquet")
 gap = pd.read_parquet("examples/outputs/full_story_gap.parquet")
 ```

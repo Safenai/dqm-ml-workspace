@@ -66,14 +66,14 @@ df = pd.read_parquet("examples/outputs/story_embeddings.parquet")
 print(df.head(5).to_markdown(index=False))
 ```
 
-The output includes both the metadata columns and the 512-d embedding vectors (column `image_bytes_embedding`). Preview of the first 5 rows:
+The output includes the metadata columns, the 512-d embedding vectors (column `image_bytes_embedding`) and the `selection` each row belongs to. Preview of the first 5 rows:
 
-|   sample_id |   class_id | class_name   | source   | image_bytes_embedding   |
-|------------:|-----------:|:-------------|:---------|:------------------------|
-|           0 |          2 | giraffe      | reserve  | <embedding\>          |
-|           1 |          2 | giraffe      | safari   | <embedding\>          |
-|           2 |          1 | lion         | safari   | <embedding\>          |
-|           3 |          0 | elephant     | safari   | <embedding\>          |
-|           4 |          2 | giraffe      | reserve  | <embedding\>          |
+|   sample_id |   class_id | class_name   | source   | image_bytes_embedding   | selection      |
+|------------:|-----------:|:-------------|:---------|:------------------------|:---------------|
+|           0 |          2 | giraffe      | reserve  | <embedding\>            | source_dataset |
+|           1 |          2 | giraffe      | safari   | <embedding\>            | source_dataset |
+|           2 |          1 | lion         | safari   | <embedding\>            | source_dataset |
+|           3 |          0 | elephant     | safari   | <embedding\>            | source_dataset |
+|           4 |          2 | giraffe      | reserve  | <embedding\>            | source_dataset |
 
 Each row is a 512-d embedding vector for one image. These vectors serve as the input to all Domain Gap metrics — they capture the semantic content of each image in a compact, comparable form.

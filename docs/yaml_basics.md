@@ -118,20 +118,20 @@ features:
 
 ### Wrong: Using Tabs
 
-```yaml
+```text
 # Wrong — uses tabs (shown as →)
 key:→value
 
 # Correct — uses spaces (shown as ·)
-key:.value
+key:·value
 ```
 
 ### Wrong: Inconsistent Indentation
 
-```yaml
+```text
 # Wrong — key2 indented inconsistently
 key1: value
-··key2: value    # ← 2 extra spaces (shown as ..), wrong level
+··key2: value    # ← 2 extra spaces (shown as ··), wrong level
 
 # Correct — consistent indentation
 key1: value

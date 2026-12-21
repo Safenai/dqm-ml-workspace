@@ -2,7 +2,7 @@
 
 [📄 Config](../config/scenario/domain_gap_with_split.yaml) · [📖 Docs](../../docs/metrics/domain_gap.md)
 
-Splits the dataset by `source` (zoo, safari, reserve) and computes the FID between every pair. A high FID between zoo and safari suggests a significant distribution shift — the model may need to be trained on both environments to generalise.
+Splits the dataset by `source` (zoo, safari, reserve) and computes the FID between every pair. A high FID between two sources suggests a significant distribution shift — the model may need to be trained on both environments to generalise.
 
 ## Data Loader with Split
 
@@ -78,8 +78,8 @@ dqm-ml process -p examples/config/scenario/domain_gap_with_split.yaml
 
 Two files are written to `examples/outputs/`:
 
-- `domain_gap_split_features.parquet` — per-image embeddings with source labels
-- `gap_split.parquet` — pairwise FID scores between zoo, safari, and reserve
+- `story_domain_gap_split_features.parquet` — per-image embeddings with source labels
+- `story_gap_split.parquet` — pairwise FID scores between zoo, safari, and reserve
 
 ```python
 import pandas as pd
@@ -92,8 +92,8 @@ The gap output has one row per pair of split groups — the FID score between ev
 
 |     fid | selection_source   | selection_target   | source_target                  |
 |--------:|:-------------------|:-------------------|:-------------------------------|
-| 563.486 | zoo        | safari     | zoo_safari     |
-| 394.195 | zoo        | reserve    | zoo_reserve    |
-| 119.208 | safari     | reserve    | safari_reserve |
+| 28.2746 | animals_zoo        | animals_safari     | animals_zoo_animals_safari     |
+| 89.3335 | animals_zoo        | animals_reserve    | animals_zoo_animals_reserve    |
+| 97.0944 | animals_safari     | animals_reserve    | animals_safari_animals_reserve |
 
-The three pairwise gaps are not equal: zoo↔safari (563) and zoo↔reserve (394) are substantially larger than safari↔reserve (119). This means the zoo environment is the most distinctive — its enclosure-based images differ sharply from both safari and reserve images. Safari and reserve are relatively more similar to each other (FID ≈ 119 still represents a notable gap, but well below the zoo comparisons). In practice, this ranking helps prioritise domain-adaptation effort: zoo requires the most attention, while the smaller safari↔reserve gap suggests those two sources might be pooled with less risk of degrading model performance.
+Each split group is a selection named `<loader>_<value>` (`animals_zoo`, …). The three pairwise gaps are not equal: zoo↔reserve (89) and safari↔reserve (97) are more than three times zoo↔safari (28). The reserve is the most distinctive source: its images are darker than the others (see [Visual Features](visual_features.md)), while zoo and safari images are close to each other. In practice, this ranking helps prioritise domain-adaptation effort: the reserve requires the most attention, while the small zoo↔safari gap suggests those two sources might be pooled with less risk of degrading model performance.

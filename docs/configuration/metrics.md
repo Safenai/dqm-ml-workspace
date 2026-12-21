@@ -59,13 +59,13 @@ metrics:
       distribution: normal              # target distribution: normal, uniform, or custom (see below)
       mean_std_estimation: from_all_data  # how mean/std are estimated: from_all_data (default), from_first_batch, per_batch, user_provided
       expected_counts_method: cdf       # expected bin counts: cdf (exact) or monte_carlo (stochastic, invalid chi-square p-values)
-      distribution_params:              # per-column params for user_provided strategy
-        - column: feature_x
-          mean: 0.0
-          std: 1.0
-        - column: feature_y
-          mean: 0.0
-          std: 1.0
+      # distribution_params:            # per-column mean/std, read only with mean_std_estimation: user_provided
+      #   - column: feature_x
+      #     mean: 0.0
+      #     std: 1.0
+      #   - column: feature_y
+      #     mean: 0.0
+      #     std: 1.0
       interpretation:
         follows_distribution: "fits target"
         does_not_follow_distribution: "diverges from target"

@@ -3,12 +3,12 @@
 Global configuration sets the execution environment. These settings can be overridden at the interface level or per processor.
 
 ```yaml
-storage:     # where are files located?
-  ...
-compute:     # what hardware / parallelism?
-  ...
-errors:      # what happens on failures?
-  ...
+storage:     # where are files located? (4.1)
+  type: local
+compute:     # what hardware / parallelism? (4.2)
+  device: auto
+errors:      # what happens on failures? (4.3)
+  default: silent_fail
 ```
 
 ### 4.1 Storage

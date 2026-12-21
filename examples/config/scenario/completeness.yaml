@@ -9,7 +9,7 @@
 ##     dqm-ml process -p examples/config/scenario/visual_features.yaml
 ##
 ## Usage:
-##     dqm-ml process -p examples/config/scenario/completeness_scenario.yaml
+##     dqm-ml process -p examples/config/scenario/completeness.yaml
 ##
 ## See also: docs/metrics/completeness.md
 

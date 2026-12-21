@@ -129,7 +129,6 @@ features:
       type: image_features
       columns:
         input: ["image_data"]
-      grayscale: true
 
 dataloaders:
   loaders:

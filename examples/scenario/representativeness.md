@@ -59,11 +59,11 @@ print(df.to_markdown(index=False))
 
 Each column is tested against the specified distribution (normal) with four statistics: chi-square, Kolmogorov-Smirnov, Shannon entropy, and GRTE. The table below shows compact results for all four visual features:
 
-| column                  | chi-square p | chi-square interpretation   | KS p     | KS interpretation   | GRTE  | GRTE interpretation   |
-|:------------------------|:-------------|:----------------------------|:---------|:--------------------|:------|:----------------------|
-| image_bytes_luminosity  | 0.032        | does_not_follow_distribution | 0.041    | does_not_follow     | 0.912 | high_representativeness |
-| image_bytes_contrast    | 0.187        | follows_distribution         | 0.290    | follows_distribution | 0.945 | high_representativeness |
-| image_bytes_blur        | 0.008        | does_not_follow_distribution | 0.016    | does_not_follow     | 0.883 | high_representativeness |
-| image_bytes_entropy     | 0.324        | follows_distribution         | 0.412    | follows_distribution | 0.968 | high_representativeness |
+| column                 | chi-square p | chi-square interpretation    | KS p    | KS interpretation            | GRTE  | GRTE interpretation     |
+|:-----------------------|:-------------|:-----------------------------|:--------|:-----------------------------|:------|:------------------------|
+| image_bytes_luminosity | 0            | does_not_follow_distribution | 2.3e-08 | does_not_follow_distribution | 0.084 | low_representativeness  |
+| image_bytes_contrast   | 1.3e-155     | does_not_follow_distribution | 4.6e-05 | does_not_follow_distribution | 0.473 | low_representativeness  |
+| image_bytes_blur       | 2.4e-88      | does_not_follow_distribution | 0.137   | follows_distribution         | 0.658 | high_representativeness |
+| image_bytes_entropy    | 4.7e-248     | does_not_follow_distribution | 1.3e-06 | does_not_follow_distribution | 0.335 | low_representativeness  |
 
-With only 1200 rows (compared to the 2M-row tabular dataset), the chi-square and KS tests are less sensitive to minor deviations, allowing two of the four features to pass. `image_bytes_luminosity` and `image_bytes_blur` show statistically significant departures from normality — likely due to the natural concentration of luminosity in enclosure photos and the skewed blur distribution from mixed-distance shots. In practice, these mild deviations are unlikely to harm models that assume Gaussian inputs, but applying a quantile transform to luminosity and blur before training would bring them closer to normality and improve compatibility with linear models or RBF-kernel SVMs. All four features score above 0.88 on the GRTE index, indicating high representativeness overall.
+Chi-square rejects the normal distribution for all four features, with p-values far below 0.05. These 1200 images are not one population: they come from three sources whose levels differ, and reserve images are much darker than the others (mean luminosity 0.32 against 0.52, see [Visual Features](visual_features.md)). Luminosity, with two separate modes, fits worst (GRTE 0.084). The KS test runs on a random sample of 60 values per column (`kolmogorov-smirnov_sample_size`): with less data it has less power, and it accepts blur (p = 0.137), the one feature GRTE also rates `high_representativeness` (0.658). Before reading such a departure as a preprocessing bug, check each source on its own (a loader `split` or `filters` on `source`, as in the [Full Pipeline](full_story.md), where every selection, one source and one class, follows the normal distribution): a mixture of sources is not expected to follow one normal distribution.
