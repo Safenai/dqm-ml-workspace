@@ -37,8 +37,8 @@ class VisualFeaturesProcessor(FeaturesProcessor):
         the gray level intensities, mapped to the [0, 1] range.
       - Blur: Measured as the variance of the Laplacian of the image. A
         higher value indicates more edges and higher sharpness.
-      - Entropy: Shannon entropy of the image's grayscale histogram.
-        Measures the information content or complexity.
+      - Entropy: Shannon entropy of the image's grayscale histogram, in
+        bits. Measures the information content or complexity.
 
     This processor operates purely at the feature extraction level
     (per-sample).
@@ -438,7 +438,7 @@ class VisualFeaturesProcessor(FeaturesProcessor):
         return float(np.var(lap))
 
     def _entropy(self, gray: np.ndarray) -> float:
-        """Shannon entropy of the gray histogram (natural log).
+        """Shannon entropy of the gray histogram, in bits (log base 2): at most log2(bins), 8 for 256 bins.
 
         Args:
             gray: Grayscale image array.
@@ -459,4 +459,4 @@ class VisualFeaturesProcessor(FeaturesProcessor):
         prob /= total
         # avoid log(0)
         prob = prob[prob > 0]
-        return float(-(prob * np.log(prob)).sum())
+        return float(-(prob * np.log2(prob)).sum())

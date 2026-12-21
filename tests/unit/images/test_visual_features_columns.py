@@ -131,6 +131,17 @@ class TestVisualFeaturesEdgeCases:
         result = proc._entropy(img)
         assert result >= 0.0
 
+    @pytest.mark.parametrize("normalize", [True, False])
+    def test_entropy_in_bits(self, normalize: bool) -> None:
+        """Entropy is in bits: 8 when the 256 gray levels are equally frequent, 1 for two halves."""
+        proc = VisualFeaturesProcessor(name="test", config={"columns": {"input": ["img"]}, "normalize": normalize})
+        every_level = np.arange(256, dtype=np.uint8).reshape(16, 16)
+        two_levels = np.array([[0, 255], [0, 255]], dtype=np.uint8)
+        if normalize:
+            every_level, two_levels = proc._to_float01(every_level), proc._to_float01(two_levels)
+        assert proc._entropy(every_level) == pytest.approx(8.0)
+        assert proc._entropy(two_levels) == pytest.approx(1.0)
+
     def test_entropy_zero_histogram(self):
         """Verify entropy returns 0.0 for zero histogram (all same values)."""
         proc = _make_processor()

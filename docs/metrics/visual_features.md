@@ -13,7 +13,7 @@ Four float-valued feature columns per image:
 | **Luminosity** | Mean intensity (brightness) | 0.0 (black) – 1.0 (white) | Under-exposed < 0.2, over-exposed > 0.9 |
 | **Contrast** | RMS contrast (std of intensities) | 0.0 (flat) – ~0.5 (high) | Low contrast < 0.1 — image may lack detail |
 | **Blur** | Variance of Laplacian (sharpness proxy) | 0 (perfectly flat) – high (sharp edges) | Blurry < 0.00077, sharp > 0.0077 under `normalize: true`; blurry < 50, sharp > 500 under `normalize: false` (0–255 scale) |
-| **Entropy** | Shannon entropy of the grayscale histogram | 0 (single tone) – ~8 (256 bins, uniform) | Low entropy < 4 — image has little information |
+| **Entropy** | Shannon entropy of the grayscale histogram, in bits | 0 (single tone) – 8 (256 bins, uniform) | Low entropy < 4 — image has little information |
 
 > **Note:** These ranges assume default settings. `normalize: true` (the default) computes the features on gray / 255, `normalize: false` on the 0–255 gray levels: only blur differs between the two, 65,025 (255²) times larger under `false`. Changing `luminosity_weights` or `clip_percentiles` shifts the numerical ranges.
 
@@ -205,6 +205,6 @@ For each image, the processor generates one column per enabled feature:
 | `luminosity` | float | Mean gray level / 255, in [0, 1] |
 | `contrast` | float | Standard deviation of gray level / 255, in [0, 0.5] |
 | `blur` | float | Variance of Laplacian (higher = sharper), the border mirrored: 0 on a flat image |
-| `entropy` | float | Shannon entropy of the grey histogram, natural log: from 0 to ln(`histogram.bins`), 5.55 at 256 bins |
+| `entropy` | float | Shannon entropy of the grey histogram, in bits (log base 2): from 0 to log₂(`histogram.bins`), 8 at 256 bins |
 
 These columns can be used directly as inputs to Diversity (`columns.input: ["luminosity", "blur"]`) or Representativeness (`columns.input: ["contrast"]`).
