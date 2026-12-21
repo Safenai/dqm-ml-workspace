@@ -67,6 +67,8 @@ is always written too, whatever `include`; an `exclude` that matches it is
 refused at startup. When loaders name their id column differently, each
 name is a column, null for the rows of the other loaders, and the file
 metadata key `dqm_ml.id_columns` maps each loader to its id column (JSON).
+A loader with `id_column: false` (or none) has no entry there, and its rows
+carry no id.
 
 ```yaml
 metrics:

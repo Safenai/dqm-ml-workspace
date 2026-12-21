@@ -187,8 +187,10 @@ def _init_dataloaders(validated: JobConfig, compute: ComputeConfig) -> dict[str,
     default_storage = validated.dataloaders.storage or validated.storage
     dl_storage = default_storage.model_dump(by_alias=True) if default_storage else None
     for dl in dataloader_dicts:
-        if not dl.get("id_column"):
+        if dl.get("id_column") is None:
             warn_no_id_column(dl["name"])
+        elif dl["id_column"] is False:
+            dl["id_column"] = None  # no id column, on purpose: read as a loader without one, without the warning
         dl["threads"] = compute.threads
         if validated.errors:
             dl["errors"] = validated.errors.model_dump(exclude_unset=True)

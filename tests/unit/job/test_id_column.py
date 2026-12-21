@@ -1,7 +1,8 @@
 """A loader's ``id_column`` identifies its rows in the features output.
 
-Without ``id_column`` the job warns (it becomes required in the next major
-release). When set, the column must exist and hold no null; it is read even
+Without ``id_column`` the job warns (it will be required in the next
+release); ``id_column: false`` runs without one, on purpose, with no
+warning. When set, the column must exist and hold no null; it is read even
 when no processor uses it, always written to the features output and cannot
 be excluded. Each loader keeps its own id column name; the output metadata
 maps each loader to it.
@@ -10,6 +11,7 @@ maps each loader to it.
 import json
 import logging
 from pathlib import Path
+import re
 from typing import Any
 
 from dqm_ml_job.cli import run
@@ -26,9 +28,9 @@ def _images(path: Path, ids: list[Any], id_name: str = "sample_id") -> Path:
     )
 
 
-def _loader(name: str, data: Path, id_column: str | None = "sample_id", batch_size: int = 10) -> dict[str, Any]:
+def _loader(name: str, data: Path, id_column: str | bool | None = "sample_id", batch_size: int = 10) -> dict[str, Any]:
     loader: dict[str, Any] = {"name": name, "type": "parquet", "path": str(data), "batch_size": batch_size}
-    if id_column:
+    if id_column is not None:
         loader["id_column"] = id_column
     return loader
 
@@ -52,14 +54,49 @@ def _job(loaders: list[dict[str, Any]], out: Path, **outputs: Any) -> dict[str, 
 
 
 def test_no_id_column_warns(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
-    """A loader without ``id_column`` runs, with a warning naming it and the next major release."""
+    """A loader without ``id_column`` runs, with a warning naming it, the next release and the opt-out."""
     data = _images(tmp_path / "data.parquet", ["a", "b"])
 
     with caplog.at_level(logging.WARNING):
         run(_job([_loader("data", data, id_column=None)], tmp_path / "out.parquet"))
 
-    assert "[data] no id_column" in caplog.text
-    assert "next major release" in caplog.text
+    assert re.search(
+        r"\[data\] no id_column: id_column will be required in the next release; set id_column: <column>, "
+        r"or id_column: false to run without traceability",
+        caplog.text,
+    )
+
+
+def test_id_column_false_runs_without_warning(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+    """``id_column: false`` runs with no id warning; the features output holds no id column nor id map."""
+    data = _images(tmp_path / "data.parquet", ["a", "b"])
+    out = tmp_path / "out.parquet"
+
+    with caplog.at_level(logging.WARNING):
+        run(_job([_loader("data", data, id_column=False)], out, include=["image_bytes_blur"]))
+
+    assert "id_column" not in caplog.text
+    table = pq.read_table(out)
+    assert table.num_rows == 2
+    assert "sample_id" not in table.column_names
+    assert ID_METADATA not in (table.schema.metadata or {})
+
+
+def test_id_column_false_next_to_an_id_column(tmp_path: Path) -> None:
+    """One loader with ``id_column``, one with ``false``: ids for the first, null for the other, one map entry."""
+    first = _images(tmp_path / "a.parquet", ["a0", "a1"])
+    second = _images(tmp_path / "b.parquet", ["b0"])
+    out = tmp_path / "out.parquet"
+
+    run(_job([_loader("a", first), _loader("b", second, id_column=False)], out))
+
+    table = pq.read_table(out)
+    assert table.select(["selection", "sample_id"]).to_pylist() == [
+        {"selection": "a", "sample_id": "a0"},
+        {"selection": "a", "sample_id": "a1"},
+        {"selection": "b", "sample_id": None},
+    ]
+    assert json.loads(table.schema.metadata[ID_METADATA]) == {"a": "sample_id"}
 
 
 def test_missing_id_column_fails(tmp_path: Path) -> None:

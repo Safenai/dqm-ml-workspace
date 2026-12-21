@@ -83,7 +83,13 @@ class DataLoaderConfig(BaseModel):
     name: str = Field(description="Unique name for this loader.")
     type: Literal["parquet", "csv"] = Field(description="Data file format.")
     path: str = Field(description="Glob pattern or path to data files.")
-    id_column: str | None = Field(default=None, description="Column used as row identifier.")
+    id_column: str | Literal[False] | None = Field(
+        default=None,
+        description=(
+            "Column used as row identifier; false: no id column, on purpose (no traceability). "
+            "Unset is deprecated: required in the next release."
+        ),
+    )
     batch_size: int = Field(default=10000, description="Number of rows per batch.")
     filters: list[FilterConfig] | None = None
     decoders: list[DecoderConfig] | None = None

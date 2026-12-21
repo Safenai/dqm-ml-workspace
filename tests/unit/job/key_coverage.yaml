@@ -34,6 +34,9 @@ dataloaders.loaders[].filters[].values:
 dataloaders.loaders[].id_column:
 - tests/unit/job/test_config_round_trip.py::test_loader_keeps_its_settings
 - tests/e2e/test_examples.py::test_example_builds
+- tests/unit/job/test_id_column.py::test_no_id_column_warns
+- tests/unit/job/test_id_column.py::test_id_column_false_runs_without_warning
+- tests/unit/job/test_id_column.py::test_id_column_false_next_to_an_id_column
 dataloaders.loaders[].name:
 - tests/e2e/test_pca_gap.py::test_pca_then_gap
 - tests/e2e/test_gap_pairs.py::test_pairs_wildcard_with_exclude

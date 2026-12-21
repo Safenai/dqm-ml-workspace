@@ -16,7 +16,7 @@ dataloaders:
       type: parquet                # or csv
       path: "data/train.parquet"
       batch_size: 5000             # rows per batch (default: 10000)
-      id_column: id                # row identifier column (warning when absent)
+      id_column: id                # row identifier column; false: none, on purpose (warning when absent)
       storage:                     # optional — overrides dataloaders.storage for this loader
         type: local
 ```
@@ -28,11 +28,16 @@ A loader without its own `storage` uses `dataloaders.storage`, else the root
 `storage` (see [Storage](global.md#41-storage)); without any of them, they are
 local paths.
 
-`id_column` names the column that identifies each row: the features output
-always holds it, so its rows can be joined back to the input rows. The
-column must exist (startup error listing the columns there) and hold no
-null (error naming the batch). A loader without `id_column` runs with a
-warning; `id_column` becomes required in the next major release.
+`id_column` names the column that identifies each row: it is the loader's
+data contract. The features output always holds it, so its rows can be
+joined back to the input rows. The column must exist (startup error listing
+the columns there) and hold no null (error naming the batch).
+`id_column: false` declares that the data has no id column, on purpose: the
+loader runs without traceability and without warning, and its rows in the
+features output carry no id (the id column of another loader is null for
+them). A loader that sets neither runs the same way, with a warning:
+running without `id_column` is deprecated, and `id_column` (a column or
+`false`) will be required on every loader in the next release.
 
 Both loader types read `batch_size` rows at a time, so the whole file is
 never held in memory. A CSV file is read once more at startup to fix the

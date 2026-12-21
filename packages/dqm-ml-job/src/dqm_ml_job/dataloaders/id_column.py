@@ -1,7 +1,8 @@
 """Checks on a loader's ``id_column``, the identifier of its rows.
 
 The column must exist in the data file and hold no null: the features
-output joins back to the input rows through it.
+output joins back to the input rows through it. ``id_column: false`` runs
+without one, on purpose.
 """
 
 import logging
@@ -12,14 +13,14 @@ logger = logging.getLogger(__name__)
 
 
 def warn_no_id_column(loader: str) -> None:
-    """Warn that ``loader`` sets no ``id_column``.
+    """Warn that ``loader`` sets no ``id_column``, neither a column nor ``false``.
 
     Args:
         loader: Loader name.
     """
     logger.warning(
-        "[%s] no id_column: the features output rows cannot be joined back to the input rows; "
-        "id_column becomes required in the next major release",
+        "[%s] no id_column: id_column will be required in the next release; set id_column: <column>, "
+        "or id_column: false to run without traceability",
         loader,
     )
 

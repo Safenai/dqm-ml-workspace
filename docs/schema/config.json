@@ -470,11 +470,15 @@
         },
         "id_column": {
           "title": "Id Column",
-          "description": "Column used as row identifier.",
+          "description": "Column used as row identifier; false: no id column, on purpose (no traceability). Unset is deprecated: required in the next release.",
           "default": null,
           "anyOf": [
             {
               "type": "string"
+            },
+            {
+              "type": "boolean",
+              "const": false
             },
             {
               "type": "null"
