@@ -3,7 +3,8 @@
 - Behaviour: ``unit`` (degrees and radians give the same columns for the
   same angles), ``columns.input`` by name and by pattern with
   ``columns.exclude``, ``columns.prefix`` / ``suffix``, nulls kept null in
-  the features output.
+  the features output; on a series loader, a channel gives list columns of
+  the Sample's list type.
 - Errors: a missing or unknown ``unit``, no ``columns.input``, a column
   that is not numeric.
 """
@@ -18,6 +19,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 from pydantic import ValidationError
 import pytest
+from tests.utils.series import features, series_block, series_job, steps_table, write_steps
 
 DEGREES = [0.0, 90.0, 180.0, 359.0, 1.0]
 
@@ -107,6 +109,30 @@ def test_prefix_and_suffix(data: Path, tmp_path: Path) -> None:
     names = _features(tmp_path).column_names
     assert "a_heading_deg_sin_x" in names
     assert "a_heading_deg_cos_x" in names
+
+
+@pytest.mark.parametrize(
+    ("sample", "list_type"),
+    [("window", pa.list_(pa.float64(), 4)), ("series", pa.large_list(pa.float64()))],
+)
+def test_channel_of_a_series_loader(tmp_path: Path, sample: str, list_type: pa.DataType) -> None:
+    """A channel gives ``<channel>_sin`` / ``_cos`` lists of the channel's type, one per Sample, in step order."""
+    data = write_steps(tmp_path / "steps.parquet", steps_table({"a": 8, "b": 5}))
+    config = series_job(data, tmp_path, series_block(sample=sample))
+    config["features"]["processors"] = [
+        {"name": "angle", "type": "angle", "columns": {"input": ["y"]}, "unit": "degrees"}
+    ]
+
+    run(config)
+
+    out = features(tmp_path)
+    assert out.schema.field("y_sin").type == list_type
+    assert out.schema.field("y_cos").type == list_type
+    for steps, sin, cos in zip(
+        out.column("y").to_pylist(), out.column("y_sin").to_pylist(), out.column("y_cos").to_pylist(), strict=True
+    ):
+        np.testing.assert_allclose(sin, np.sin(np.radians(steps)))
+        np.testing.assert_allclose(cos, np.cos(np.radians(steps)))
 
 
 @pytest.mark.parametrize(

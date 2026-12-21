@@ -30,7 +30,7 @@ features:
 
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
-| `columns.input` | list[string] | — (required) | The numeric columns (integer or float) holding angles, by name or pattern (`*`, `?`, `[...]`) |
+| `columns.input` | list[string] | — (required) | The numeric columns (integer or float) holding angles, by name or pattern (`*`, `?`, `[...]`); on a [time Series](../configuration/data_selection.md#36-time-series) loader, channels as well |
 | `columns.exclude` | list[string] | none | Columns removed from what `input` resolved |
 | `columns.prefix`, `columns.suffix` | string | `""` | Wrap each output name: `<prefix><column>_sin<suffix>` |
 | `unit` | `degrees` or `radians` | — (required) | The unit of the input angles |
@@ -47,7 +47,16 @@ the output names.
 | `<column>_cos` | float64 | The cosine of the angle, in [−1, 1] |
 
 Two columns per input column, written in the features output next to the
-input columns. A null angle gives a null sine and a null cosine, counted by
+input columns.
+
+On a [time Series](../configuration/data_selection.md#36-time-series)
+loader, a channel holds a list of angles per Sample. It gives two list
+columns of the same kind, with float64 values: a list of `read_window`
+values for a Window, of the Series' length for a whole Series. The
+processors after `angle` read `<channel>_sin` and `<channel>_cos` as
+channels.
+
+A null angle gives a null sine and a null cosine, counted by
 [Completeness](completeness.md) like any missing value; NaN stays NaN, and
 an infinite angle gives NaN. A column that is not numeric stops the job.
 
@@ -60,10 +69,16 @@ an infinite angle gives NaN. A column that is not numeric stops the job.
   angles. A histogram of the angle spans the full turn (0° to 360°, for
   example) and has no wrap problem.
 - **Distances** ([Domain Gap](domain_gap.md)): use the two columns
-  together, never one alone: the sine alone does not tell 30° from 150°.
-  The Domain Gap reads one Embedding column: stack the two columns into one
-  with a [PCA](pca.md) whose components are the identity, then give that
-  column to the Domain Gap:
+  together, as one vector. On degrees, 359° and 1° are far apart, and a
+  Wasserstein distance or an MMD counts that as a difference; as a pair
+  (sine, cosine) they are close. The two values are useful as a pair
+  inside a gap, not as two more columns checked one by one, and the sine
+  alone does not tell 30° from 150°. The Domain Gap reads one Embedding
+  column: a [PCA](pca.md) stacks the two columns into one, and the Domain
+  Gap reads it. With identity components, as below, the Embedding is the
+  angle alone, in 2 dimensions. To compare what a model reads, give the
+  PCA the two columns with the other inputs of the model, and the model's
+  mean and scale.
 
 ```yaml
 features:

@@ -4,6 +4,8 @@ On a series selection each row of a batch is a Sample: a Window of
 ``read_window`` steps or a whole Series. Each channel is a list column,
 ``FixedSizeList<float64>`` for Windows and ``LargeList<float64>`` for whole
 Series. These helpers are the one path from those columns to arrays.
+A channel is read from the batch or from the features generated on it (the
+sine and the cosine of an angle channel, for example).
 """
 
 from collections.abc import Mapping, Sequence
@@ -15,8 +17,12 @@ import pyarrow as pa
 import pyarrow.compute as pc
 
 
-def _column(batch_or_features: pa.RecordBatch | Mapping[str, Any], name: str) -> Any:
-    """The column ``name`` of a batch or of a features mapping."""
+def _column(
+    batch_or_features: pa.RecordBatch | Mapping[str, Any], name: str, features: Mapping[str, Any] | None = None
+) -> Any:
+    """The column ``name`` of ``features`` when it holds it, else of a batch or of a features mapping."""
+    if features is not None and name in features:
+        return features[name]
     if isinstance(batch_or_features, pa.RecordBatch):
         if name not in batch_or_features.schema.names:
             raise KeyError(f"channel '{name}' is not a column of the batch")
@@ -50,13 +56,17 @@ def _sample_names(batch_or_features: pa.RecordBatch | Mapping[str, Any], id_colu
 
 
 def to_series(
-    batch_or_features: pa.RecordBatch | Mapping[str, Any], channels: Sequence[str]
+    batch_or_features: pa.RecordBatch | Mapping[str, Any],
+    channels: Sequence[str],
+    features: Mapping[str, Any] | None = None,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Return the values of the channels for Samples of any length.
 
     Args:
         batch_or_features: A Sample batch, or the features computed on it.
         channels: The channel columns to read, in this order.
+        features: The features generated on the batch (``prev_features``),
+            read before the batch columns: a channel may be either.
 
     Returns:
         ``values`` of shape ``(total steps, C)``, float64, the Samples one
@@ -68,7 +78,7 @@ def to_series(
     """
     if not channels:
         raise ValueError("no channel to read")
-    columns = [_values_and_lengths(_column(batch_or_features, name), name) for name in channels]
+    columns = [_values_and_lengths(_column(batch_or_features, name, features), name) for name in channels]
     lengths = columns[0][1]
     for name, (_, other) in zip(channels[1:], columns[1:], strict=True):
         if not np.array_equal(other, lengths):
@@ -82,6 +92,7 @@ def to_windows(
     batch_or_features: pa.RecordBatch | Mapping[str, Any],
     channels: Sequence[str],
     id_column: str | None = None,
+    features: Mapping[str, Any] | None = None,
 ) -> np.ndarray:
     """Return the Samples as one array of shape ``(n, W, C)``, float64.
 
@@ -92,6 +103,8 @@ def to_windows(
         batch_or_features: A Sample batch, or the features computed on it.
         channels: The channel columns to read, in this order.
         id_column: The Series id column, used to name Samples in the error.
+        features: The features generated on the batch (``prev_features``),
+            read before the batch columns: a channel may be either.
 
     Returns:
         The values, Sample by step by channel.
@@ -99,7 +112,7 @@ def to_windows(
     Raises:
         ValueError: If the Samples differ in length, naming two of them and their lengths.
     """
-    values, offsets = to_series(batch_or_features, channels)
+    values, offsets = to_series(batch_or_features, channels, features)
     lengths = np.diff(offsets)
     if lengths.size == 0:
         return np.zeros((0, 0, len(channels)), dtype=np.float64)

@@ -2,6 +2,8 @@
 
 The sine and the cosine of known angles in degrees and radians; 359° and 1°
 give close values; nulls stay null; output names follow the input columns.
+A channel of a series selection (a list of angles per Sample) gives list
+columns of the same list type.
 """
 
 import math
@@ -81,3 +83,60 @@ def test_non_numeric_column_is_refused() -> None:
     batch = pa.RecordBatch.from_arrays([pa.array(["north"])], names=["heading"])
     with pytest.raises(ValueError, match=r"\[angle\] column 'heading' has Arrow type string"):
         processor.compute_features(batch, {})
+
+
+def _channel(column: pa.Array) -> dict[str, pa.Array]:
+    processor = AngleProcessor("angle", {"columns": {"input": ["heading"]}, "unit": "degrees"})
+    return processor.compute_features(pa.RecordBatch.from_arrays([column], names=["heading"]), {})
+
+
+def test_window_channel_gives_window_lists() -> None:
+    """Windows (``FixedSizeList``) give ``FixedSizeList<float64>`` of the same width, Sample by Sample."""
+    angles = np.array([[0.0, 90.0, 180.0], [359.0, 1.0, 270.0]])
+    column = pa.FixedSizeListArray.from_arrays(pa.array(angles.reshape(-1)), 3)
+
+    out = _channel(column)
+
+    assert out["heading_sin"].type == pa.list_(pa.float64(), 3)
+    assert out["heading_cos"].type == pa.list_(pa.float64(), 3)
+    sin, cos = sin_cos(angles, "degrees")
+    np.testing.assert_allclose(np.array(out["heading_sin"].to_pylist()), sin)
+    np.testing.assert_allclose(np.array(out["heading_cos"].to_pylist()), cos)
+
+
+def test_window_channel_slice() -> None:
+    """A sliced Window column gives the Samples of the slice."""
+    angles = np.array([[0.0, 90.0], [180.0, 270.0], [90.0, 0.0]])
+    column = pa.FixedSizeListArray.from_arrays(pa.array(angles.reshape(-1)), 2).slice(1, 2)
+
+    out = _channel(column)
+
+    np.testing.assert_allclose(np.array(out["heading_sin"].to_pylist()), sin_cos(angles[1:], "degrees")[0], atol=1e-12)
+
+
+def test_whole_series_channel_keeps_lengths() -> None:
+    """Whole Series (``LargeList``) of varied length give ``LargeList<float64>`` of the same lengths."""
+    column = pa.array([[90.0], [0.0, 180.0, 270.0], []], pa.large_list(pa.float64())).slice(1, 2)
+
+    out = _channel(column)
+
+    assert out["heading_sin"].type == pa.large_list(pa.float64())
+    assert [len(v) for v in out["heading_cos"].to_pylist()] == [3, 0]
+    np.testing.assert_allclose(out["heading_cos"].to_pylist()[0], [1.0, -1.0, 0.0], atol=1e-12)
+
+
+def test_channel_nulls_stay_null() -> None:
+    """A null Sample stays a null list; a null angle inside a list stays null."""
+    column = pa.array([[90.0, None], None], pa.large_list(pa.float64()))
+
+    out = _channel(column)
+
+    assert out["heading_sin"].to_pylist()[1] is None
+    assert out["heading_sin"].to_pylist()[0][1] is None
+    assert out["heading_sin"].to_pylist()[0][0] == pytest.approx(1.0)
+
+
+def test_list_of_strings_is_refused() -> None:
+    """A list column of non-numeric values stops with its type named."""
+    with pytest.raises(ValueError, match=r"\[angle\] column 'heading' has Arrow type large_list"):
+        _channel(pa.array([["north"]], pa.large_list(pa.string())))

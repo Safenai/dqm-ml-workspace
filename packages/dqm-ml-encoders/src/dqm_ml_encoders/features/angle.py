@@ -8,6 +8,11 @@ Each input column, a numeric column holding angles in ``unit`` (degrees
 or radians), gives two float64 columns ``<column>_sin`` and
 ``<column>_cos`` (with ``columns.prefix`` / ``suffix``). A null stays
 null, a NaN stays NaN; an infinite angle gives NaN.
+
+On a series selection a channel is a list column, one list of angles per
+Sample (``FixedSizeList`` for Windows, ``LargeList`` for whole Series): it
+gives two list columns of the same list type, with float64 values, which
+later processors read as channels.
 """
 
 from typing import Any
@@ -38,6 +43,11 @@ def sin_cos(angles: np.ndarray, unit: str) -> tuple[np.ndarray, np.ndarray]:
     # An infinite angle has no sine: NaN, as numpy gives, without its warning.
     radians = np.where(np.isinf(radians), np.nan, radians)
     return np.sin(radians), np.cos(radians)
+
+
+def _is_numeric(kind: pa.DataType) -> bool:
+    """Whether ``kind`` is an integer or a float type."""
+    return bool(pa.types.is_integer(kind) or pa.types.is_floating(kind))
 
 
 class AngleProcessor(FeaturesProcessor):
@@ -85,7 +95,7 @@ class AngleProcessor(FeaturesProcessor):
             prev_features: Features already computed by preceding processors.
 
         Returns:
-            Two float64 columns per input column.
+            Two columns per input column: float64, or lists of float64 for a channel.
 
         Raises:
             ValueError: If an input column is missing or not numeric.
@@ -100,13 +110,58 @@ class AngleProcessor(FeaturesProcessor):
                 raise ValueError(f"[{self.name}] column '{column}' not found in the batch or the generated features")
             if isinstance(array, pa.ChunkedArray):
                 array = array.combine_chunks()
-            if not (pa.types.is_integer(array.type) or pa.types.is_floating(array.type)):
-                raise ValueError(
-                    f"[{self.name}] column '{column}' has Arrow type {array.type}; expected a numeric column "
-                    "(integer or float) holding angles"
-                )
-            values = np.asarray(array.fill_null(0).to_numpy(zero_copy_only=False), dtype=np.float64)
-            mask = np.asarray(array.is_null().to_numpy(zero_copy_only=False), dtype=bool) if array.null_count else None
-            for name, output in zip(self._outputs(column), sin_cos(values, self.unit), strict=True):
-                result[name] = pa.array(output, type=pa.float64(), mask=mask)
+            for name, output in zip(self._outputs(column), self._sin_cos_column(column, array), strict=True):
+                result[name] = output
         return result
+
+    def _sin_cos_column(self, column: str, array: pa.Array) -> tuple[pa.Array, pa.Array]:
+        """The sine and the cosine of a numeric column, or of a list column of angles (a channel).
+
+        Args:
+            column: Name of the column, for the error message.
+            array: The column.
+
+        Returns:
+            The sine and the cosine: float64 columns, or list columns of the type of ``array`` with float64 values.
+
+        Raises:
+            ValueError: If the column, or the values of its lists, is not numeric.
+        """
+        kind = array.type
+        if pa.types.is_fixed_size_list(kind) or pa.types.is_list(kind) or pa.types.is_large_list(kind):
+            if not _is_numeric(kind.value_type):
+                raise ValueError(
+                    f"[{self.name}] column '{column}' has Arrow type {kind}; expected a numeric column "
+                    "(integer or float), or a channel of numbers, holding angles"
+                )
+            mask = array.is_null() if array.null_count else None
+            if pa.types.is_fixed_size_list(kind):
+                size = kind.list_size
+                values = array.values.slice(array.offset * size, len(array) * size)
+                out_type = pa.list_(kind.value_field.with_type(pa.float64()), size)
+                sin, cos = self._sin_cos_values(values)
+                return (
+                    pa.FixedSizeListArray.from_arrays(sin, type=out_type, mask=mask),
+                    pa.FixedSizeListArray.from_arrays(cos, type=out_type, mask=mask),
+                )
+            builder = pa.LargeListArray if pa.types.is_large_list(kind) else pa.ListArray
+            list_type = pa.large_list if pa.types.is_large_list(kind) else pa.list_
+            out_type = list_type(kind.value_field.with_type(pa.float64()))
+            sin, cos = self._sin_cos_values(array.values)
+            return (
+                builder.from_arrays(array.offsets, sin, type=out_type, mask=mask),
+                builder.from_arrays(array.offsets, cos, type=out_type, mask=mask),
+            )
+        if not _is_numeric(kind):
+            raise ValueError(
+                f"[{self.name}] column '{column}' has Arrow type {kind}; expected a numeric column "
+                "(integer or float), or a channel of numbers, holding angles"
+            )
+        return self._sin_cos_values(array)
+
+    def _sin_cos_values(self, array: pa.Array) -> tuple[pa.Array, pa.Array]:
+        """The sine and the cosine of a numeric array, float64, nulls kept."""
+        values = np.asarray(array.fill_null(0).to_numpy(zero_copy_only=False), dtype=np.float64)
+        mask = np.asarray(array.is_null().to_numpy(zero_copy_only=False), dtype=bool) if array.null_count else None
+        sin, cos = sin_cos(values, self.unit)
+        return pa.array(sin, type=pa.float64(), mask=mask), pa.array(cos, type=pa.float64(), mask=mask)
