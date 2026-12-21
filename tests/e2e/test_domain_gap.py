@@ -18,7 +18,7 @@ import yaml
 
 _DOMAIN_GAP_FEATURES = {
     "name": "image_embedding",
-    "type": "features_embeddings",
+    "type": "image_embedding",
     "columns": {"input": ["image_path"]},
     "model": {"arch": "resnet18", "n_layer_feature": -2, "device": "cpu"},
     "infer": {
@@ -151,7 +151,7 @@ def test_domain_gap_multi_metrics(
             "processors": [
                 {
                     "name": "image_embedding",
-                    "type": "features_embeddings",
+                    "type": "image_embedding",
                     "columns": {"input": ["image_path"]},
                     "model": {
                         "arch": "resnet18",

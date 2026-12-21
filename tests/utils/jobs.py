@@ -119,7 +119,7 @@ def _parse_representativeness_test_name(test_name: str) -> tuple[str, str | None
     return test_name, None
 
 
-def _parse_features_embeddings_test_name(test_name: str) -> tuple[str, str | None]:
+def _parse_image_embedding_test_name(test_name: str) -> tuple[str, str | None]:
     """Parse test name to extract base name and variant suffix.
 
     Args:
@@ -189,7 +189,7 @@ BATCH_SIZES = {
     "completeness": 100,
     "diversity": 100,
     "visual_features": 100,
-    "features_embeddings": 30,
+    "image_embedding": 30,
 }
 
 # Map old processor names to their interface keys
@@ -198,7 +198,7 @@ PROCESSOR_TO_INTERFACE = {
     "representativeness": "metrics",
     "diversity": "metrics",
     "visual_features": "features",
-    "features_embeddings": "features",
+    "image_embedding": "features",
     "domain_gap": "gap",
 }
 
@@ -223,7 +223,7 @@ def _get_config_name(processor_name: str, test_name: str, metric_name: str | Non
     """
     if processor_name == "domain_gap":
         return f"{processor_name}_{test_name}" if test_name else f"{processor_name}_{metric_name}"
-    if processor_name in ("completeness", "visual_features", "features_embeddings", "diversity"):
+    if processor_name in ("completeness", "visual_features", "image_embedding", "diversity"):
         return test_name
     return f"{processor_name}_{test_name}"
 
@@ -420,11 +420,11 @@ def _configure_visual_features_proc(config: dict, test_name: str) -> None:
     _apply_variant(variant, _VISUAL_FEATURES_VARIANTS, proc)
 
 
-def _configure_features_embeddings_proc(config: dict, test_name: str) -> None:
-    proc = _find_processor(config, "features", "features_embeddings")
+def _configure_image_embedding_proc(config: dict, test_name: str) -> None:
+    proc = _find_processor(config, "features", "image_embedding")
     if not proc:
         return
-    _, variant = _parse_features_embeddings_test_name(test_name)
+    _, variant = _parse_image_embedding_test_name(test_name)
     _apply_variant(variant, _FEATURES_EMBEDDINGS_VARIANTS, proc)
 
 
@@ -447,7 +447,7 @@ def _configure_diversity_proc(config: dict, test_name: str) -> None:
 _PROCESSOR_DISPATCH: dict[str, Any] = {
     "representativeness": _configure_representativeness,
     "visual_features": _configure_visual_features_proc,
-    "features_embeddings": _configure_features_embeddings_proc,
+    "image_embedding": _configure_image_embedding_proc,
     "completeness": _configure_completeness_proc,
     "diversity": _configure_diversity_proc,
 }

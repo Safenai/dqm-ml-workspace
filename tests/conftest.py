@@ -34,7 +34,7 @@ from tests.e2e.fixtures.jobs import (  # noqa: F401
     job_completeness,
     job_diversity,
     job_domain_gap,
-    job_features_embeddings,
+    job_image_embedding,
     job_representativeness,
     job_visual_features,
 )

@@ -126,7 +126,7 @@ In the current version, the available capabilities are grouped by interface:
 **Features** (per-**Sample** enrichment — adds columns that feed into **Metrics**):
 
 - **Image Features** — Extract image quality indicators (luminosity, contrast, blur, entropy). These **Features** can feed into tabular **Metrics** (Completeness, Representativeness, Diversity) as input columns.
-- **Embedding Features** — Generate vector **Embeddings** from images (e.g., ResNet). These **Embeddings** feed into **Domain Gap**.
+- **Image Embedding** — Generate vector **Embeddings** from images (e.g., ResNet). These **Embeddings** feed into **Domain Gap**.
 
 **Metrics** (aggregated over a **Data Selection**):
 

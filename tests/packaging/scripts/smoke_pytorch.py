@@ -56,7 +56,7 @@ def test_embeddings_yaml():
                 "processors": [
                     {
                         "name": "img_embed",
-                        "type": "features_embeddings",
+                        "type": "image_embedding",
                         "columns": {"input": ["image_bytes"]},
                         "model": {"arch": "resnet18", "n_layer_feature": -2, "device": "cpu"},
                         "infer": {"batch_size": 2, "width": 32, "height": 32},
@@ -99,7 +99,7 @@ def test_gap_yaml():
                 "processors": [
                     {
                         "name": "embedding",
-                        "type": "features_embeddings",
+                        "type": "image_embedding",
                         "columns": {"input": ["image_bytes"]},
                         "model": {"arch": "resnet18", "n_layer_feature": -2, "device": "cpu"},
                         "infer": {"batch_size": 2, "width": 32, "height": 32},

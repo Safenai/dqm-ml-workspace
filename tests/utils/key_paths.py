@@ -22,7 +22,7 @@ from pydantic import BaseModel
 PLACEMENT = {
     "features": (
         "image_features",
-        "features_embeddings",
+        "image_embedding",
         "pca",
         "text_embedding",
         "text_hashing",

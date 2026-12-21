@@ -14,7 +14,7 @@ import pytest
 from tests.utils.pipeline_configs import (
     _make_completeness,
     _make_domain_gap,
-    _make_features_embeddings,
+    _make_image_embedding,
     build_pipeline_config,
     make_loader,
 )
@@ -37,7 +37,7 @@ def reference_pipeline_tables(pipeline_data: Path, output_path: Path) -> tuple[p
     """
     config_name = "ordering_" + "_".join(_ROOT_KEY_ORDERS[0])
     processors = [
-        _make_features_embeddings(input_col="image_bytes"),
+        _make_image_embedding(input_col="image_bytes"),
         _make_domain_gap(input_col="image_bytes_embedding", metric="mmd_linear"),
         _make_completeness(columns=["blur_score", "contrast", "quality_score"]),
     ]
@@ -103,7 +103,7 @@ def test_pipeline_ordering_invariance(
     ref_metrics_table, ref_gap_table = reference_pipeline_tables
     config_name = "ordering_" + "_".join(root_key_order)
     processors = [
-        _make_features_embeddings(input_col="image_bytes"),
+        _make_image_embedding(input_col="image_bytes"),
         _make_domain_gap(input_col="image_bytes_embedding", metric="mmd_linear"),
         _make_completeness(columns=["blur_score", "contrast", "quality_score"]),
     ]

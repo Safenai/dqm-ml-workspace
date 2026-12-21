@@ -905,7 +905,7 @@
     },
     "DomainGapProcessorConfig": {
       "title": "DomainGapProcessorConfig",
-      "description": "Configuration for domain-gap (distribution shift) measurement. Measures distribution shift between selections from embeddings \u2014 numerical vectors produced by a features processor (e.g. ``features_embeddings``) or read from the data \u2014 using a configured distance metric. Attributes: type: Processor type discriminator (\"domain_gap\"). columns: Column input configuration (required). distance: Distance metric configuration. summary: Embedding summary configuration.",
+      "description": "Configuration for domain-gap (distribution shift) measurement. Measures distribution shift between selections from embeddings \u2014 numerical vectors produced by a features processor (e.g. ``image_embedding``) or read from the data \u2014 using a configured distance metric. Attributes: type: Processor type discriminator (\"domain_gap\"). columns: Column input configuration (required). distance: Distance metric configuration. summary: Embedding summary configuration.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -1062,15 +1062,19 @@
     },
     "FeaturesEmbeddingsProcessorConfig": {
       "title": "FeaturesEmbeddingsProcessorConfig",
-      "description": "Configuration for neural-network embedding feature extraction. Extracts deep learning embeddings from images using a configured model. Attributes: type: Processor type discriminator (\"features_embeddings\"). model: Neural network model configuration. infer: Inference pre-processing settings.",
+      "description": "Configuration for neural-network embedding feature extraction. Extracts deep learning embeddings from images using a configured model. Attributes: type: Processor type discriminator (\"image_embedding\"; \"features_embeddings\", its former name, is a deprecated alias removed in the next release). model: Neural network model configuration. infer: Inference pre-processing settings.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
         "type": {
           "title": "Type",
+          "description": "Processor type: image_embedding. features_embeddings is its deprecated former name, still accepted with a warning and removed in the next release.",
           "type": "string",
-          "const": "features_embeddings",
-          "default": "features_embeddings"
+          "enum": [
+            "image_embedding",
+            "features_embeddings"
+          ],
+          "default": "image_embedding"
         },
         "columns": {
           "default": null,
@@ -1253,6 +1257,7 @@
                 "diversity": "#/$defs/DiversityProcessorConfig",
                 "domain_gap": "#/$defs/DomainGapProcessorConfig",
                 "features_embeddings": "#/$defs/FeaturesEmbeddingsProcessorConfig",
+                "image_embedding": "#/$defs/FeaturesEmbeddingsProcessorConfig",
                 "image_features": "#/$defs/ImageFeaturesProcessorConfig",
                 "pca": "#/$defs/PcaEncoderConfig",
                 "representativeness": "#/$defs/RepresentativenessProcessorConfig",
@@ -1537,6 +1542,7 @@
                 "diversity": "#/$defs/DiversityProcessorConfig",
                 "domain_gap": "#/$defs/DomainGapProcessorConfig",
                 "features_embeddings": "#/$defs/FeaturesEmbeddingsProcessorConfig",
+                "image_embedding": "#/$defs/FeaturesEmbeddingsProcessorConfig",
                 "image_features": "#/$defs/ImageFeaturesProcessorConfig",
                 "pca": "#/$defs/PcaEncoderConfig",
                 "representativeness": "#/$defs/RepresentativenessProcessorConfig",
@@ -2209,6 +2215,7 @@
                 "diversity": "#/$defs/DiversityProcessorConfig",
                 "domain_gap": "#/$defs/DomainGapProcessorConfig",
                 "features_embeddings": "#/$defs/FeaturesEmbeddingsProcessorConfig",
+                "image_embedding": "#/$defs/FeaturesEmbeddingsProcessorConfig",
                 "image_features": "#/$defs/ImageFeaturesProcessorConfig",
                 "pca": "#/$defs/PcaEncoderConfig",
                 "representativeness": "#/$defs/RepresentativenessProcessorConfig",

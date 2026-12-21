@@ -74,7 +74,7 @@ compute:
 
 `device` is where the models and tensors go. `auto` picks `cuda` when a GPU
 is available, else `cpu`. An interface `compute.device`, then a
-`features_embeddings` `model.device`, override it for their processors; at
+`image_embedding` `model.device`, override it for their processors; at
 those levels `auto` keeps the device of the level above. `cuda` set at any
 level on a machine without a GPU stops the job at startup, naming the level.
 

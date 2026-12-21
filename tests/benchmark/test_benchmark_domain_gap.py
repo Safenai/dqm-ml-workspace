@@ -83,7 +83,7 @@ def _build_domain_gap_config(
             "processors": [
                 {
                     "name": "image_embedding",
-                    "type": "features_embeddings",
+                    "type": "image_embedding",
                     "columns": {"input": ["image_path"]},
                     "model": {
                         "arch": _MODEL_ARCH.get(metric, "resnet18"),
@@ -285,7 +285,7 @@ def test_domain_gap_benchmark_all_metrics(
             "processors": [
                 {
                     "name": "image_embedding",
-                    "type": "features_embeddings",
+                    "type": "image_embedding",
                     "columns": {"input": ["image_path"]},
                     "model": {
                         "arch": "resnet18",
@@ -305,7 +305,7 @@ def test_domain_gap_benchmark_all_metrics(
                 # produces a single avgpool embedding for other metrics.
                 {
                     "name": "image_embedding_cmd",
-                    "type": "features_embeddings",
+                    "type": "image_embedding",
                     "columns": {"input": ["image_path"]},
                     "model": {
                         "arch": "resnet18",

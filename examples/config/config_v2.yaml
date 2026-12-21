@@ -75,7 +75,7 @@ features:
       # img_crop_entropy | img_crop_luminosity
 
     - name: crop_embeddings
-      type: features_embeddings
+      type: image_embedding
       model:
         arch: resnet18
         n_layer_feature: -2

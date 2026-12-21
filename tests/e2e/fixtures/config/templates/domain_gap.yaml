@@ -19,7 +19,7 @@ dataloaders:
 features:
   processors:
     - name: image_embedding
-      type: features_embeddings
+      type: image_embedding
       columns:
         input: [image_path]
       model:

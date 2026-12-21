@@ -1,6 +1,6 @@
 """End-to-end tests for the embedding features processor.
 
-This module contains tests that verify the features_embeddings processor
+This module contains tests that verify the image_embedding processor
 correctly extracts image embeddings using a neural network model.
 """
 
@@ -17,21 +17,21 @@ import pytest
 @pytest.mark.parametrize(
     "test_name",
     [
-        "features_embeddings",
-        "features_embeddings_batch",
-        "features_embeddings_multi_layer",
-        "features_embeddings_n_layer_0",
-        "features_embeddings_custom_norm",
-        "features_embeddings_prefix",
-        "features_embeddings_suffix",
-        "features_embeddings_infer_batch_size",
+        "image_embedding",
+        "image_embedding_batch",
+        "image_embedding_multi_layer",
+        "image_embedding_n_layer_0",
+        "image_embedding_custom_norm",
+        "image_embedding_prefix",
+        "image_embedding_suffix",
+        "image_embedding_infer_batch_size",
     ],
 )
-def test_features_embeddings(
+def test_image_embedding(
     tests_config: Any,
     output_path: str,
     test_name: str,
-    job_features_embeddings: Any,
+    job_image_embedding: Any,
 ) -> None:
     """Test embedding features extraction with various parameter configurations.
 
@@ -39,7 +39,7 @@ def test_features_embeddings(
         tests_config: Test configuration with expected scores and tolerances.
         output_path: Path to write test outputs.
         test_name: Name of the test configuration to run.
-        job_features_embeddings: Fixture that generates the test job configuration.
+        job_image_embedding: Fixture that generates the test job configuration.
     """
     command = f"-p tests/e2e/fixtures/config/generated/{test_name}.yaml"
 
@@ -48,7 +48,7 @@ def test_features_embeddings(
     end = timer()
     print(f"Execution time: {end - start}")
 
-    test_config = tests_config["features_embeddings"]
+    test_config = tests_config["image_embedding"]
     expected_scores = test_config["expected_scores"][test_name]
     col_names = test_config["columns_names"][test_name]
     epsilon = test_config["params"]["tolerance"]

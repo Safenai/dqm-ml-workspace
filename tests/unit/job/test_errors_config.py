@@ -21,9 +21,9 @@ from tests.utils.images import jpeg_bytes, truncated_jpeg, write_images_parquet
 
 IMAGE_PROCESSORS = {
     "image_features": {"name": "visual", "type": "image_features", "features": ["luminosity"]},
-    "features_embeddings": {
+    "image_embedding": {
         "name": "embedding",
-        "type": "features_embeddings",
+        "type": "image_embedding",
         "model": {"arch": "resnet18", "n_layer_feature": -2, "device": "cpu"},
         "infer": {"batch_size": 4, "width": 32, "height": 32},
     },

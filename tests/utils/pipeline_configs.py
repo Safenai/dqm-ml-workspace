@@ -17,7 +17,7 @@ class ProcessorSpec:
 
     Attributes:
         name: Processor instance name (e.g., "embeddings", "completeness").
-        type: Processor type string (e.g., "features_embeddings", "completeness").
+        type: Processor type string (e.g., "image_embedding", "completeness").
         interface: Which top-level key to place under: "features", "metrics", "gap".
         config: Arbitrary processor-specific configuration dict.
     """
@@ -37,8 +37,8 @@ _RESNET18_INFER = {
 }
 
 
-def _make_features_embeddings(name: str = "embeddings", input_col: str = "image_bytes") -> ProcessorSpec:
-    """Create a ProcessorSpec for features_embeddings (ResNet18 embeddings).
+def _make_image_embedding(name: str = "embeddings", input_col: str = "image_bytes") -> ProcessorSpec:
+    """Create a ProcessorSpec for image_embedding (ResNet18 embeddings).
 
     Args:
         name: Processor instance name.
@@ -49,7 +49,7 @@ def _make_features_embeddings(name: str = "embeddings", input_col: str = "image_
     """
     return ProcessorSpec(
         name=name,
-        type="features_embeddings",
+        type="image_embedding",
         interface="features",
         config={
             "columns": {"input": [input_col]},
@@ -341,7 +341,7 @@ def scenario_overview_chain(_data_path: str) -> tuple[list[ProcessorSpec], str]:
     """
     processors = [
         _make_visual_features(),
-        _make_features_embeddings(),
+        _make_image_embedding(),
         _make_completeness(),
         _make_diversity(columns=["class_name"]),
         _make_representativeness(columns=["brightness"]),
@@ -377,7 +377,7 @@ def scenario_preprocessing_sanity(_data_path: str) -> tuple[list[ProcessorSpec],
 def scenario_train_test_drift(_data_path: str) -> tuple[list[ProcessorSpec], str]:
     """Embeddings → domain_gap split by sample_type (train/test)."""
     processors = [
-        _make_features_embeddings(),
+        _make_image_embedding(),
         _make_domain_gap_split(input_col="image_bytes_embedding", metric="mmd_linear"),
     ]
     return processors, "scenario_train_test_drift"
@@ -386,7 +386,7 @@ def scenario_train_test_drift(_data_path: str) -> tuple[list[ProcessorSpec], str
 def scenario_acquisition_drift(_data_path: str) -> tuple[list[ProcessorSpec], str]:
     """Embeddings → domain_gap split by source (environmental drift)."""
     processors = [
-        _make_features_embeddings(),
+        _make_image_embedding(),
         _make_domain_gap_split(input_col="image_bytes_embedding", metric="mmd_linear"),
     ]
     return processors, "scenario_acquisition_drift"
@@ -433,7 +433,7 @@ def scenario_full_story(_data_path: str) -> tuple[list[ProcessorSpec], str]:
     """
     processors = [
         _make_visual_features(input_col="image_bytes"),
-        _make_features_embeddings(name="embedding", input_col="image_bytes"),
+        _make_image_embedding(name="embedding", input_col="image_bytes"),
         ProcessorSpec(
             name="completeness",
             type="completeness",

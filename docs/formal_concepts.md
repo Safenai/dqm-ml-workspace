@@ -48,7 +48,7 @@ See [Domain Gap](metrics/domain_gap.md) for configuration details.
 
 An **Embedding** is a representation of a high-dimensional **Sample** into a lower-dimensional **Feature** of numerical vectors.
 
-See [Embedding Features](metrics/features_embeddings.md) for how embeddings are computed.
+See [Image Embedding](metrics/image_embedding.md) for how embeddings are computed.
 
 ## Core Concepts
 

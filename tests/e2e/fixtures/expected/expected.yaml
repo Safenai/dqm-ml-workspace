@@ -1092,54 +1092,54 @@ visual_features:
 
 
 
-features_embeddings:
+image_embedding:
     params:
         tolerance: 0.01
     columns_names:
-        features_embeddings: [
+        image_embedding: [
             "image_bytes_embedding",
         ]
-        features_embeddings_batch: [
+        image_embedding_batch: [
             "image_bytes_embedding",
         ]
-        features_embeddings_multi_layer: [
+        image_embedding_multi_layer: [
             "image_bytes_emb_maxpool",
             "image_bytes_emb_maxpool_channels",
             "image_bytes_emb_layer4_1_relu_1",
             "image_bytes_emb_layer4_1_relu_1_channels",
         ]
-        features_embeddings_n_layer_0: [
+        image_embedding_n_layer_0: [
             "image_bytes_embedding",
         ]
-        features_embeddings_custom_norm: [
+        image_embedding_custom_norm: [
             "image_bytes_embedding",
         ]
-        features_embeddings_prefix: [
+        image_embedding_prefix: [
             "pfx_image_bytes_embedding",
         ]
-        features_embeddings_suffix: [
+        image_embedding_suffix: [
             "image_bytes_embedding_sfx",
         ]
-        features_embeddings_infer_batch_size: [
+        image_embedding_infer_batch_size: [
             "image_bytes_embedding",
         ]
 
     expected_scores:
-        features_embeddings:
+        image_embedding:
             first_element: -1.055341362953186
-        features_embeddings_batch:
+        image_embedding_batch:
             first_element: -1.055341362953186
-        features_embeddings_multi_layer:
+        image_embedding_multi_layer:
             first_element: null
-        features_embeddings_n_layer_0:
+        image_embedding_n_layer_0:
             first_element: null
-        features_embeddings_custom_norm:
+        image_embedding_custom_norm:
             first_element: null
-        features_embeddings_prefix:
+        image_embedding_prefix:
             first_element: null
-        features_embeddings_suffix:
+        image_embedding_suffix:
             first_element: null
-        features_embeddings_infer_batch_size:
+        image_embedding_infer_batch_size:
             first_element: null
 
 

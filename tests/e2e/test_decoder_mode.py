@@ -34,7 +34,7 @@ def _config(data: Path, images: Path, out: Path, mode: str | None) -> dict[str, 
                 },
                 {
                     "name": "embedding",
-                    "type": "features_embeddings",
+                    "type": "image_embedding",
                     "columns": {"input": ["image_path"]},
                     "model": {"arch": "resnet18", "device": "cpu"},
                 },

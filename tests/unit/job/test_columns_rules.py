@@ -22,8 +22,8 @@ from tests.utils.seeds import get_test_seed
 ROWS = 40
 IMAGE_PROCESSORS: dict[str, dict[str, Any]] = {
     "image_features": {"type": "image_features", "features": ["luminosity"]},
-    "features_embeddings": {
-        "type": "features_embeddings",
+    "image_embedding": {
+        "type": "image_embedding",
         "model": {"arch": "resnet18", "device": "cpu"},
         "infer": {"batch_size": 20, "width": 32, "height": 32},
     },

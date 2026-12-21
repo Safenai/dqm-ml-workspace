@@ -3,7 +3,7 @@
 This module contains the DomainGapProcessor class that computes statistical
 distances (KL divergence, MMD variants, FID, Wasserstein, PAD, CMD) between
 source and target datasets using embeddings — numerical vectors produced by
-a features processor (e.g. ``features_embeddings``) or read from the data.
+a features processor (e.g. ``image_embedding``) or read from the data.
 """
 
 from __future__ import annotations
@@ -32,7 +32,7 @@ _MISSING_EMB_MSG = "missing __emb__ — set summary.store_embeddings=true"
 # Features processors that produce embedding columns today.  The embedding
 # contract error names them so a misconfigured input points at a fix;
 # extend this tuple when new encoders land.
-_EMBEDDING_PRODUCERS: Final[tuple[str, ...]] = ("features_embeddings",)
+_EMBEDDING_PRODUCERS: Final[tuple[str, ...]] = ("image_embedding",)
 
 logger = logging.getLogger(__name__)
 
@@ -232,7 +232,7 @@ class DomainGapProcessor(GapProcessor):
     """Computes statistical distances between source and target dataselections using embeddings.
 
     Inputs are embeddings — one numerical vector per sample, produced by a
-    features processor (e.g. ``features_embeddings``) or read from the data.
+    features processor (e.g. ``image_embedding``) or read from the data.
     The contract is validated at the first batch: a missing column, a
     scalar, a string, or a variable-length list fails with a guidance
     error naming the producers instead of silently skipping.

@@ -14,7 +14,7 @@ from tests.utils.pipeline_configs import (
     _make_diversity,
     _make_domain_gap,
     _make_domain_gap_split,
-    _make_features_embeddings,
+    _make_image_embedding,
     _make_representativeness,
     _make_visual_features,
     build_pipeline_config,
@@ -32,7 +32,7 @@ def test_feature_to_gap_split(
     config_path = build_pipeline_config(
         data_path=str(pipeline_data),
         processors=[
-            _make_features_embeddings(input_col="image_bytes"),
+            _make_image_embedding(input_col="image_bytes"),
             _make_domain_gap_split(input_col="image_bytes_embedding", metric="mmd_linear"),
         ],
         root_key_order=["dataloaders", "features", "gap"],
@@ -186,7 +186,7 @@ def test_multi_gap(
     config_path = build_pipeline_config(
         data_path=str(pipeline_data),
         processors=[
-            _make_features_embeddings(input_col="image_bytes"),
+            _make_image_embedding(input_col="image_bytes"),
             _make_domain_gap(input_col="image_bytes_embedding", metric="mmd_linear"),
             _make_domain_gap(
                 name="domain_gap_wasserstein",

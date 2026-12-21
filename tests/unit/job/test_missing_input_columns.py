@@ -75,7 +75,7 @@ def _pca(column: str, width: int) -> dict[str, Any]:
 
 PROCESSORS = {
     "image_features": ("features", {"name": "visual", "type": "image_features", "features": ["luminosity"]}),
-    "image_embedding": ("features", {"name": "embed", "type": "features_embeddings", "model": {"device": "cpu"}}),
+    "image_embedding": ("features", {"name": "embed", "type": "image_embedding", "model": {"device": "cpu"}}),
     "pca": ("features", _pca("photo", 2)),
     "completeness": ("metrics", {"name": "complete", "type": "completeness"}),
     "domain_gap": ("gap", _gap("photo")),

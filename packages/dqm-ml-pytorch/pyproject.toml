@@ -33,7 +33,7 @@ Repository = "https://github.com/Safenai/dqm-ml-workspace"
 
 # Registry of exported metrics
 [project.entry-points."dqm_ml.features"]
-features_embeddings = "dqm_ml_pytorch.image_embedding:ImageEmbeddingProcessor"
+image_embedding = "dqm_ml_pytorch.image_embedding:ImageEmbeddingProcessor"
 text_embedding = "dqm_ml_pytorch.text_embedding:TextEmbeddingProcessor"
 
 [project.entry-points."dqm_ml.gap"]

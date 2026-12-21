@@ -42,7 +42,7 @@ def _embedding() -> tuple[Any, Callable[[Any], Any]]:
     return proc, lambda value: proc._load_image_tensors([value])[0]
 
 
-PROCESSORS = {"image_features": _visual, "features_embeddings": _embedding}
+PROCESSORS = {"image_features": _visual, "image_embedding": _embedding}
 
 
 def _break_transform(proc: Any) -> None:

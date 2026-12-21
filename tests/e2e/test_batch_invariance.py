@@ -242,12 +242,12 @@ class TestBatchInvariance:
     def test_domain_gap(self, batch_invariance_data: Path, output_path: Path) -> None:
         """Batch invariance for FID, MMD-*, KL-MVN-Diag, Wasserstein-1D, PAD.
 
-        All 7 gap processors share the same features-embeddings processor
+        All 7 gap processors share the same image_embedding processor
         and the same split dataloader (safari vs reserve).
         """
         features_proc = ProcessorSpec(
             name="embeddings",
-            type="features_embeddings",
+            type="image_embedding",
             interface="features",
             config={
                 "columns": {"input": ["image_bytes"]},
@@ -386,7 +386,7 @@ class TestBatchInvariance:
 
         features_proc = ProcessorSpec(
             name="embeddings",
-            type="features_embeddings",
+            type="image_embedding",
             interface="features",
             config={
                 "columns": {"input": ["image_bytes"]},

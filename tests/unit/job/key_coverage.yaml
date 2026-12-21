@@ -213,59 +213,60 @@ features.processors:
 - tests/unit/job/test_column_resolution.py::test_encoders_reject_exclude
 - tests/unit/job/test_column_resolution.py::test_excluding_a_listed_column_warns
 - tests/unit/job/test_column_resolution.py::test_pattern_minus_exclude_equals_the_listed_columns
-features.processors[features_embeddings].columns.exclude:
+features.processors[image_embedding].columns.exclude:
 - tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
-features.processors[features_embeddings].columns.input:
-- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
-- tests/unit/job/test_config_round_trip.py::test_processors_get_no_storage
-- tests/unit/job/test_errors_config.py::test_default_is_the_fallback_of_unset_policies
-features.processors[features_embeddings].columns.prefix:
-- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
-- tests/e2e/test_features_embeddings.py::test_features_embeddings
-features.processors[features_embeddings].columns.rename[].from:
-- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
-features.processors[features_embeddings].columns.rename[].to:
-- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
-features.processors[features_embeddings].columns.suffix:
-- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
-- tests/e2e/test_features_embeddings.py::test_features_embeddings
-features.processors[features_embeddings].infer.batch_size:
+features.processors[image_embedding].columns.input:
 - tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
 - tests/unit/job/test_config_round_trip.py::test_processors_get_no_storage
 - tests/unit/job/test_errors_config.py::test_default_is_the_fallback_of_unset_policies
-features.processors[features_embeddings].infer.height:
+features.processors[image_embedding].columns.prefix:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+- tests/e2e/test_image_embedding_outputs.py::test_image_embedding
+features.processors[image_embedding].columns.rename[].from:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+features.processors[image_embedding].columns.rename[].to:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+features.processors[image_embedding].columns.suffix:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+- tests/e2e/test_image_embedding_outputs.py::test_image_embedding
+features.processors[image_embedding].infer.batch_size:
 - tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
 - tests/unit/job/test_config_round_trip.py::test_processors_get_no_storage
 - tests/unit/job/test_errors_config.py::test_default_is_the_fallback_of_unset_policies
-features.processors[features_embeddings].infer.norm_mean:
+features.processors[image_embedding].infer.height:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+- tests/unit/job/test_config_round_trip.py::test_processors_get_no_storage
+- tests/unit/job/test_errors_config.py::test_default_is_the_fallback_of_unset_policies
+features.processors[image_embedding].infer.norm_mean:
 - tests/e2e/test_batch_invariance.py::TestBatchInvariance::test_domain_gap
 - tests/e2e/test_batch_invariance.py::TestBatchInvariance::test_domain_gap_cmd
 - tests/e2e/test_domain_gap.py::test_domain_gap
-features.processors[features_embeddings].infer.norm_std:
+features.processors[image_embedding].infer.norm_std:
 - tests/e2e/test_batch_invariance.py::TestBatchInvariance::test_domain_gap
 - tests/e2e/test_batch_invariance.py::TestBatchInvariance::test_domain_gap_cmd
 - tests/e2e/test_domain_gap.py::test_domain_gap
-features.processors[features_embeddings].infer.width:
+features.processors[image_embedding].infer.width:
 - tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
 - tests/unit/job/test_config_round_trip.py::test_processors_get_no_storage
 - tests/unit/job/test_errors_config.py::test_default_is_the_fallback_of_unset_policies
-features.processors[features_embeddings].model.arch:
+features.processors[image_embedding].model.arch:
 - tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
 - tests/unit/job/test_config_round_trip.py::test_processors_get_no_storage
 - tests/unit/job/test_errors_config.py::test_default_is_the_fallback_of_unset_policies
-features.processors[features_embeddings].model.device:
+features.processors[image_embedding].model.device:
 - tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
 - tests/unit/job/test_config_round_trip.py::test_processors_get_no_storage
 - tests/unit/job/test_errors_config.py::test_default_is_the_fallback_of_unset_policies
-features.processors[features_embeddings].model.n_layer_feature:
+features.processors[image_embedding].model.n_layer_feature:
 - tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
 - tests/unit/job/test_config_round_trip.py::test_processors_get_no_storage
 - tests/unit/job/test_errors_config.py::test_default_is_the_fallback_of_unset_policies
-features.processors[features_embeddings].name:
+features.processors[image_embedding].name:
 - tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
 - tests/unit/job/test_config_round_trip.py::test_processors_get_no_storage
 - tests/unit/job/test_errors_config.py::test_default_is_the_fallback_of_unset_policies
-features.processors[features_embeddings].type:
+features.processors[image_embedding].type:
+- tests/unit/job/test_image_embedding_type.py::test_features_embeddings_runs_as_image_embedding_and_warns
 - tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
 - tests/unit/job/test_config_round_trip.py::test_processors_get_no_storage
 - tests/unit/job/test_errors_config.py::test_default_is_the_fallback_of_unset_policies

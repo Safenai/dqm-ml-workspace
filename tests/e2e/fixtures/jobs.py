@@ -173,47 +173,47 @@ def job_diversity(test_path: str, diversity_data: Any) -> None:
 
 
 @pytest.fixture(scope="session")
-def job_features_embeddings(test_path: str, visual_features_data: Any) -> None:
-    """Generate test job configurations for features_embeddings tests.
+def job_image_embedding(test_path: str, visual_features_data: Any) -> None:
+    """Generate test job configurations for image_embedding tests.
 
     Args:
         test_path: Path to the tests directory.
         visual_features_data: Fixture that generates visual features parquets.
     """
     test_list = [
-        {"test_name": "features_embeddings", "parquet": _VISUAL_FEATURES_PARQUET},
+        {"test_name": "image_embedding", "parquet": _VISUAL_FEATURES_PARQUET},
         {
-            "test_name": "features_embeddings_batch",
+            "test_name": "image_embedding_batch",
             "parquet": _VISUAL_FEATURES_PARQUET,
         },
         {
-            "test_name": "features_embeddings_multi_layer",
+            "test_name": "image_embedding_multi_layer",
             "parquet": _VISUAL_FEATURES_PARQUET,
         },
         {
-            "test_name": "features_embeddings_n_layer_0",
+            "test_name": "image_embedding_n_layer_0",
             "parquet": _VISUAL_FEATURES_PARQUET,
         },
         {
-            "test_name": "features_embeddings_custom_norm",
+            "test_name": "image_embedding_custom_norm",
             "parquet": _VISUAL_FEATURES_PARQUET,
         },
         {
-            "test_name": "features_embeddings_prefix",
+            "test_name": "image_embedding_prefix",
             "parquet": _VISUAL_FEATURES_PARQUET,
         },
         {
-            "test_name": "features_embeddings_suffix",
+            "test_name": "image_embedding_suffix",
             "parquet": _VISUAL_FEATURES_PARQUET,
         },
         {
-            "test_name": "features_embeddings_infer_batch_size",
+            "test_name": "image_embedding_infer_batch_size",
             "parquet": _VISUAL_FEATURES_PARQUET,
         },
     ]
 
     generate_job(
-        processor_name="features_embeddings",
+        processor_name="image_embedding",
         parquets_path=Path(test_path) / _OUTPUT_DATA_DIR,
         test_list=test_list,
         output_category="features",

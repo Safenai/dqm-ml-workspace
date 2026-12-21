@@ -1,7 +1,7 @@
 """Property-based tests for the domain gap metric processor.
 
 Tests verify monotonic gap ordering across controlled dissimilarity levels
-using the full image pipeline (PIL → parquet → features_embeddings → domain_gap).
+using the full image pipeline (PIL → parquet → image_embedding → domain_gap).
 """
 
 from pathlib import Path
@@ -235,7 +235,7 @@ class TestDomainGapProperties:
 
         Creates a temporary YAML config with the complete pipeline:
         - Two dataloaders (source_dataset, target_dataset) with an image decoder
-        - features_embeddings processor (ResNet18, layer -2)
+        - image_embedding processor (ResNet18, layer -2)
         - domain_gap processor with specified distance metric
 
         Args:
@@ -281,7 +281,7 @@ class TestDomainGapProperties:
                 "processors": [
                     {
                         "name": "image_embedding",
-                        "type": "features_embeddings",
+                        "type": "image_embedding",
                         "columns": {"input": ["image_path"]},
                         "model": {
                             "arch": "resnet18",

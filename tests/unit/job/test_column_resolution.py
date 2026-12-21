@@ -112,11 +112,11 @@ MULTI: dict[str, tuple[str, str, Builder]] = {
         },
     ),
     "image_features": ("features", "img", lambda f, t: {"type": "image_features", "features": ["luminosity"]}),
-    "features_embeddings": (
+    "image_embedding": (
         "features",
         "img",
         lambda f, t: {
-            "type": "features_embeddings",
+            "type": "image_embedding",
             "model": {"arch": "resnet18", "device": "cpu"},
             "infer": {"batch_size": 40, "width": 32, "height": 32},
         },

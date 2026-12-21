@@ -37,7 +37,7 @@ def _processors(tokenizer: str, tsne_map: str = "map.pkl") -> list[tuple[str, di
             "features",
             {
                 "name": "embedding",
-                "type": "features_embeddings",
+                "type": "image_embedding",
                 "model": {"arch": "resnet18", "n_layer_feature": -2, "device": "cpu"},
                 "infer": {"batch_size": 4, "width": 20, "height": 20},
             },
@@ -92,7 +92,7 @@ def _single_input(columns: dict[str, Any]) -> dict[str, Any]:
 
 
 SINGLE_INPUT_TYPES = {"pca", "text_tokens", "text_hashing", "text_embedding", "tsne", "domain_gap"}
-AFFIX_TYPES = {"image_features", "features_embeddings"}
+AFFIX_TYPES = {"image_features", "image_embedding"}
 """The processors applying ``prefix`` / ``suffix`` (the others reject them)."""
 
 

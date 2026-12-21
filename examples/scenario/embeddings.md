@@ -1,6 +1,6 @@
 # Embeddings
 
-[📄 Config](../config/scenario/embeddings.yaml) · [📖 Docs](../../docs/metrics/features_embeddings.md)
+[📄 Config](../config/scenario/embeddings.yaml) · [📖 Docs](../../docs/metrics/image_embedding.md)
 
 Runs a pre-trained ResNet-18 on every image to produce 512-d embedding vectors. These are the essential input to all Domain Gap metrics. You can inspect the output parquet to see how samples from different sources cluster.
 
@@ -19,7 +19,7 @@ dataloaders:
 ## Feature Extraction
 
 ```yaml
-# The features_embeddings processor runs inference through a pre-trained
+# The image_embedding processor runs inference through a pre-trained
 # ResNet-18. n_layer_feature: -2 extracts the penultimate layer,
 # producing a 512-d feature vector per image.
 features:
@@ -33,7 +33,7 @@ features:
 
   processors:
     - name: embedding_extraction
-      type: features_embeddings
+      type: image_embedding
       columns:
         input: [image_bytes]
       model:

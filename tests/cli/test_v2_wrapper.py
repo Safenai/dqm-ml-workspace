@@ -22,7 +22,7 @@ test_cases = [
             "- representativeness - <class 'dqm_ml_core.metrics.representativeness.RepresentativenessProcessor'>\n"
             "- image_features - <class 'dqm_ml_images.visual_features.VisualFeaturesProcessor'>\n"
             "- domain_gap - <class 'dqm_ml_pytorch.domain_gap.DomainGapProcessor'>\n"
-            "- features_embeddings - <class 'dqm_ml_pytorch.image_embedding.ImageEmbeddingProcessor'>\n"
+            "- image_embedding - <class 'dqm_ml_pytorch.image_embedding.ImageEmbeddingProcessor'>\n"
             "Available data loaders\n"
             "- csv - <class 'dqm_ml_job.dataloaders.pandas.PandasDataLoader'>\n"
             "- parquet - <class 'dqm_ml_job.dataloaders.parquet.ParquetDataLoader'>\n"

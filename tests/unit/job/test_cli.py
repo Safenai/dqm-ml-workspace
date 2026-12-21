@@ -12,14 +12,14 @@ import pytest
 
 def test_unknown_type_suggests_closest_match() -> None:
     """Verify a misspelt type suggests the closest registered one."""
-    registry = {"image_features": object, "features_embeddings": object}
-    with pytest.raises(ValueError, match=r"did you mean 'features_embeddings'\?"):
+    registry = {"image_features": object, "image_embedding": object}
+    with pytest.raises(ValueError, match=r"did you mean 'image_embedding'\?"):
         _init_components_from_list([{"name": "embed", "type": "feature_embedding"}], registry, "processor")
 
 
 def test_unknown_type_without_close_match() -> None:
     """Verify an unrelated type fails without a misleading suggestion."""
-    registry = {"image_features": object, "features_embeddings": object}
+    registry = {"image_features": object, "image_embedding": object}
     with pytest.raises(ValueError, match=r"invalid type 'zzz'") as excinfo:
         _init_components_from_list([{"name": "x", "type": "zzz"}], registry, "processor")
 

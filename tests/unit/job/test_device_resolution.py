@@ -17,7 +17,7 @@ MODEL = "features.processors[embed].model.device"
 
 
 def _config(root: str | None = None, features: str | None = None, model: str | None = None) -> dict[str, Any]:
-    embed: dict[str, Any] = {"name": "embed", "type": "features_embeddings", "columns": {"input": ["image_bytes"]}}
+    embed: dict[str, Any] = {"name": "embed", "type": "image_embedding", "columns": {"input": ["image_bytes"]}}
     if model:
         embed["model"] = {"device": model}
     config: dict[str, Any] = {

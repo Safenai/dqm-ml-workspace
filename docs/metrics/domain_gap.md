@@ -44,7 +44,7 @@ Domain Gap measures how different two datasets are from each other. Use it to:
 
 Domain Gap consumes **embeddings**: one numerical vector per sample, stored as a fixed-size list of a numeric type (PyArrow `FixedSizeListArray` with float or int items). `FixedSizeList<float32>` is the canonical embedding type — the producers below emit it — but any numeric item type is accepted. Every statistic (sums, sums of squares, outer products, kernels, moments) is computed in float64, whatever the input type, so float32 embeddings lose no precision in the result. The vector does **not** need to come from a learned model — a vector of plain numeric columns, stored in the data as one fixed-size list column, is a valid embedding too. These features processors produce embedding columns:
 
-- **[Embedding Features](features_embeddings.md)** — extracts deep-learning vectors from images.
+- **[Image Embedding](image_embedding.md)** — extracts deep-learning vectors from images.
 - **[PCA Encoder](pca.md)** — projects columns or an embedding on principal components given inline.
 - **[Text Tokens Encoder](text_tokens.md)** — turns a text column into token frequencies over the vocabulary of a tokenizer. See [which gap metrics suit token vectors](text_tokens.md#gap-metrics-on-token-vectors).
 - **[Text Hashing Encoder](text_hashing.md)** — turns a text column into hashed n-gram counts of a chosen width.
@@ -720,7 +720,7 @@ dataloaders:
 features:
   processors:
     - name: image_embedding
-      type: features_embeddings
+      type: image_embedding
       columns:
         input: ["image_path"]
       model:
@@ -734,7 +734,7 @@ features:
         norm_std: [0.229, 0.224, 0.225]
 
     - name: image_embedding_cmd
-      type: features_embeddings
+      type: image_embedding
       columns:
         input: ["image_path"]
       model:

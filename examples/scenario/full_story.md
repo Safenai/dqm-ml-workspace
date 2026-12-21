@@ -54,7 +54,7 @@ dataloaders:
 
 ## Feature Extraction
 
-Two feature processors run sequentially: first `image_features` computes per-image quality indicators, then `features_embeddings` extracts 512-d deep feature vectors.
+Two feature processors run sequentially: first `image_features` computes per-image quality indicators, then `image_embedding` extracts 512-d deep feature vectors.
 
 ```yaml
 features:
@@ -78,7 +78,7 @@ features:
       laplacian_kernel: 3x3
 
     - name: embedding
-      type: features_embeddings
+      type: image_embedding
       columns:
         input: [image_bytes]
       model:

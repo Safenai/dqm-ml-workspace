@@ -1,6 +1,6 @@
-# Embeddings Features Processor
+# Image Embedding
 
-The Embeddings Features **Processor** extracts high-dimensional vector representations (**Embeddings**) from images using a pre-trained deep neural network. Each image is mapped to a fixed-length float vector — similar images produce similar vectors.
+The Image Embedding **Processor** extracts high-dimensional vector representations (**Embeddings**) from images using a pre-trained deep neural network. Each image is mapped to a fixed-length float vector — similar images produce similar vectors.
 
 It is a **Feature Processor**: its outputs are embedding columns consumed by the **Domain Gap** **Metric**.
 
@@ -46,7 +46,7 @@ Use this when you suspect domain shift operates at multiple levels — e.g. synt
 
 - **Class**: `ImageEmbeddingProcessor`
 - **Package**: `dqm-ml-pytorch`
-- **Type Name**: `features_embeddings`
+- **Type Name**: `image_embedding` (`features_embeddings`, its former name, is deprecated: it still runs, with a warning at startup, and will be removed in the next release)
 
 ## Configuration Parameters
 
@@ -78,7 +78,7 @@ Controls which pre-trained network extracts features. All models are loaded with
 
 *Tip:* Start with `resnet18`. If Domain Gap scores are unexpectedly low for datasets you know are different, try `resnet50` or `vit_b_16` — the default model may lack discriminative power for your domain.
 
-**Important:** `features_embeddings` results are **not comparable across architectures**. A Domain Gap of 0.3 with `resnet18` vs 0.5 with `vit_b_16` does not mean the gap grew — the metric scales differ. Always report `model.arch` alongside any Domain Gap number.
+**Important:** `image_embedding` results are **not comparable across architectures**. A Domain Gap of 0.3 with `resnet18` vs 0.5 with `vit_b_16` does not mean the gap grew — the metric scales differ. Always report `model.arch` alongside any Domain Gap number.
 
 ### `model.n_layer_feature`
 
@@ -157,7 +157,7 @@ Embedding parameters cascade directly into **Domain Gap** results. Changing any 
 - `infer.width` / `infer.height` — different spatial granularity
 - `infer.norm_mean` / `infer.norm_std` — different input distribution
 
-**Always document your full embedding configuration alongside any Domain Gap result.** A Domain Gap of 0.3 from dataset A vs B is meaningless without knowing `features_embeddings` was run with `resnet18`, `n_layer_feature: -2`, and 224x224 input.
+**Always document your full embedding configuration alongside any Domain Gap result.** A Domain Gap of 0.3 from dataset A vs B is meaningless without knowing `image_embedding` was run with `resnet18`, `n_layer_feature: -2`, and 224x224 input.
 
 ## YAML Configuration Examples
 
@@ -167,7 +167,7 @@ Embedding parameters cascade directly into **Domain Gap** results. Changing any 
 features:
   processors:
     - name: image_embedding
-      type: features_embeddings
+      type: image_embedding
       columns:
         input: [image_bytes]
 ```
@@ -180,7 +180,7 @@ Single output column: `image_bytes_embedding` (512-d for ResNet-18).
 features:
   processors:
     - name: image_embedding_resnet50
-      type: features_embeddings
+      type: image_embedding
       columns:
         input: [image_bytes]
       model:
@@ -196,7 +196,7 @@ Output: `image_bytes_embedding` (2048-d).
 features:
   processors:
     - name: image_embedding_cmd
-      type: features_embeddings
+      type: image_embedding
       columns:
         input: [image_bytes]
       model:
@@ -211,7 +211,7 @@ Output columns: `image_bytes_emb_maxpool`, `image_bytes_emb_maxpool_channels`, `
 features:
   processors:
     - name: crop_embeddings
-      type: features_embeddings
+      type: image_embedding
       columns:
         input: [crop_bytes]
         prefix: crop_

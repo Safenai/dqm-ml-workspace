@@ -106,6 +106,9 @@ ENCODERS_INSTALL_HINT = 'install dqm-ml-encoders (pip install "dqm-ml[encoders]"
 ENCODER_TYPES = ("pca", "text_hashing", "text_tokens", "tsne")
 """Features processor types provided by dqm-ml-encoders, for the install hint."""
 
+DEPRECATED_TYPES = {"features_embeddings": "image_embedding"}
+"""Former processor type names, still accepted with a warning: former name -> current name."""
+
 
 def _unknown_type_error(component_name: str, proc_name: str, comp_type: str, registry: dict[str, Any]) -> ValueError:
     """Return the error for a type missing from the registry.
@@ -153,6 +156,15 @@ def _init_components_from_list(
         if "type" not in comp_config:
             raise ValueError(f"Configuration for {component_name} '{proc_name}' must contain 'type'")
         comp_type = comp_config["type"]
+        if comp_type in DEPRECATED_TYPES:
+            logger.warning(
+                "[%s] type '%s' is deprecated and will be removed in the next release; use '%s'",
+                proc_name,
+                comp_type,
+                DEPRECATED_TYPES[comp_type],
+            )
+            comp_type = DEPRECATED_TYPES[comp_type]
+            comp_config = {**comp_config, "type": comp_type}
         if comp_type not in registry:
             raise _unknown_type_error(component_name, proc_name, comp_type, registry)
         components[proc_name] = registry[comp_type](name=proc_name, config=comp_config)

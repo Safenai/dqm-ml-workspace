@@ -12,7 +12,7 @@ and their pinned commits stay the same.
 |-----------|-------|-----------------|-------|
 | [`text_tokens`](metrics/text_tokens.md) with a built-in tokenizer | The `tokenizer.json` of the repository, at its pinned commit (0.5–2 MB) | Hugging Face Hub | `HF_HOME` (default `~/.cache/huggingface`) |
 | [`text_embedding`](metrics/text_embedding.md) | `antoinelouis/french-me5-small` at its pinned commit (about 144 MB) | Hugging Face Hub | `HF_HOME` (default `~/.cache/huggingface`) |
-| [`features_embeddings`](metrics/features_embeddings.md) (image Embedding) | The default ImageNet weights of `model.arch` (`resnet18`: about 45 MB) | torchvision (PyTorch download server) | `TORCH_HOME` (default `~/.cache/torch`), in `hub/checkpoints/` |
+| [`image_embedding`](metrics/image_embedding.md) (image Embedding) | The default ImageNet weights of `model.arch` (`resnet18`: about 45 MB) | torchvision (PyTorch download server) | `TORCH_HOME` (default `~/.cache/torch`), in `hub/checkpoints/` |
 
 Both defaults follow `XDG_CACHE_HOME` when it is set
 (`$XDG_CACHE_HOME/huggingface`, `$XDG_CACHE_HOME/torch`).
@@ -53,7 +53,7 @@ from sentence_transformers import SentenceTransformer
 
 SentenceTransformer("antoinelouis/french-me5-small", revision="1605fe3b64cb22dde93f30e8fbfb1889742d2753")
 
-# features_embeddings: the default weights of each model.arch you use
+# image_embedding: the default weights of each model.arch you use
 import torchvision
 
 for arch in ["resnet18"]:

@@ -11,7 +11,7 @@
 ## Usage:
 ##     dqm-ml process -p examples/config/scenario/embeddings.yaml
 ##
-## See also: docs/metrics/features_embeddings.md
+## See also: docs/metrics/image_embedding.md
 
 ---
 
@@ -33,7 +33,7 @@ features:
       - source
   processors:
     - name: embedding_extraction
-      type: features_embeddings
+      type: image_embedding
       columns:
         input: [image_bytes]
       model:

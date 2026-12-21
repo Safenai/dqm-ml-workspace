@@ -169,7 +169,7 @@ nav:
     - Representativeness : metrics/representativeness.md
   - Features and encoders:
     - Image features : metrics/visual_features.md
-    - Image embeddings : metrics/features_embeddings.md
+    - Image embedding : metrics/image_embedding.md
     - Encoders:
       - PCA : metrics/pca.md
       - t-SNE : metrics/tsne.md

@@ -56,7 +56,7 @@ class _ProcessorBase(BaseModel):
         for affix in ("prefix", "suffix"):
             if getattr(self.columns, affix):
                 raise ValueError(
-                    f"[{self.name}] columns.{affix} is only applied by image_features and features_embeddings; "
+                    f"[{self.name}] columns.{affix} is only applied by image_features and image_embedding; "
                     f"'{self.type}' does not name its outputs after its input columns: remove it"
                 )
         return self
@@ -228,12 +228,19 @@ class FeaturesEmbeddingsProcessorConfig(_ProcessorBase):
     Extracts deep learning embeddings from images using a configured model.
 
     Attributes:
-        type: Processor type discriminator ("features_embeddings").
+        type: Processor type discriminator ("image_embedding"; "features_embeddings",
+            its former name, is a deprecated alias removed in the next release).
         model: Neural network model configuration.
         infer: Inference pre-processing settings.
     """
 
-    type: Literal["features_embeddings"] = "features_embeddings"
+    type: Literal["image_embedding", "features_embeddings"] = Field(
+        default="image_embedding",
+        description=(
+            "Processor type: image_embedding. features_embeddings is its deprecated former name, "
+            "still accepted with a warning and removed in the next release."
+        ),
+    )
     names_outputs_after_inputs: ClassVar[bool] = True
 
     @model_validator(mode="after")
@@ -722,7 +729,7 @@ class DomainGapProcessorConfig(_ProcessorBase):
 
     Measures distribution shift between selections from embeddings —
     numerical vectors produced by a features processor (e.g.
-    ``features_embeddings``) or read from the data — using a configured
+    ``image_embedding``) or read from the data — using a configured
     distance metric.
 
     Attributes:

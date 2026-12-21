@@ -44,7 +44,7 @@ dqml-ml list
 ```
 
 Shows available processors grouped by interface:
-- **features**: `image_features`, `features_embeddings`
+- **features**: `image_features`, `image_embedding`
 - **metrics**: `completeness`, `representativeness`, `diversity`
 - **gap**: `domain_gap`
 ```

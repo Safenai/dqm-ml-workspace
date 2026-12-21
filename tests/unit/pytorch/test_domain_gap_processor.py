@@ -185,7 +185,7 @@ class TestDomainGapEmbeddingContract:
         """Verify a string column fails with the guidance error naming producers."""
         proc = self._proc()
         features = {"emb": pa.array(["a", "b"])}
-        with pytest.raises(ValueError, match=r"type: features_embeddings"):
+        with pytest.raises(ValueError, match=r"type: image_embedding"):
             proc.compute_batch_metric(features)
 
     def test_variable_length_list_raises(self):

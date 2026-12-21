@@ -66,7 +66,7 @@ class TestPluginLoadedRegistry:
         """Verify features registry loads built-in processors on first access."""
         registry = PluginLoadedRegistry.get_features_registry()
         assert "image_features" in registry or "visual_features" in registry
-        assert "features_embeddings" in registry or "image_embedding" in registry
+        assert "image_embedding" in registry
         assert "tabular_embedding" not in registry
 
     def test_get_gap_registry_lazy_load(self):

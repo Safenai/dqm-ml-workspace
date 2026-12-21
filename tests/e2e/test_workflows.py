@@ -337,7 +337,7 @@ def test_train_vs_test_gap_on_image_embeddings(test_path: str, tmp_path: Path) -
     loader = _image_loader(data, split={"by": "source", "values": ["safari", "reserve"]}, batch_size=64)
     embed = {
         "name": "embed",
-        "type": "features_embeddings",
+        "type": "image_embedding",
         "columns": {"input": ["image_bytes"]},
         "model": {"arch": "resnet18", "n_layer_feature": -2},
         "infer": {"batch_size": 32, "width": 224, "height": 224},

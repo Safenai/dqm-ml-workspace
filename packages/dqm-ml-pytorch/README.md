@@ -123,7 +123,7 @@ features:
       - class_name
   processors:
     - name: img_embeddings
-      type: features_embeddings
+      type: image_embedding
       columns:
         input: ["image_bytes"]
       model:
@@ -267,7 +267,7 @@ features:
     path: outputs/features.parquet
   processors:
     - name: embedding
-      type: features_embeddings
+      type: image_embedding
       columns:
         input: ["image_bytes"]
       model:

@@ -28,7 +28,7 @@ features:
 
 > **💡 Runnable example:** See [../../examples/scenario/visual_features.md](../../examples/scenario/visual_features.md) for this processor in a complete pipeline.
 
-#### Embedding Features Processor
+#### Image Embedding Processor
 
 Computes vector embeddings from images using a pretrained model (e.g., ResNet). Embeddings feed into Domain Gap computation.
 
@@ -36,7 +36,7 @@ Computes vector embeddings from images using a pretrained model (e.g., ResNet). 
 features:
   processors:
     - name: image_embeddings
-      type: features_embeddings
+      type: image_embedding
       columns:
         input: ["image_bytes"]
       model:
@@ -51,7 +51,7 @@ features:
         norm_std: [0.229, 0.224, 0.225]
 ```
 
-> See [Features Embeddings](../metrics/features_embeddings.md) for architecture selection and normalization guidance.
+> See [Image Embedding](../metrics/image_embedding.md) for architecture selection and normalization guidance.
 
 > **💡 Runnable example:** See [../../examples/scenario/embeddings.md](../../examples/scenario/embeddings.md) for this processor in a complete pipeline.
 

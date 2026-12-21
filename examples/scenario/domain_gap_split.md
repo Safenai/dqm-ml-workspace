@@ -34,7 +34,7 @@ features:
       - source
   processors:
     - name: embedding
-      type: features_embeddings
+      type: image_embedding
       columns:
         input: [image_bytes]
       model:
