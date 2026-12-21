@@ -963,11 +963,11 @@ metrics.processors[representativeness].distribution:
 metrics.processors[representativeness].distribution_params[].column:
 - tests/e2e/test_batch_invariance.py::TestBatchInvariance::test_representativeness
 metrics.processors[representativeness].distribution_params[].max:
-- tests/unit/job/test_representativeness_settings.py::test_distribution_params_read_only_with_user_provided
+- tests/unit/job/test_representativeness_settings.py::test_uniform_given_range_counts_values_outside_in_the_outer_bins
 metrics.processors[representativeness].distribution_params[].mean:
 - tests/e2e/test_batch_invariance.py::TestBatchInvariance::test_representativeness
 metrics.processors[representativeness].distribution_params[].min:
-- tests/unit/job/test_representativeness_settings.py::test_distribution_params_read_only_with_user_provided
+- tests/unit/job/test_representativeness_settings.py::test_uniform_given_range_counts_values_outside_in_the_outer_bins
 metrics.processors[representativeness].distribution_params[].std:
 - tests/e2e/test_batch_invariance.py::TestBatchInvariance::test_representativeness
 metrics.processors[representativeness].epsilon:
@@ -1004,10 +1004,6 @@ metrics.processors[representativeness].ks.sample_size:
 - tests/e2e/test_representativeness.py::test_representativeness
 - tests/e2e/test_representativeness_properties.py::test_repr_grte_ordering
 - tests/e2e/test_representativeness_properties.py::test_repr_grte_ranges
-metrics.processors[representativeness].mean_std_estimation:
-- tests/e2e/test_batch_invariance.py::TestBatchInvariance::test_representativeness
-- tests/unit/job/test_representativeness_from_all_data.py::test_normal_follows_whatever_the_batch_size
-- tests/unit/job/test_representativeness_from_all_data.py::test_uniform_follows_whatever_the_batch_size
 metrics.processors[representativeness].metrics:
 - tests/unit/job/test_column_resolution.py::test_excluding_a_listed_column_warns
 - tests/unit/job/test_column_resolution.py::test_pattern_minus_exclude_equals_the_listed_columns

@@ -14,6 +14,7 @@ import numpy as np
 import pandas as pd
 import pyarrow as pa
 import pytest
+from scipy import stats
 from tests.utils.seeds import get_test_seed
 
 # --- Batch Metric Computation Tests ---
@@ -522,25 +523,7 @@ class TestExtremeDataValues:
         assert result["interpretation"] == "low_diversity"
 
 
-# --- mean_std_estimation Strategy Tests ---
-
-
-def test_mean_std_from_first_batch_caches_params():
-    """Verify from_first_batch caches params from the first batch and reuses them."""
-    proc = RepresentativenessProcessor(
-        name="test",
-        config={
-            "columns": {"input": ["col1"]},
-            "distribution": "normal",
-            "mean_std_estimation": "from_first_batch",
-        },
-    )
-    proc._initialize_bin_edges(np.array([0.0, 1.0, 2.0, 3.0, 4.0, 5.0]), "col1")
-    cached = proc._bin_params.get("col1")
-    assert cached is not None
-    assert "mean" in cached
-    assert "std" in cached
-    assert cached["mean"] == pytest.approx(np.mean([0.0, 1.0, 2.0, 3.0, 4.0, 5.0]))
+# --- Target parameters: given or estimated from all the data ---
 
 
 @pytest.mark.parametrize("splits", [[1000], [500, 500], [100] * 10, [1, 7, 992], [333, 0, 667]])
@@ -567,59 +550,34 @@ def test_batch_moments_ignore_non_finite_values() -> None:
     assert list(RepresentativenessProcessor.batch_moments(values, "uniform")) == [2.0, 1.0, 3.0]
 
 
-def _one_batch(distribution: str, estimation: str, values: np.ndarray) -> dict[str, Any]:
-    proc = RepresentativenessProcessor(
-        name="test",
-        config={"columns": {"input": ["x"]}, "distribution": distribution, "mean_std_estimation": estimation},
-    )
-    return proc.compute(proc.compute_batch_metric({"x": pa.array(values)}))
-
-
-@pytest.mark.parametrize("distribution", ["normal", "uniform"])
-def test_from_all_data_in_one_batch_equals_from_first_batch(distribution: str) -> None:
-    """In one batch, the parameters of all the data are those of the first batch: chi-square and GRTE agree.
-
-    KS is left out: ``from_first_batch`` fits its curve on the KS samples,
-    ``from_all_data`` on all the rows.
-    """
-    values = np.random.default_rng(get_test_seed()).normal(0.0, 1.0, 2000)
-    all_data = _one_batch(distribution, "from_all_data", values)
-    first_batch = _one_batch(distribution, "from_first_batch", values)
-    for key in ("x_chi-square_statistic", "x_grte_grte_value"):
-        assert all_data[key] == pytest.approx(first_batch[key], rel=1e-9)
-
-
-def test_mean_std_user_provided_normal():
-    """Verify user_provided strategy uses explicit distribution_params for normal."""
+def test_given_params_normal_cut_the_bins() -> None:
+    """With ``distribution_params``, the normal bins are the given distribution's quantiles, not the data's."""
     proc = RepresentativenessProcessor(
         name="test",
         config={
             "columns": {"input": ["col1"]},
             "distribution": "normal",
-            "mean_std_estimation": "user_provided",
             "distribution_params": [{"column": "col1", "mean": 5.0, "std": 2.0}],
         },
     )
     proc._initialize_bin_edges(np.array([0.0, 1.0, 2.0]), "col1")
     edges = proc._bin_edges["col1"]
     assert len(edges) == 11  # 10 bins = 11 edges
-    params = proc._bin_params["col1"]
-    assert params["mean"] == pytest.approx(5.0)
-    assert params["std"] == pytest.approx(2.0)
+    assert edges[5] == pytest.approx(5.0)
+    assert edges[1] == pytest.approx(stats.norm.ppf(0.1, 5.0, 2.0))
 
 
-def test_mean_std_user_provided_uniform():
-    """Verify user_provided strategy uses explicit distribution_params for uniform."""
+def test_given_params_uniform_edges_from_the_given_range() -> None:
+    """With ``distribution_params``, the uniform edges span the given min and max only, whatever the data."""
     proc = RepresentativenessProcessor(
         name="test",
         config={
             "columns": {"input": ["col1"]},
             "distribution": "uniform",
-            "mean_std_estimation": "user_provided",
             "distribution_params": [{"column": "col1", "min": -1.0, "max": 1.0}],
         },
     )
-    proc._initialize_bin_edges(np.array([0.0, 0.5, 1.0]), "col1")
+    proc._initialize_bin_edges(np.array([-3.0, 0.5, 4.0]), "col1")
     edges = proc._bin_edges["col1"]
     assert len(edges) == 13
     assert edges[0] == -np.inf
@@ -628,16 +586,33 @@ def test_mean_std_user_provided_uniform():
     assert edges[-1] == np.inf
 
 
-def test_mean_std_user_provided_missing_params_raises():
-    """Verify user_provided raises ValueError when params are missing."""
+def test_given_params_uniform_values_outside_in_the_outer_bins() -> None:
+    """Values outside the given range are counted in the outer bins, where the target expects none."""
+    proc = RepresentativenessProcessor(
+        name="test",
+        config={
+            "columns": {"input": ["x"]},
+            "distribution": "uniform",
+            "metrics": ["chi-square"],
+            "distribution_params": [{"column": "x", "min": 0.0, "max": 1.0}],
+        },
+    )
+    values = np.concatenate([np.linspace(0.0, 0.999, 1000), [-0.5, 1.5, 2.0]])
+    batch = proc.compute_batch_metric({"x": pa.array(values)})
+    hist = np.asarray(batch["x_hist"].to_numpy(zero_copy_only=False)[0])
+    assert (hist[0], hist[-1]) == (1, 2)
+    assert hist[1:-1].sum() == 1000
+
+
+def test_given_params_missing_value_raises() -> None:
+    """A given ``distribution_params`` needs both values of every analyzed column."""
     proc = RepresentativenessProcessor(
         name="test",
         config={
             "columns": {"input": ["col1"]},
             "distribution": "normal",
-            "mean_std_estimation": "user_provided",
+            "distribution_params": [{"column": "col1", "mean": 0.0}],
         },
     )
-    bins = np.array([0.0, 1.0, 2.0])
-    with pytest.raises(ValueError, match="requires 'mean' and 'std'"):
-        proc._initialize_bin_edges(bins, "col1")
+    with pytest.raises(ValueError, match="needs 'mean' and 'std' for every analyzed column; column 'col1' has"):
+        proc._initialize_bin_edges(np.array([0.0, 1.0, 2.0]), "col1")

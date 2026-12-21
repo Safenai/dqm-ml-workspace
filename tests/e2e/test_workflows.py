@@ -18,7 +18,7 @@ there is one (identical selections give a smaller gap than shifted ones).
   ``wasserstein_1d``.
 - Train vs test gap on image embeddings with ``features.compute.device``
   set and the gap on the root device: ``mmd_rbf`` and ``pad``.
-- Representativeness with ``uniform``, ``per_batch`` and ``user_provided``.
+- Representativeness with ``uniform`` and with given ``distribution_params``.
 """
 
 import math
@@ -364,18 +364,15 @@ def test_train_vs_test_gap_on_image_embeddings(test_path: str, tmp_path: Path) -
     assert 0.0 <= values["pad_pad"] <= 2.0
 
 
-def test_uniform_per_batch_and_user_provided_representativeness(test_path: str, tmp_path: Path) -> None:
-    """Each mode scores data drawn from its target above data that is not."""
+def test_uniform_and_given_params_representativeness(test_path: str, tmp_path: Path) -> None:
+    """The uniform target and given normal parameters score data drawn from the target above data that is not."""
     rng = np.random.default_rng(get_test_seed())
     batches, size = 4, 500
     n = batches * size
-    shifting = np.concatenate([rng.normal(5 * b, 1, size) for b in range(batches)])
     table = {
         "id": range(n),
         "flat": rng.uniform(0, 10, n),
         "peaked": rng.exponential(1.0, n),
-        "shifting": shifting,
-        "skewed_shifting": np.concatenate([5 * b + rng.exponential(1.0, size) for b in range(batches)]),
         "standard": rng.normal(2.0, 0.5, n),
         "off_target": rng.normal(2.5, 0.5, n),
     }
@@ -394,13 +391,9 @@ def test_uniform_per_batch_and_user_provided_representativeness(test_path: str, 
     processors = [
         repr_processor("uniform", ["flat", "peaked"], distribution="uniform"),
         repr_processor(
-            "per_batch", ["shifting", "skewed_shifting"], distribution="normal", mean_std_estimation="per_batch"
-        ),
-        repr_processor(
             "given",
             ["standard", "off_target"],
             distribution="normal",
-            mean_std_estimation="user_provided",
             distribution_params=[
                 {"column": "standard", "mean": 2.0, "std": 0.5},
                 {"column": "off_target", "mean": 2.0, "std": 0.5},
@@ -421,7 +414,6 @@ def test_uniform_per_batch_and_user_provided_representativeness(test_path: str, 
 
     rows = pq.read_table(out).to_pylist()
     row = {k: v for r in rows for k, v in r.items() if v is not None}
-    for good, bad in (("flat", "peaked"), ("shifting", "skewed_shifting"), ("standard", "off_target")):
+    for good, bad in (("flat", "peaked"), ("standard", "off_target")):
         assert row[f"{good}_chi-square_p_value"] > row[f"{bad}_chi-square_p_value"], (good, bad)
     assert row["flat_grte_grte_value"] > row["peaked_grte_grte_value"]
-    assert row["shifting_chi-square_interpretation"] == "follows_distribution"

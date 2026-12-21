@@ -47,9 +47,8 @@ metrics:
       alpha: 0.05                       # significance level for chi-square and KS
       epsilon: 1e-9                     # division-by-zero prevention
       distribution: normal              # target distribution: normal, uniform, or custom (see below)
-      mean_std_estimation: from_all_data  # how mean/std are estimated: from_all_data (default), from_first_batch, per_batch, user_provided
       expected_counts_method: cdf       # expected bin counts: cdf (exact) or monte_carlo (stochastic, invalid chi-square p-values)
-      # distribution_params:            # per-column mean/std, read only with mean_std_estimation: user_provided
+      # distribution_params:            # per-column mean/std (min/max for uniform); omitted: estimated from all the data
       #   - column: feature_x
       #     mean: 0.0
       #     std: 1.0
@@ -78,9 +77,11 @@ metrics:
 
 A label left out of `interpretation` keeps its identifier
 (`follows_distribution`, `high_diversity`, …), as when the block is absent.
-With `mean_std_estimation: per_batch`, each batch is compared with the target
-around its own mean/std (min/max for `uniform`): a drift of the mean across
-batches is not detected. Keep `expected_counts_method: cdf` (the default):
+Given, `distribution_params` is the target, for every column; omitted, the
+mean and standard deviation (min and max for `uniform`) are estimated from
+all the data, and the bins are cut on the first batch (see
+[Where the parameters come from](../metrics/representativeness.md#where-the-parameters-come-from)).
+Keep `expected_counts_method: cdf` (the default):
 `monte_carlo` draws its expected counts at random, and its chi-square p-values
 are not valid (about half of the datasets that follow the target are flagged
 at `alpha` 0.05; see
@@ -113,8 +114,7 @@ metrics:
 | `counts` | Count per bin, one fewer than the edges, 0 or more with a positive total (`{column}_hist_counts`) |
 
 With `custom`, the bins come from the reference, so `histogram`,
-`distribution_params`, `mean_std_estimation`, `expected_counts_method` and
-`ks` are rejected. `reference` is required with `custom` and not allowed
+`distribution_params`, `expected_counts_method` and `ks` are rejected. `reference` is required with `custom` and not allowed
 otherwise. `kolmogorov-smirnov` needs the values of the reference, which a
 histogram does not hold: it is left out of the default `metrics` with
 `custom`, and rejected at startup if written. The docs of

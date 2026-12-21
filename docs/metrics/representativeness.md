@@ -111,7 +111,7 @@ This helps decide whether to re-collect, re-normalize, or drop a source for spec
 |-----------|------|---------|-------------|
 | `threshold` | float | `2.0` | Entropy above this → "high diversity" |
 
-**Note:** Shannon entropy is computed, in natural log (nats), from the **observed** counts per bin: `H = −Σ pᵢ ln pᵢ`. Data spread evenly over the `b` bins scores at most `ln(b)` (2.30 for the default 10 bins); data in a single bin scores 0. The maximum per number of bins is in [`shannon.threshold`](#shannonthreshold). With the `normal`, `uniform` and `user_provided` targets the bins hold equal expected counts, so the entropy carries the same information as GRTE: see [Shannon entropy and GRTE](#4-shannon-entropy-and-grte).
+**Note:** Shannon entropy is computed, in natural log (nats), from the **observed** counts per bin: `H = −Σ pᵢ ln pᵢ`. Data spread evenly over the `b` bins scores at most `ln(b)` (2.30 for the default 10 bins); data in a single bin scores 0. The maximum per number of bins is in [`shannon.threshold`](#shannonthreshold). With the `normal` and `uniform` targets, parameters given or estimated, the bins hold equal expected counts, so the entropy carries the same information as GRTE: see [Shannon entropy and GRTE](#4-shannon-entropy-and-grte).
 
 ### `grte`
 
@@ -145,7 +145,10 @@ Controls how expected bin counts are computed for chi-square, GRTE, and Shannon 
 
 ### `distribution_params` (optional)
 
-Per-column list of explicit distribution parameters used when `mean_std_estimation` is set to `"user_provided"`:
+Per-column parameters of the target: mean and standard deviation for
+`normal`, min and max for `uniform`. Given, they are the target; omitted, the
+parameters are estimated from the data (see
+[Where the parameters come from](#where-the-parameters-come-from)).
 
 ```yaml
 distribution_params:
@@ -167,27 +170,34 @@ Each entry supports fields:
 | `min` | uniform | Lower bound of the reference uniform distribution. |
 | `max` | uniform | Upper bound of the reference uniform distribution. |
 
-`distribution_params` is read only with `mean_std_estimation: user_provided`.
-Set with another mode, it is ignored and a warning at startup names the mode
-used. With `user_provided`, a row on a column the processor does not analyze
-stops the job at the first batch.
+When `distribution_params` is given, every analyzed column needs its row
+with both values (`mean` and `std`, or `min` and `max`); a missing row or
+value, or a row on a column the processor does not analyze, stops the job at
+the first batch. On a [series loader](../configuration/data_selection.md),
+`normal` and `uniform` require `distribution_params`. With `custom`, it is
+rejected at startup.
 
-Omit to auto-estimate from data (default behavior).
+### Where the parameters come from
 
-### `mean_std_estimation` (optional, default: `"from_all_data"`)
+The `normal` and `uniform` targets need parameters: mean and standard
+deviation, or min and max. The expected counts are then computed with
+[`expected_counts_method`](#expected_counts_method-optional-default-cdf).
 
-Controls how distribution parameters (mean/std for normal, min/max for uniform) are estimated for generating expected counts in the chi-square test. Expected counts are then computed using the method specified by [`expected_counts_method`](#expected_counts_method-optional-default-cdf).
+| `distribution_params` | Parameters | Bins | When to use |
+|---|---|---|---|
+| Given | The given values, for every Batch. | Cut on the given parameters: equal-probability quantiles of the given normal, or equal widths between the given min and max, plus an outer bin at each end for the values outside (expected count 0). | Known reference distribution (e.g. standard-scaled Normal(0,1)), or the mean and standard deviation of a reference dataset. Nothing is estimated from the data, so the result does not depend on how rows fall into Batches. Required on a series loader. |
+| Omitted (**default**) | Estimated from all the rows of the selection, in one pass: each Batch reports its row count, mean and sum of squared deviations (`normal`) or its row count, min and max (`uniform`), merged exactly at the end; the expected counts and the KS curve use the merged parameters. | Cut on the first Batch, with outer bins for the values of later Batches outside the range. | Checking the *shape* of a column. The first Batch should resemble the rest: it places the bins (sorted rows crowd them in one tail, which costs power, not false alarms). |
 
-It applies to `normal` and `uniform` only. With `custom`, the reference histogram gives the target and nothing is estimated: `mean_std_estimation` is rejected at startup.
+On a series loader with `sample: series`, a Batch holds whole Series and the
+first one may hold a single Series: one Features row, no spread, bins
+collapsed. `normal` and `uniform` without `distribution_params` stop the job
+at startup there; give the parameters, or compare against a reference
+histogram with `custom`.
 
-| Strategy | Behavior | When to use |
-|----------|-----------|-------------|
-| `from_all_data` | Estimate from all the rows of the selection, in one pass. The bins are cut on the first batch; each batch also reports its row count, mean and sum of squared deviations (`normal`) or its row count, min and max (`uniform`), merged exactly at the end; the expected counts and the KS curve use the merged parameters. The result does not depend on the batch size. | **Default.** Any dataset. The first batch should still resemble the rest: it places the bins (sorted rows crowd them in one tail, which costs power, not false alarms). |
-| `from_first_batch` | Estimate from the first batch's data and reuse for all batches of the same selection. | Reproducing results computed before `from_all_data` became the default. On a dataset larger than one batch, the first batch's sampling error is read as a mismatch of the whole dataset: on rows of the target (1,000 rows, batches of 100, 10 bins), chi-square flags 54 % of shuffled datasets and all sorted ones at alpha 0.05; at 100,000 rows in the default batches of 10,000, 50 %. |
-| `per_batch` | Each batch is compared with the target around its own mean/std (min/max for `uniform`). The bins stay those of the first batch (with outer bins, so no value is lost); each batch adds its observed counts and its expected counts, and chi-square, GRTE and Shannon entropy use the sums. KS compares the samples with the mixture of the per-batch curves, each weighted by its row count. | Checking the *shape* of each batch when its location or spread legitimately changes between batches. A drift of the mean across batches is not detected, by design (the domain gap covers it). |
-| `user_provided` | Use the explicit per-column parameters from `distribution_params`. | Known reference distribution (e.g. standard-scaled Normal(0,1)). Eliminates data-dependent estimation entirely. See [`distribution_params`](#distribution_params-optional) for format. |
+`mean_std_estimation` was removed: a configuration that sets it stops at
+startup, saying what to write instead (see the changelog).
 
-**The default checks a shape, not a reference.** Every strategy but `user_provided` fits the target to the data being checked, so the check answers "is this column normal (uniform)?", not "does it follow the data I trust?". A shift of the whole column is not detected: on normal rows shifted by 0.1 to 0.5 standard deviation (100 to 10,000 rows), chi-square flagged at most 2.2 % and KS at most 0.2 % of the datasets with the parameters estimated from the data; with the parameters given, chi-square flagged 54 % to 100 % of those of 1,000 rows or more. To compare a dataset with a reference dataset (test rows against training rows, for example), use [`distribution: custom`](#comparing-against-a-reference-histogram-custom) with the reference dataset's histogram, or `user_provided` with the reference dataset's mean and standard deviation (min and max for `uniform`).
+**The default checks a shape, not a reference.** Without `distribution_params`, the target is fitted to the data being checked, so the check answers "is this column normal (uniform)?", not "does it follow the data I trust?". A shift of the whole column is not detected: on normal rows shifted by 0.1 to 0.5 standard deviation (100 to 10,000 rows), chi-square flagged at most 2.2 % and KS at most 0.2 % of the datasets with the parameters estimated from the data; with the parameters given, chi-square flagged 54 % to 100 % of those of 1,000 rows or more. To compare a dataset with a reference dataset (test rows against training rows, for example), use [`distribution: custom`](#comparing-against-a-reference-histogram-custom) with the reference dataset's histogram, or `distribution_params` with the reference dataset's mean and standard deviation (min and max for `uniform`).
 
 ## Practical Effect of Parameters
 
@@ -198,7 +208,7 @@ This is the foundational choice — it changes binning strategy, reference gener
 | distribution | Bin edges | When to use |
 |-------------|-----------|-------------|
 | `"normal"` | Quantile-based (equal-probability bins from normal PPF) | Standard-scaled features, residuals, biological measurements, any naturally Gaussian process |
-| `"uniform"` | Linear-spaced across the range of the first batch (or `min`/`max` with `user_provided`), plus an outer bin at each end for the values of later batches outside it (expected count 0) | Min-max scaled features, rank-transformed features, categorical encodings, controlled parameters |
+| `"uniform"` | Linear-spaced between the given `min` and `max` (`distribution_params`), else across the range of the first Batch; plus an outer bin at each end for the values outside it | Min-max scaled features, rank-transformed features, categorical encodings, controlled parameters |
 | `"custom"` | Taken from the reference histogram | Real-world features with no textbook shape: compare against a trusted dataset, last quarter's data, or real data for synthetic data |
 
 *Tip:* If you're unsure, run both. If a feature passes both tests, it is well-behaved. If it passes normal but not uniform (or vice versa), the pattern tells you something about the data generation process.
@@ -235,7 +245,7 @@ The significance threshold for chi-square and KS p-values. Standard statistical 
 
 **2. Sample size.** On data that follows the target, the share of false alarms stays near alpha at every sample size. Measured on N(0, 1) rows, normal target, 10 bins, alpha 0.05, 200 draws:
 
-| Sample size | Parameters given (`user_provided`) | Default (`from_all_data`), one batch | Default, batches of 10,000 |
+| Sample size | Parameters given (`distribution_params`) | Default (estimated from all the data), one batch | Default, batches of 10,000 |
 |---|---|---|---|
 | 10,000 | 0.060 | 0.030 | 0.030 |
 | 100,000 | 0.055 | 0.015 | 0.010 |
@@ -421,7 +431,7 @@ the entropy `H_exp` of the expected counts:
 GRTE = exp(scaling_factor × |H_exp − H_obs|)
 ```
 
-With the `normal`, `uniform` and `user_provided` targets, every bin holds the same
+With the `normal` and `uniform` targets, parameters given or estimated, every bin holds the same
 expected count, so `H_exp = ln(bins)` and `H_obs ≤ H_exp`. GRTE is then a decreasing
 function of the gap `ln(bins) − H_obs`: the two metrics rank columns the same way and
 their thresholds map onto each other. With the defaults (10 bins, `scaling_factor` −2),
@@ -501,8 +511,8 @@ processor and the column:
 - every compared column needs a `reference` entry, and every entry must be a
   compared column. With patterns or `exclude` in `columns`, this is checked on
   the first batch, once the columns are resolved;
-- `histogram`, `distribution_params`, `mean_std_estimation`,
-  `expected_counts_method` and `ks`, which have no meaning against a
+- `histogram`, `distribution_params`, `expected_counts_method` and `ks`,
+  which have no meaning against a
   reference histogram (see [How the comparison works](#how-the-comparison-works)).
 
 The reference range should cover the data: values outside it are counted in
@@ -566,8 +576,8 @@ Distribution processor if there are many.
 
 - **Bins come from the reference.** The observed histogram is counted on the
   reference's bin edges; nothing is re-binned. `histogram`,
-  `distribution_params`, `mean_std_estimation`, `expected_counts_method` and
-  `ks` have no meaning here and are rejected.
+  `distribution_params`, `expected_counts_method` and `ks` have no meaning
+  here and are rejected.
 - **Chi-square is a two-sample test.** The reference is a sample too: its
   counts are not taken as exact. Chi-square tests whether the observed and the
   reference counts come from the same distribution (the homogeneity test of

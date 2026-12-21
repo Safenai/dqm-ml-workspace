@@ -215,7 +215,6 @@ class TestBatchInvariance:
                     ],
                     "distribution": "normal",
                     "histogram": {"bins": 10},
-                    "mean_std_estimation": "user_provided",
                     "distribution_params": [
                         {"column": "vf_luminosity", "mean": 0.5, "std": 0.289},
                         {"column": "vf_contrast", "mean": 0.5, "std": 0.5},
@@ -234,7 +233,7 @@ class TestBatchInvariance:
             BATCH_SIZES_LARGE,
         )
         # KS is stochastic (random subsampling per batch) — exclude from comparison.
-        # Bin edges are deterministic via user_provided strategy.
+        # Bin edges are deterministic: they come from distribution_params.
         non_ks_cols = {c for c in results["single"].column_names if "kolmogorov-smirnov" not in c}
         _compare_results(results, include_cols=non_ks_cols, **_TOL["relaxed"])
 
@@ -451,7 +450,12 @@ SERIES_READ_WINDOWS: dict[str, int] = {"small": 7, "medium": 100, "single": 100_
 
 
 def test_whole_series_do_not_depend_on_read_window(tmp_path: Path) -> None:
-    """``sample: series``: the same Samples and metrics whatever ``read_window``, above the row count included."""
+    """``sample: series``: the same Samples and metrics whatever ``read_window``, above the row count included.
+
+    Representativeness reads ``level``, one value per Series, against given
+    parameters: a batch of one Series changes neither the bins nor the
+    expected counts. KS is left out: its samples are drawn per batch.
+    """
     rng = np.random.default_rng(0)
     lengths = rng.integers(1, 300, size=40)
     ids = np.repeat([f"s{i:02d}" for i in range(lengths.size)], lengths)
@@ -465,8 +469,14 @@ def test_whole_series_do_not_depend_on_read_window(tmp_path: Path) -> None:
             "kind": np.repeat([f"k{i % 3}" for i in range(lengths.size)], lengths),
         }
     )
+    table = table.append_column("level", pa.array(np.repeat(rng.normal(size=lengths.size), lengths)))
     data = tmp_path / "steps.parquet"
     pq.write_table(table, data, row_group_size=64)
+    representativeness = {
+        "type": "representativeness",
+        "columns": {"input": ["level"]},
+        "metrics": ["chi-square", "grte", "shannon-entropy"],
+    }
     features: dict[str, pa.Table] = {}
     metrics: dict[str, pa.Table] = {}
     for name, read_window in SERIES_READ_WINDOWS.items():
@@ -492,7 +502,20 @@ def test_whole_series_do_not_depend_on_read_window(tmp_path: Path) -> None:
             "features": {"outputs": {"path": str(out / "features.parquet")}},
             "metrics": {
                 "outputs": {"path": str(out / "metrics.parquet")},
-                "processors": [{"name": "complete", "type": "completeness", "columns": {"input": ["kind"]}}],
+                "processors": [
+                    {"name": "complete", "type": "completeness", "columns": {"input": ["kind"]}},
+                    {
+                        "name": "normal",
+                        **representativeness,
+                        "distribution_params": [{"column": "level", "mean": 0.0, "std": 1.0}],
+                    },
+                    {
+                        "name": "uniform",
+                        **representativeness,
+                        "distribution": "uniform",
+                        "distribution_params": [{"column": "level", "min": -1.0, "max": 1.0}],
+                    },
+                ],
             },
         }
         path = tmp_path / f"{name}.yaml"
@@ -506,3 +529,4 @@ def test_whole_series_do_not_depend_on_read_window(tmp_path: Path) -> None:
     for name in ("small", "medium"):
         assert features[name].equals(features["single"]), name
         assert metrics[name].equals(metrics["single"]), name
+    assert metrics["single"].column("normal_level_chi-square_p_value")[0].is_valid

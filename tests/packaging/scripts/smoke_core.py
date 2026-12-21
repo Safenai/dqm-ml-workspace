@@ -45,7 +45,6 @@ def test_representativeness():
             "columns": {"input": ["feature"]},
             "distribution": "normal",
             "metrics": ["chi-square", "kolmogorov-smirnov"],
-            "mean_std_estimation": "from_first_batch",
         },
     )
     features = processor.select_columns(batch, prev_features={})

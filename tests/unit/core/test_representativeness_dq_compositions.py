@@ -37,7 +37,6 @@ def _run_repr(
         "expected_counts_method": "cdf",
     }
     if user_params is not None:
-        config["mean_std_estimation"] = "user_provided"
         config["distribution_params"] = [
             {"column": "data_1", **user_params},
         ]

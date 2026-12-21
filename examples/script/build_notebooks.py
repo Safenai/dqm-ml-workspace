@@ -511,7 +511,7 @@ cells_n2 = [
         "if not Path(data_file).exists():",
         I + 'print("Run `python script/generate_data.py` first")',
     ),
-    # ---- Global feature stats (for user_provided representativeness) ----"
+    # ---- Global feature stats (the distribution_params of representativeness) ----"
     code(
         "import pyarrow as pa",
         "",
@@ -545,7 +545,7 @@ cells_n2 = [
         I * 2 + '"std": float(np.std(feat_values[c], ddof=0))}',
         I + "for c in feat_cols",
         "]",
-        'print("Global feature stats for user_provided representativeness:")',
+        'print("Global feature stats for the representativeness distribution_params:")',
         "for p in dist_params:",
         I + 'print(f\'  {p["column"]:40s}  mean={p["mean"]:.4f}  std={p["std"]:.4f}\')',
     ),
@@ -680,7 +680,6 @@ cells_n2 = [
         I * 3 + '"chi-square", "grte", "shannon-entropy", "kolmogorov-smirnov",',
         I * 2 + "],",
         I * 2 + '"distribution": "normal",',
-        I * 2 + '"mean_std_estimation": "user_provided",',
         I * 2 + '"distribution_params": dist_params,',
         I * 2 + '"histogram": {"bins": 5},',
         I + "},",

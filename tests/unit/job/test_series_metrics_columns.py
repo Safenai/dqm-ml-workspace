@@ -3,9 +3,9 @@
 A channel holds the values of a whole Sample: Completeness would count
 Samples, not steps. A channel named in ``columns.input`` of a metrics
 processor stops the job at startup; a pattern or an empty ``input`` skips
-the channels with one warning. The per-batch estimations of
-Representativeness are refused on a series loader, since a batch holds whole
-Series.
+the channels with one warning. Representativeness against ``normal`` or
+``uniform`` needs ``distribution_params`` on a series loader: estimated
+parameters would cut the bins on a first batch that may hold one Series.
 """
 
 import logging
@@ -62,27 +62,44 @@ def test_patterns_skip_channels(
     ]
 
 
-@pytest.mark.parametrize("estimation", ["per_batch", "from_first_batch"])
-def test_per_batch_representativeness_refused(data: Path, tmp_path: Path, estimation: str) -> None:
-    """``per_batch`` and ``from_first_batch`` stop the job on a series loader."""
+@pytest.mark.parametrize("distribution", ["normal", "uniform"])
+def test_representativeness_without_params_refused(data: Path, tmp_path: Path, distribution: str) -> None:
+    """``normal`` / ``uniform`` without ``distribution_params`` stop the job on a series loader, saying why."""
     metrics = [
         {
             "name": "repr",
             "type": "representativeness",
             "columns": {"input": ["t_step"]},
-            "distribution": "normal",
-            "mean_std_estimation": estimation,
+            "distribution": distribution,
         }
     ]
 
-    with pytest.raises(ValueError, match=re.escape(f"[repr] mean_std_estimation: {estimation} on series loader 'rec'")):
+    with pytest.raises(
+        ValueError,
+        match=re.escape(
+            f"[repr] distribution: {distribution} on series loader 'rec' needs distribution_params: without them "
+            "the bins are cut on the first batch, which may hold a single Series"
+        ),
+    ):
         run(series_job(data, tmp_path, metrics=metrics))
 
 
-def test_representativeness_from_all_data_runs(data: Path, tmp_path: Path) -> None:
-    """The default estimation runs on a scalar column of the Samples."""
+@pytest.mark.parametrize(
+    ("distribution", "params"),
+    [("normal", {"mean": 0.0, "std": 1.0}), ("uniform", {"min": 0.0, "max": 10.0})],
+)
+def test_representativeness_with_params_runs(
+    data: Path, tmp_path: Path, distribution: str, params: dict[str, float]
+) -> None:
+    """With ``distribution_params``, Representativeness runs on a scalar column of the Samples."""
     metrics = [
-        {"name": "repr", "type": "representativeness", "columns": {"input": ["t_step"]}, "distribution": "normal"}
+        {
+            "name": "repr",
+            "type": "representativeness",
+            "columns": {"input": ["t_step"]},
+            "distribution": distribution,
+            "distribution_params": [{"column": "t_step", **params}],
+        }
     ]
 
     run(series_job(data, tmp_path, metrics=metrics))

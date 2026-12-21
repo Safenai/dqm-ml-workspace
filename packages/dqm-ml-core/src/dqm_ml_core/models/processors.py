@@ -371,7 +371,7 @@ class KsConfig(BaseModel):
 
 
 class ColumnDistributionParams(BaseModel):
-    """Per-column distribution parameters for user_provided mean_std_estimation."""
+    """Per-column parameters of the representativeness target: mean and std (normal) or min and max (uniform)."""
 
     column: str
     mean: float | None = None
@@ -401,7 +401,7 @@ class ReferenceHistogramConfig(BaseModel):
     )
 
 
-_CUSTOM_CONFLICTS = ("histogram", "distribution_params", "mean_std_estimation", "expected_counts_method", "ks")
+_CUSTOM_CONFLICTS = ("histogram", "distribution_params", "expected_counts_method", "ks")
 """Representativeness options that have no meaning with ``distribution: custom``."""
 
 _RepresentativenessMetric = Literal["chi-square", "grte", "kolmogorov-smirnov", "shannon-entropy"]
@@ -451,17 +451,6 @@ class RepresentativenessProcessorConfig(_ProcessorBase):
             "copied from the output of a 'distribution' processor)."
         ),
     )
-    mean_std_estimation: Literal["from_first_batch", "per_batch", "from_all_data", "user_provided"] = Field(
-        default="from_all_data",
-        description=(
-            "How distribution parameters (mean/std for normal, min/max for uniform) are estimated. "
-            "'from_all_data' — estimate from all the data, in one pass (bins from the first batch). "
-            "'from_first_batch' — estimate from the first batch and reuse for every batch. "
-            "'per_batch' — each batch is compared with the target around its own parameters "
-            "(shared bins; a drift of the mean across batches is not detected). "
-            "'user_provided' — use explicit parameters from distribution_params."
-        ),
-    )
     expected_counts_method: Literal["cdf", "monte_carlo"] = Field(
         default="cdf",
         description=(
@@ -473,7 +462,9 @@ class RepresentativenessProcessorConfig(_ProcessorBase):
     distribution_params: list[ColumnDistributionParams] | None = Field(
         default=None,
         description=(
-            "Per-column explicit distribution parameters for 'user_provided' strategy. "
+            "Per-column parameters of the target, mean and std (normal) or min and max (uniform), "
+            "one row per analyzed column; the bins and expected counts come from them. Omitted: "
+            "estimated from all the data (bins from the first batch). Required on a series loader. "
             "Example: [{'column': 'col1', 'mean': 0.0, 'std': 1.0}]"
         ),
     )
@@ -490,6 +481,33 @@ class RepresentativenessProcessorConfig(_ProcessorBase):
             "Required with custom, not allowed otherwise."
         ),
     )
+
+    @model_validator(mode="before")
+    @classmethod
+    def _reject_removed_estimation(cls, data: Any) -> Any:
+        """Explain the removed ``mean_std_estimation`` key instead of a generic "extra forbidden" error."""
+        if not isinstance(data, dict) or "mean_std_estimation" not in data:
+            return data
+        mode = data["mean_std_estimation"]
+        what_to_write = {
+            "user_provided": "keep distribution_params and remove the key",
+            "from_all_data": "remove the key (estimating from all the data is the default)",
+            "from_first_batch": (
+                "this mode was removed: the first batch's sampling error was read as a mismatch of the "
+                "whole dataset; remove the key to estimate from all the data, or give distribution_params"
+            ),
+            "per_batch": (
+                "this mode was removed: each batch fitted on its own parameters missed a drift of the mean; "
+                "remove the key to estimate from all the data, or give distribution_params"
+            ),
+        }.get(
+            mode,
+            "remove the key: the parameters come from distribution_params when given, else from all the data",
+        )
+        raise ValueError(
+            f"[{data.get('name', 'representativeness')}] 'mean_std_estimation' was removed "
+            f"(got {mode!r}): {what_to_write}"
+        )
 
     @model_validator(mode="after")
     def _validate_custom(self) -> "RepresentativenessProcessorConfig":

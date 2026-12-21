@@ -1,4 +1,4 @@
-"""``mean_std_estimation: from_all_data`` (the default): the target's parameters come from every row, in one pass.
+"""Without ``distribution_params`` (the default), the target's parameters come from every row, in one pass.
 
 The bins are cut on the first batch; each batch also reports its count,
 mean and sum of squared deviations (``normal``) or its count, min and max
@@ -54,28 +54,18 @@ def _quantiles(distribution: Any) -> np.ndarray:
     return np.asarray(distribution.ppf((np.arange(ROWS) + 0.5) / ROWS), dtype=np.float64)
 
 
-@pytest.mark.parametrize("settings", [{}, {"mean_std_estimation": "from_all_data"}], ids=["default", "explicit"])
 @pytest.mark.parametrize("order", ["shuffled", "sorted"])
-def test_normal_follows_whatever_the_batch_size(tmp_path: Path, order: str, settings: dict[str, Any]) -> None:
-    """Rows spread as N(5, 2): chi-square follows in one batch and in batches of 500 and 100, shuffled or sorted.
-
-    ``from_first_batch`` takes the first 100 sorted rows, the lowest 5 %, as
-    the whole dataset's target and rejects it outright.
-    """
+def test_normal_follows_whatever_the_batch_size(tmp_path: Path, order: str) -> None:
+    """Rows spread as N(5, 2): chi-square follows in one batch and in batches of 500 and 100, shuffled or sorted."""
     values = _quantiles(stats.norm(5.0, 2.0))
     if order == "shuffled":
         values = np.random.default_rng(get_test_seed()).permutation(values)
     data = _write(tmp_path / "normal.parquet", values)
 
     for batch_size in BATCH_SIZES:
-        result = _run(data, tmp_path / f"{batch_size}.parquet", batch_size, metrics=["chi-square"], **settings)
+        result = _run(data, tmp_path / f"{batch_size}.parquet", batch_size, metrics=["chi-square"])
         assert result["x_chi-square_statistic"] < FOLLOWS, batch_size
         assert result["x_chi-square_interpretation"] == "follows_distribution"
-
-    if order == "sorted":
-        first_out = tmp_path / "first.parquet"
-        first = _run(data, first_out, 100, metrics=["chi-square"], mean_std_estimation="from_first_batch")
-        assert first["x_chi-square_p_value"] < 1e-6
 
 
 @pytest.mark.parametrize("order", ["shuffled", "sorted"])

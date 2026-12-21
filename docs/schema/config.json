@@ -119,7 +119,7 @@
     },
     "ColumnDistributionParams": {
       "title": "ColumnDistributionParams",
-      "description": "Per-column distribution parameters for user_provided mean_std_estimation.",
+      "description": "Per-column parameters of the representativeness target: mean and std (normal) or min and max (uniform).",
       "type": "object",
       "properties": {
         "column": {
@@ -2697,7 +2697,7 @@
         },
         "distribution_params": {
           "title": "Distribution Params",
-          "description": "Per-column explicit distribution parameters for 'user_provided' strategy. Example: [{'column': 'col1', 'mean': 0.0, 'std': 1.0}]",
+          "description": "Per-column parameters of the target, mean and std (normal) or min and max (uniform), one row per analyzed column; the bins and expected counts come from them. Omitted: estimated from all the data (bins from the first batch). Required on a series loader. Example: [{'column': 'col1', 'mean': 0.0, 'std': 1.0}]",
           "default": null,
           "anyOf": [
             {
@@ -2771,18 +2771,6 @@
               "type": "null"
             }
           ]
-        },
-        "mean_std_estimation": {
-          "title": "Mean Std Estimation",
-          "description": "How distribution parameters (mean/std for normal, min/max for uniform) are estimated. 'from_all_data' \u2014 estimate from all the data, in one pass (bins from the first batch). 'from_first_batch' \u2014 estimate from the first batch and reuse for every batch. 'per_batch' \u2014 each batch is compared with the target around its own parameters (shared bins; a drift of the mean across batches is not detected). 'user_provided' \u2014 use explicit parameters from distribution_params.",
-          "type": "string",
-          "enum": [
-            "from_first_batch",
-            "per_batch",
-            "from_all_data",
-            "user_provided"
-          ],
-          "default": "from_all_data"
         },
         "metrics": {
           "title": "Metrics",

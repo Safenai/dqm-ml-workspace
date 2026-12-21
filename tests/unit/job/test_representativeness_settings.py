@@ -9,10 +9,14 @@
 - ``alpha`` is the p-value below which a test rejects; ``epsilon`` replaces
   a zero standard deviation (or range); ``expected_counts_method`` computes
   or draws the expected counts; ``grte.*`` scales and labels GRTE.
+- ``distribution_params`` gives the target's parameters instead of
+  estimating them; the removed ``mean_std_estimation`` stops the job at
+  startup with what to write instead.
 """
 
 import logging
 from pathlib import Path
+import re
 from typing import Any
 
 from dqm_ml_core.metrics.representativeness import RepresentativenessProcessor
@@ -123,33 +127,49 @@ def test_ks_sample_size_sizes_the_ks_samples(data: Path, tmp_path: Path, monkeyp
     assert sizes == []
 
 
-def test_distribution_params_read_only_with_user_provided(
-    data: Path, tmp_path: Path, caplog: pytest.LogCaptureFixture
-) -> None:
-    """With ``from_first_batch``, ``distribution_params`` is not read: a warning names the mode, results unchanged."""
+def test_distribution_params_replace_the_estimate(data: Path, tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+    """Given ``distribution_params`` are the target: N(0, 1) rows against N(5, 3) are rejected, without a warning."""
     plain = tmp_path / "plain.parquet"
-    run(_job(data, plain, mean_std_estimation="from_first_batch"))
-    params = [{"column": "normal", "mean": 5.0, "std": 3.0}, {"column": "skewed", "min": -10.0, "max": 10.0}]
+    run(_job(data, plain, metrics=["chi-square"]))
+    params = [{"column": "normal", "mean": 5.0, "std": 3.0}, {"column": "skewed", "mean": 1.0, "std": 1.0}]
     with_params = tmp_path / "with_params.parquet"
 
     with caplog.at_level(logging.WARNING):
-        run(_job(data, with_params, mean_std_estimation="from_first_batch", distribution_params=params))
+        run(_job(data, with_params, metrics=["chi-square"], distribution_params=params))
 
-    assert pq.read_table(with_params).drop(["_metadata"]).equals(pq.read_table(plain).drop(["_metadata"]))
-    warnings = [r.getMessage() for r in caplog.records if "distribution_params" in r.getMessage()]
-    assert len(warnings) == 1
-    assert "from_first_batch" in warnings[0]
+    assert _row(with_params)["normal_chi-square_p_value"] == 0.0
+    assert _row(plain)["normal_chi-square_p_value"] > 0.0
+    assert not [r for r in caplog.records if "distribution_params" in r.getMessage()]
 
 
-def test_user_provided_row_on_a_column_not_analyzed(data: Path, tmp_path: Path) -> None:
-    """With ``user_provided``, a ``distribution_params`` row on a column that is not an input: error naming it."""
+@pytest.mark.parametrize(
+    ("mode", "what_to_write"),
+    [
+        ("user_provided", "keep distribution_params and remove the key"),
+        ("from_all_data", "remove the key (estimating from all the data is the default)"),
+        ("from_first_batch", "this mode was removed: the first batch's sampling error"),
+        ("per_batch", "this mode was removed: each batch fitted on its own parameters missed a drift"),
+    ],
+)
+def test_mean_std_estimation_stops_at_startup(data: Path, tmp_path: Path, mode: str, what_to_write: str) -> None:
+    """``mean_std_estimation`` was removed: the job stops before reading data and says what to write instead."""
+    out = tmp_path / "metrics.parquet"
+    message = f"[repr] 'mean_std_estimation' was removed (got '{mode}'): "
+    with pytest.raises(ValueError, match=re.escape(message)) as err:
+        run(_job(data, out, mean_std_estimation=mode))
+    assert what_to_write in str(err.value)
+    assert not out.exists()
+
+
+def test_distribution_params_row_on_a_column_not_analyzed(data: Path, tmp_path: Path) -> None:
+    """A ``distribution_params`` row on a column that is not an input: error naming it."""
     params = [
         {"column": "normal", "mean": 0.0, "std": 1.0},
         {"column": "skewed", "mean": 1.0, "std": 1.0},
         {"column": "other", "mean": 0.0, "std": 1.0},
     ]
 
-    job = _job(data, tmp_path / "metrics.parquet", mean_std_estimation="user_provided", distribution_params=params)
+    job = _job(data, tmp_path / "metrics.parquet", distribution_params=params)
     with pytest.raises(ValueError, match=r"\[repr\] .*'other'"):
         run(job)
 
@@ -194,6 +214,34 @@ def test_uniform_counts_values_outside_the_first_batch(tmp_path: Path, monkeypat
     assert exp[-1] == pytest.approx(200 * (high - first_max) / (high - low), rel=1e-9)
 
 
+def test_uniform_given_range_counts_values_outside_in_the_outer_bins(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Uniform on a given [0, 1]: the bins span it whatever the first batch; values above it fill the outer bin.
+
+    The target expects nothing outside the given range: the outer bins'
+    expected counts are 0.
+    """
+    rng = np.random.default_rng(get_test_seed())
+    path = tmp_path / "uniform.parquet"
+    values = np.concatenate([rng.uniform(0.0, 1.0, 100), rng.uniform(1.0 + 1e-6, 2.0, 20)])
+    pq.write_table(pa.table({"id": list(range(120)), "u": values}), path)
+    params = [{"column": "u", "min": 0.0, "max": 1.0}]
+    config = _job(
+        path, tmp_path / "metrics.parquet", distribution="uniform", metrics=["grte"], distribution_params=params
+    )
+    config["dataloaders"]["loaders"][0]["batch_size"] = 100
+    config["metrics"]["processors"][0]["columns"] = {"input": ["u"]}
+    seen = _counts(monkeypatch)
+
+    run(config)
+
+    obs, exp = seen[0]
+    assert (obs[0], obs[-1], obs[1:-1].sum()) == (0, 20, 100)
+    assert (exp[0], exp[-1]) == (0, 0)
+    assert exp[1:-1] == pytest.approx(np.full(10, 12.0))
+
+
 def _row(out: Path) -> dict[str, Any]:
     row: dict[str, Any] = pq.read_table(out).to_pylist()[0]
     return row
@@ -214,7 +262,7 @@ def test_alpha_sets_the_verdict(data: Path, tmp_path: Path) -> None:
 
 
 def test_epsilon_replaces_a_zero_std(data: Path, tmp_path: Path) -> None:
-    """``user_provided`` ``std: 0`` is replaced by ``epsilon``: N(0, 1) data follows with ``epsilon: 1`` only.
+    """A given ``std: 0`` is replaced by ``epsilon``: N(0, 1) data follows with ``epsilon: 1`` only.
 
     ``alpha`` is set far below the default so the verdict on ``epsilon: 1`` does not depend on
     the draw (with ``alpha: 0.05`` one seed in twenty rejects a true N(0, 1) by chance), while
@@ -225,7 +273,6 @@ def test_epsilon_replaces_a_zero_std(data: Path, tmp_path: Path) -> None:
     for epsilon in (1e-9, 1.0):
         out = tmp_path / f"epsilon_{epsilon}.parquet"
         settings = {
-            "mean_std_estimation": "user_provided",
             "distribution_params": params,
             "epsilon": epsilon,
             "alpha": 1e-6,

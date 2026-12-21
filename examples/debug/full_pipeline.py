@@ -22,16 +22,13 @@ _orig_init_edges = RepresentativenessProcessor._initialize_bin_edges
 
 def _debug_initialize_bin_edges(self, sample_data, col):
     result = _orig_init_edges(self, sample_data, col)
-    print(f"  [DEBUG] _initialize_bin_edges: col={col}, mean_std_estimation={self.mean_std_estimation}")
+    print(f"  [DEBUG] _initialize_bin_edges: col={col}, params given={self._params_given}")
     print(f"    dist_params keys: {list(self.dist_params.keys())}")
     col_params = self.dist_params.get(col, {})
     print(f"    col_params for {col}: {col_params}")
     if col in self._bin_edges:
         edges = self._bin_edges[col]
         print(f"    edges length={len(edges)}: {[f'{e:.4f}' if np.isfinite(e) else str(e) for e in edges]}")
-    if col in self._bin_params:
-        params = self._bin_params[col]
-        print(f"    bin_params: mean={params['mean']:.6f}, std={params['std']:.6f}")
     return result
 
 
@@ -62,7 +59,7 @@ if not Path(data_file).exists():
     print("Run `python script/generate_data.py` first")
     sys.exit(1)
 
-# ── 1. Global feature stats (user_provided representativeness) ──────────────
+# ── 1. Global feature stats (representativeness distribution_params) ─────────
 print("=" * 72)
 print("Computing global feature stats ...")
 raw = pd.read_parquet(data_file)
@@ -100,7 +97,7 @@ dist_params = [
     }
     for c in feat_cols
 ]
-print("Global feature stats (user_provided):")
+print("Global feature stats (distribution_params):")
 for p in dist_params:
     print(f"  {p['column']:40s}  mean={p['mean']:.6f}  std={p['std']:.6f}")
 
@@ -214,7 +211,6 @@ rep = RepresentativenessProcessor(
             "kolmogorov-smirnov",
         ],
         "distribution": "normal",
-        "mean_std_estimation": "user_provided",
         "distribution_params": dist_params,
         "histogram": {"bins": 5},
     },

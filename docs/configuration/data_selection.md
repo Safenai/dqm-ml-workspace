@@ -402,10 +402,11 @@ of a whole Sample, not one value per row: a channel named in
 loader of the job, and a pattern or an empty `input` leaves the channels
 out, with one warning. To count the missing values of the steps, run
 Completeness on the step rows in a separate job, with a loader without
-`series:`. Representativeness with
-`mean_std_estimation: per_batch` or `from_first_batch` stops the job on a
-series loader, since a batch holds whole Series; use the default
-`from_all_data` or `user_provided`.
+`series:`. Representativeness against `normal` or `uniform` needs
+`distribution_params` on a series loader, and stops the job at startup
+without them: estimated parameters would cut the bins on the first batch,
+which may hold a single Series. Give the parameters of each column, or use
+`distribution: custom`.
 
 **Embeddings.** [PCA](../metrics/pca.md#series) reads the channels of each
 Sample, flattened channel-major (all the steps of the first channel, then of

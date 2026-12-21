@@ -41,7 +41,7 @@ class RepresentativenessProcessor(MetricsProcessor):
       - Chi-square: Goodness-of-fit test for categorical/binned data.
       - Kolmogorov-Smirnov (KS): Non-parametric test for continuous distributions (approximated via sampling).
       - Shannon Entropy: Measures the information diversity of the binned data.
-      - GRTE (Geometric Representativeness Trajectory Error): Measures the exponential gap
+      - GRTE (Granular Relative Theoretical Entropy): Measures the exponential gap
         between observed and theoretical entropy.
 
     The processor uses a streaming architecture:
@@ -75,7 +75,8 @@ class RepresentativenessProcessor(MetricsProcessor):
                 - reference: With "custom", the reference histograms
                   (``[{column, edges, counts}]``).
                 - alpha: Significance level (default: 0.05).
-                - distribution_params: Dictionary of params (e.g., mean, std, min, max).
+                - distribution_params: Per-column parameters of the target (mean, std or
+                  min, max); when given, they replace the parameters estimated from the data.
         """
         super().__init__(name, config)
         self.name = name
@@ -86,7 +87,6 @@ class RepresentativenessProcessor(MetricsProcessor):
         self._rng_state: np.random.Generator | None = None
 
         self._bin_edges: dict[str, np.ndarray] = {}
-        self._bin_params: dict[str, dict[str, float]] = {}  # caching for _compute_expected_counts
         self._initialized: bool = False
 
         # custom mode: reference histograms (never cleared by reset()) and resolved columns
@@ -140,19 +140,16 @@ class RepresentativenessProcessor(MetricsProcessor):
         self.metrics: list[str] = list(cfg.metrics)
         self._set_optional_sub_config(cfg)
         self.distribution: str = cfg.distribution
-        self.mean_std_estimation = cfg.mean_std_estimation
         self.expected_counts_method = cfg.expected_counts_method
         self.alpha = cfg.alpha
         self.epsilon = cfg.epsilon
         self.dist_params = self._parse_distribution_params(cfg)
-        if self.dist_params and self.mean_std_estimation != "user_provided":
-            logger.warning(
-                "[%s] mean_std_estimation is %s: distribution_params is only read with user_provided and is ignored",
-                self.name,
-                self.mean_std_estimation,
-            )
-            self.dist_params = {}
         self._params_checked = False
+
+    @property
+    def _params_given(self) -> bool:
+        """True when ``distribution_params`` gives the target's parameters (else estimated from all the data)."""
+        return bool(self.dist_params)
 
     @override
     def generated_metrics(self) -> list[str]:
@@ -320,7 +317,7 @@ class RepresentativenessProcessor(MetricsProcessor):
                 - {col}_count: Total valid numeric values.
                 - {col}_hist: Histogram counts.
                 - {col}_ks_sample: Random subset of data for KS test.
-                - {col}_moments: With ``from_all_data``, the batch's
+                - {col}_moments: Without ``distribution_params``, the batch's
                   (count, mean, M2) for normal, (count, min, max) for uniform.
         """
         if self.distribution == "custom":
@@ -354,9 +351,7 @@ class RepresentativenessProcessor(MetricsProcessor):
             if ks_sample is not None:
                 batch_metrics[f"{col}_ks_sample"] = pa.array(ks_sample.tolist(), type=pa.float64())
 
-            if self.mean_std_estimation == "per_batch":
-                batch_metrics.update(self._per_batch_expected(col, numeric_values.to_numpy(dtype=np.float64)))
-            elif self.mean_std_estimation == "from_all_data":
+            if not self._params_given:
                 moments = self.batch_moments(numeric_values.to_numpy(dtype=np.float64), self.distribution)
                 batch_metrics[f"{col}_moments"] = pa.FixedSizeListArray.from_arrays(
                     pa.array(moments, type=pa.float64()), list_size=moments.shape[0]
@@ -397,41 +392,9 @@ class RepresentativenessProcessor(MetricsProcessor):
             batch_metrics[f"{col}_overflow"] = pa.array([hist.overflow], type=pa.int64())
         return batch_metrics
 
-    def _batch_loc_scale(self, values: np.ndarray) -> tuple[float, float]:
-        """Return the batch's own (loc, scale): (mean, std) for normal, (min, max - min) for uniform."""
-        values = values[np.isfinite(values)]
-        if values.shape[0] == 0:
-            values = np.array([0.0])
-        if self.distribution == "normal":
-            std = float(np.std(values, ddof=0))
-            return float(np.mean(values)), std if std > 0.0 else self.epsilon
-        low, high = float(np.min(values)), float(np.max(values))
-        return low, high - low if high > low else self.epsilon
-
-    def _per_batch_expected(self, col: str, values: np.ndarray) -> dict[str, pa.Array]:
-        """Expected counts of one batch on the shared bins, from the batch's own parameters (``per_batch``).
-
-        Args:
-            col: Column name.
-            values: The batch's numeric values.
-
-        Returns:
-            ``{col}_expected`` (counts per bin), ``{col}_loc`` and ``{col}_scale``
-            (the batch's parameters, read by the KS mixture).
-        """
-        loc, scale = self._batch_loc_scale(values)
-        expected = self._expected_counts(loc, scale, values.shape[0], self._bin_edges[col])
-        return {
-            f"{col}_expected": pa.FixedSizeListArray.from_arrays(
-                pa.array(expected, type=pa.float64()), list_size=expected.shape[0]
-            ),
-            f"{col}_loc": pa.array([loc], type=pa.float64()),
-            f"{col}_scale": pa.array([scale], type=pa.float64()),
-        }
-
     @staticmethod
     def batch_moments(values: np.ndarray, distribution: str) -> np.ndarray:
-        """Summarize one batch for ``from_all_data``, over its finite values.
+        """Summarize one batch for the parameters estimated from all the data, over its finite values.
 
         Args:
             values: The batch's numeric values.
@@ -483,7 +446,7 @@ class RepresentativenessProcessor(MetricsProcessor):
         return np.array([count, mean, m2])
 
     def _all_data_loc_scale(self, col: str, batch_metrics: dict[str, pa.Array]) -> tuple[float, float]:
-        """Return the target's (loc, scale) from the merged summaries of every batch (``from_all_data``)."""
+        """Return the target's (loc, scale) from the merged summaries of every batch (no ``distribution_params``)."""
         rows = np.asarray(batch_metrics[f"{col}_moments"].to_numpy(zero_copy_only=False))
         count, first, second = self.merge_moments(np.stack(list(rows)), self.distribution)
         if count == 0:
@@ -505,50 +468,35 @@ class RepresentativenessProcessor(MetricsProcessor):
                 f"analyzed (columns: {self._columns()}): remove them or add the columns to columns.input"
             )
 
-    def _get_normal_init_params(self, col: str, sample_data: np.ndarray) -> tuple[float, float]:
-        col_params = self.dist_params.get(col, {})
-        if self.mean_std_estimation == "user_provided":
-            if "mean" not in col_params or "std" not in col_params:
-                raise ValueError(
-                    f"[{self.name}] user_provided strategy requires 'mean' and 'std' "
-                    f"in distribution_params for column '{col}'"
-                )
-            mean = float(col_params["mean"])
-            std = float(col_params["std"])
-        else:
-            mean = float(col_params.get("mean", np.mean(sample_data)))
-            std = float(col_params.get("std", np.std(sample_data, ddof=0)))
-        std = std if std > 0.0 else self.epsilon
-        return mean, std
+    def _given_params(self, col: str, keys: tuple[str, str]) -> tuple[float, float]:
+        """Return the two ``distribution_params`` values of ``col`` (``mean, std`` or ``min, max``).
 
-    def _get_uniform_init_params(self, col: str, sample_data: np.ndarray) -> tuple[float, float]:
+        Raises:
+            ValueError: When the column has no row or the row lacks one of the two values.
+        """
         col_params = self.dist_params.get(col, {})
-        if self.mean_std_estimation == "user_provided":
-            if "min" not in col_params or "max" not in col_params:
-                raise ValueError(
-                    f"[{self.name}] user_provided strategy requires 'min' and 'max' "
-                    f"in distribution_params for column '{col}'"
-                )
-            min_val = float(col_params["min"])
-            max_val = float(col_params["max"])
-        else:
-            min_val = float(col_params.get("min", np.min(sample_data)))
-            max_val = float(col_params.get("max", np.max(sample_data)))
-        if max_val <= min_val:
-            max_val = min_val + self.epsilon
-        return min_val, max_val
+        if any(key not in col_params for key in keys):
+            raise ValueError(
+                f"[{self.name}] distribution_params is given, so it needs '{keys[0]}' and '{keys[1]}' "
+                f"for every analyzed column; column '{col}' has {sorted(col_params) or 'no row'}"
+            )
+        return float(col_params[keys[0]]), float(col_params[keys[1]])
 
     def _initialize_bin_edges(self, sample_data: np.ndarray, col: str) -> None:
+        """Cut the bins of ``col``: on ``distribution_params`` when given, else on the first batch's values."""
         sample_data = sample_data[np.isfinite(sample_data)]
         if len(sample_data) == 0:
             sample_data = np.array([0.0])
         if self.distribution == "normal":
-            mean, std = self._get_normal_init_params(col, sample_data)
-            edges = self._bin_edges_normal(mean, std, self.bins)
-            self._bin_params[col] = {"mean": mean, "std": std}
+            if self._params_given:
+                mean, std = self._given_params(col, ("mean", "std"))
+            else:
+                mean, std = float(np.mean(sample_data)), float(np.std(sample_data, ddof=0))
+            edges = self._bin_edges_normal(mean, std if std > 0.0 else self.epsilon, self.bins)
+        elif self._params_given:
+            edges = self._bin_edges_uniform(*self._given_params(col, ("min", "max")), self.bins)
         else:
-            min_val, max_val = self._get_uniform_init_params(col, sample_data)
-            edges = self._bin_edges_uniform(min_val, max_val, self.bins, sample_data)
+            edges = self._bin_edges_uniform(float(np.min(sample_data)), float(np.max(sample_data)), self.bins)
         self._bin_edges[col] = edges
 
     def _aggregate_column_metrics(
@@ -594,22 +542,13 @@ class RepresentativenessProcessor(MetricsProcessor):
         """Return the scipy distribution of the target (``norm`` or ``uniform``)."""
         return stats.norm if self.distribution == "normal" else stats.uniform
 
-    def _dataset_loc_scale(self, col: str, edges: np.ndarray) -> tuple[float, float]:
-        """Return the target's (loc, scale) for the modes that use one set of parameters.
-
-        ``user_provided`` reads ``distribution_params``; ``from_first_batch``
-        reads the first batch's mean/std (normal) or the finite bin range (uniform).
-        """
-        col_params = self.dist_params.get(col, {})
+    def _given_loc_scale(self, col: str) -> tuple[float, float]:
+        """Return the target's (loc, scale) from ``distribution_params``: (mean, std) or (min, max - min)."""
         if self.distribution == "normal":
-            if self.mean_std_estimation == "user_provided":
-                mean, std = float(col_params["mean"]), float(col_params["std"])
-            else:
-                mean, std = self._bin_params[col]["mean"], self._bin_params[col]["std"]
+            mean, std = self._given_params(col, ("mean", "std"))
             return mean, std if std > 0.0 else self.epsilon
-        min_val = float(col_params.get("min", edges[1]))
-        max_val = float(col_params.get("max", edges[-2]))
-        return min_val, max_val - min_val
+        low, high = self._given_params(col, ("min", "max"))
+        return low, high - low if high > low else self.epsilon
 
     def _expected_counts(self, loc: float, scale: float, count: int, edges: np.ndarray) -> np.ndarray:
         """Expected counts of ``count`` values of the target (loc, scale) on ``edges``."""
@@ -627,50 +566,19 @@ class RepresentativenessProcessor(MetricsProcessor):
         total_count: int,
         edges: np.ndarray,
     ) -> np.ndarray:
-        if self.mean_std_estimation == "per_batch":
-            per_batch = np.asarray(batch_metrics[f"{col}_expected"].to_numpy(zero_copy_only=False))
-            return np.asarray(np.stack(list(per_batch)).sum(axis=0), dtype=np.float64)
-        if self.mean_std_estimation == "from_all_data":
+        if self._params_given:
+            loc, scale = self._given_loc_scale(col)
+        else:
             loc, scale = self._all_data_loc_scale(col, batch_metrics)
-            return self._expected_counts(loc, scale, total_count, edges)
-        loc, scale = self._dataset_loc_scale(col, edges)
         return self._expected_counts(loc, scale, total_count, edges)
 
-    def _ks_reference_cdf(self, col: str, batch_metrics: dict[str, pa.Array], samples: np.ndarray) -> Any:
-        """Return the target CDF of the KS test.
-
-        ``per_batch``: the mixture of the per-batch curves, each batch
-        weighted by its row count. Otherwise one curve: ``distribution_params``
-        with ``user_provided``, the parameters of all the data with
-        ``from_all_data``, else the parameters of the KS samples.
-        """
+    def _ks_reference_cdf(self, col: str, batch_metrics: dict[str, pa.Array]) -> Any:
+        """Return the target CDF of the KS test: ``distribution_params`` when given, else fitted on all the data."""
         target = self._target()
-        if self.mean_std_estimation == "per_batch":
-            locs = batch_metrics[f"{col}_loc"].to_numpy()
-            scales = batch_metrics[f"{col}_scale"].to_numpy()
-            counts = batch_metrics[f"{col}_count"].to_numpy()
-            weights = counts / counts.sum()
-
-            def mixture(x: np.ndarray) -> np.ndarray:
-                return np.asarray(
-                    sum(w * target.cdf(x, loc, scale) for w, loc, scale in zip(weights, locs, scales, strict=True))
-                )
-
-            return mixture
-        if self.mean_std_estimation == "from_all_data":
-            all_loc, all_scale = self._all_data_loc_scale(col, batch_metrics)
-            return lambda x: target.cdf(x, all_loc, all_scale)
-        col_params = self.dist_params.get(col, {})
-        if self.distribution == "normal":
-            if self.mean_std_estimation == "user_provided":
-                loc, scale = float(col_params["mean"]), float(col_params["std"])
-            else:
-                loc, scale = float(np.mean(samples)), float(np.std(samples, ddof=0))
-            scale = scale if scale > 0.0 else self.epsilon
+        if self._params_given:
+            loc, scale = self._given_loc_scale(col)
         else:
-            low = float(col_params.get("min", np.min(samples)))
-            high = float(col_params.get("max", np.max(samples)))
-            loc, scale = low, high - low if high > low else self.epsilon
+            loc, scale = self._all_data_loc_scale(col, batch_metrics)
         return lambda x: target.cdf(x, loc, scale)
 
     def _compute_chi_square_metric(self, obs_counts: np.ndarray, exp_counts: np.ndarray) -> dict[str, Any]:
@@ -780,7 +688,7 @@ class RepresentativenessProcessor(MetricsProcessor):
                 "interpretation": "no_samples_available",
             }
 
-        ks = stats.kstest(ks_samples, self._ks_reference_cdf(col, batch_metrics, ks_samples))
+        ks = stats.kstest(ks_samples, self._ks_reference_cdf(col, batch_metrics))
 
         return {
             "p_value": float(ks.pvalue),
@@ -1089,21 +997,25 @@ class RepresentativenessProcessor(MetricsProcessor):
 
     @override
     def check_series_loader(self, loader: str, series: SeriesConfig) -> None:
-        """Refuse the per-batch estimations on a series loader: how Series fall into batches would change results.
+        """Require ``distribution_params`` with ``normal`` / ``uniform`` on a series loader.
+
+        Without them, the bins are cut on the first batch, which may hold a
+        single Series: the result would depend on how Series fall into batches.
 
         Args:
             loader: Name of the series loader.
             series: Its ``series`` block.
 
         Raises:
-            ValueError: With ``mean_std_estimation`` ``per_batch`` or ``from_first_batch``.
+            ValueError: With ``normal`` or ``uniform`` and no ``distribution_params``.
         """
         super().check_series_loader(loader, series)
-        if self.mean_std_estimation in ("per_batch", "from_first_batch"):
+        if self.distribution != "custom" and not self._params_given:
             raise ValueError(
-                f"[{self.name}] mean_std_estimation: {self.mean_std_estimation} on series loader '{loader}': a batch "
-                "holds whole Series, so the estimate would depend on how Series fall into batches; use "
-                "from_all_data (the default) or user_provided"
+                f"[{self.name}] distribution: {self.distribution} on series loader '{loader}' needs "
+                "distribution_params: without them the bins are cut on the first batch, which may hold a "
+                "single Series, so the result would depend on how Series fall into batches; give the "
+                "parameters of each column (mean and std, or min and max), or use distribution: custom"
             )
 
     @override
@@ -1115,7 +1027,6 @@ class RepresentativenessProcessor(MetricsProcessor):
         columns are resolved again on the next selection's first batch.
         """
         self._bin_edges = {}
-        self._bin_params = {}
         self._initialized = False
         if self.distribution == "custom" and self._reference is not None:
             self._bin_edges = self._reference_edges()
@@ -1135,16 +1046,13 @@ class RepresentativenessProcessor(MetricsProcessor):
         bin_edges_list = [stats.norm.ppf(i / bins, mean, std) for i in range(1, bins)]
         return np.array([-np.inf] + bin_edges_list + [np.inf])
 
-    def _bin_edges_uniform(self, param_min: float, param_max: float, bins: int, data: np.ndarray) -> np.ndarray:
+    def _bin_edges_uniform(self, low_edge: float, high_edge: float, bins: int) -> np.ndarray:
         """Calculate linearly spaced bin edges for a Uniform distribution, plus an outer bin at each end.
 
-        The range is determined by the minimum/maximum of both the configured
-        parameters and the actual observed data. Values of later batches
-        outside it fall into the outer bins (-inf to the first edge, last
-        edge to +inf), so every value is counted.
+        The range is ``distribution_params``' min and max when given, else the
+        first batch's min and max. Values outside it fall into the outer bins
+        (-inf to the first edge, last edge to +inf), so every value is counted.
         """
-        low_edge = min(param_min, float(np.min(data)))
-        high_edge = max(param_max, float(np.max(data)))
         # Handle degenerate case where all data is identical
         if high_edge <= low_edge:
             high_edge = low_edge + self.epsilon
