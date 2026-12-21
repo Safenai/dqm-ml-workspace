@@ -21,6 +21,9 @@ pip install "dqm-ml[job]"         # CLI + pipeline
 pip install "dqm-ml[notebooks]"   # Jupyter support
 ```
 
+Some processors download a pretrained model at first use. On a machine
+without network, see [Running without network](offline.md).
+
 ## Quick Usage
 
 ### CLI

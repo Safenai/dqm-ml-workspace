@@ -53,7 +53,8 @@ models.
   the Hugging Face Hub at its pinned commit the first time a job uses it,
   into the Hugging Face cache (`HF_HOME`, `~/.cache/huggingface` by
   default); later runs read the cache. Without network access, the first
-  run fails at the first batch.
+  run fails at the first batch: see [Running without network](../offline.md)
+  to use a pre-filled cache.
 - **The prompt.** The model was trained with a `"query: "` or
   `"passage: "` prefix; dqm-ml always adds `"query: "` before each text.
 

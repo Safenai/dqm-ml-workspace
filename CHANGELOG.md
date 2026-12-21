@@ -5,6 +5,7 @@
 ### Added
 
 * **Added:** A `{column, min, max}` entry of the `distribution` processor's `histogram.ranges` can set its own `bins` (for example `{column: width, min: 0, max: 4096, bins: 64}`), so columns of one processor no longer share one number of bins; the other `min`/`max` entries keep `histogram.bins` as their default. `bins` next to `edges` in one entry stops the job at startup, and `histogram.bins` is refused when no entry reads it (every entry gives `edges` or its own `bins`). Existing configurations are unchanged and give the same histograms.
+* **Added:** A documentation page, *Running without network*, for machines that cannot reach the internet: it lists the models DQM-ML downloads at first use (the built-in `text_tokens` tokenizers and the `text_embedding` model from the Hugging Face Hub at their pinned commits, the image Embedding weights from torchvision) and their caches (`HF_HOME`, `TORCH_HOME`), gives the commands that fill both caches on a connected machine, and runs DQM-ML from a copy with `HF_HUB_OFFLINE=1`. The configuration does not change. Nothing changes in the code.
 
 ### Changed
 

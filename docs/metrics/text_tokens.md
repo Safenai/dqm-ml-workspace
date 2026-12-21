@@ -74,7 +74,7 @@ file. The pinned commit means the file, and so the vectors, never change.
 
 When the download fails (no network, proxy), the job stops at startup,
 naming the repository and the commit. On a machine without network, use a
-path instead.
+path instead, or a pre-filled cache (see [Running without network](../offline.md)).
 
 ### Your own `tokenizer.json`
 

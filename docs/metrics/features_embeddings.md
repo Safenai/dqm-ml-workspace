@@ -68,7 +68,7 @@ Use this when you suspect domain shift operates at multiple levels — e.g. synt
 
 ### `model.arch`
 
-Controls which pre-trained network extracts features. All models are loaded with ImageNet weights.
+Controls which pre-trained network extracts features. All models are loaded with ImageNet weights, downloaded by torchvision the first time a job uses them into the PyTorch cache (`TORCH_HOME`, `~/.cache/torch` by default); without network, see [Running without network](../offline.md).
 
 | Architecture | Embedding dim | Speed | When to use |
 |-------------|---------------|-------|-------------|

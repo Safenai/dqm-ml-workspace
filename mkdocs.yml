@@ -147,6 +147,7 @@ nav:
     - Overview: dqm-ml-overview.md
   - User Guide:
     - CLI Reference: cli.md
+    - Running without network: offline.md
     - Configuration:
       - Overview: configuration/overview.md
       - Interfaces: configuration/interfaces.md
