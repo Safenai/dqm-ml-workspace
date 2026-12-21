@@ -43,11 +43,12 @@ class DataLoader(Protocol):
     A DataLoader is responsible for scanning a source (disk, DB, S3) and
     discovering available DataSelections based on its configuration.
 
-    A loader may also set ``data_columns`` (list of str) in ``get_selections``:
-    the columns its batches carry. When every loader sets it, the job checks
-    the processors' input columns at startup (a named column that none has
-    stops the job) and skips, in each selection, the processors naming a
-    column its loader lacks.
+    A loader should also set ``data_columns`` (list of str) in
+    ``get_selections``: the columns its batches carry, read from the data.
+    The job then checks the processors' input columns against its
+    selections at startup; the selections of a loader that does not set it
+    are checked on their first batch. A named column that no loader has
+    stops the job at startup when every loader sets it.
     """
 
     id_column: str | None = None  # column identifying each row (None if the loader sets none)

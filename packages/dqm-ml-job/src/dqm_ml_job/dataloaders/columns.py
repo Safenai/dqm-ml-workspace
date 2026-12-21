@@ -1,8 +1,8 @@
 """Columns a loader's batches carry, known when the loader opens its data.
 
 The job reads them at startup to stop on a processor input column that no
-loader has and no features processor produces, and before each selection to
-skip the processors naming a column its loader lacks.
+loader has and no features processor produces, and to apply
+``on_missing_column`` to a column some selections lack.
 """
 
 from typing import Any

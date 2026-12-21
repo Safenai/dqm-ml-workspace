@@ -46,25 +46,28 @@ class GapComputeConfig(_InterfaceComputeConfig):
     """``gap.compute``: seed and threads."""
 
 
-class FeaturesErrorsConfig(BaseModel):
-    """``features.errors``: the image policies and the failure rate of the features processors."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    default: _Action | None = Field(default=None, description="Action of every image policy left unset.")
-    images: ImageErrorsConfig | None = None
-    max_failure_rate: float | None = Field(
-        default=None, ge=0, le=1, description="Maximum share of failed images before the job aborts."
-    )
-
-
-class MetricsTabularErrorsConfig(BaseModel):
-    """``metrics.errors.tabular``: the missing-column policy of the metrics processors."""
+class InterfaceTabularErrorsConfig(BaseModel):
+    """``<interface>.errors.tabular``: the missing-column policy of the interface's processors."""
 
     model_config = ConfigDict(extra="forbid")
 
     on_missing_column: _Action | None = Field(
-        default=None, description="Action when an input column is not in the data."
+        default=None,
+        description="Action when a named input column is not in the data of a selection: stop the job, or "
+        "compute without it (no result when the processor cannot).",
+    )
+
+
+class FeaturesErrorsConfig(BaseModel):
+    """``features.errors``: the image policies, the missing-column policy and the failure rate."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    default: _Action | None = Field(default=None, description="Action of every policy left unset.")
+    images: ImageErrorsConfig | None = None
+    tabular: InterfaceTabularErrorsConfig | None = None
+    max_failure_rate: float | None = Field(
+        default=None, ge=0, le=1, description="Maximum share of failed images before the job aborts."
     )
 
 
@@ -74,7 +77,16 @@ class MetricsErrorsConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     default: _Action | None = Field(default=None, description="Action of the policies left unset.")
-    tabular: MetricsTabularErrorsConfig | None = None
+    tabular: InterfaceTabularErrorsConfig | None = None
+
+
+class GapErrorsConfig(BaseModel):
+    """``gap.errors``: the missing-column policy of the gap processors."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    default: _Action | None = Field(default=None, description="Action of the policies left unset.")
+    tabular: InterfaceTabularErrorsConfig | None = None
 
 
 _JOB_WIDE = "applies to the whole job"
@@ -92,11 +104,7 @@ _NOT_FEATURES: dict[str, str] = {
     "set features.errors.max_failure_rate or errors.max_failure_rate",
 }
 _UNREAD: dict[str, dict[str, str]] = {
-    "features": {
-        **_EVERY_INTERFACE,
-        "errors.tabular.on_missing_column": "features processors stop at startup on an input column in no loader's "
-        "data, and skip with a warning a column some selections lack",
-    },
+    "features": _EVERY_INTERFACE,
     "metrics": {
         **_EVERY_INTERFACE,
         **_NOT_FEATURES,
@@ -105,9 +113,6 @@ _UNREAD: dict[str, dict[str, str]] = {
     "gap": {
         **_EVERY_INTERFACE,
         **_NOT_FEATURES,
-        "errors.default": "no gap processor reads an error policy: remove it",
-        "errors.tabular.on_missing_column": "gap processors stop at startup on an input column in no loader's data, "
-        "and skip with a warning a column some selections lack",
     },
 }
 """Keys an interface block accepted without applying them, with the reason given when one is set."""
@@ -216,6 +221,7 @@ class GapInterfaceConfig(_InterfaceBase):
     """Domain-gap computation pipeline configuration."""
 
     compute: GapComputeConfig | None = Field(default=None, description=_COMPUTE_OVERRIDE)
+    errors: GapErrorsConfig | None = Field(default=None, description=_ERRORS_OVERRIDE)
 
     @model_validator(mode="before")
     @classmethod

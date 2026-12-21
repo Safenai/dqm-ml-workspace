@@ -34,17 +34,16 @@ read:
 
 | Interface | `compute` | `errors` |
 |-----------|-----------|----------|
-| `features` | `seed`, `threads`, `device`, `max_memory` | `default`, `max_failure_rate`, `images.*` |
+| `features` | `seed`, `threads`, `device`, `max_memory` | `default`, `max_failure_rate`, `images.*`, `tabular.on_missing_column` |
 | `metrics` | `seed`, `threads` | `default`, `tabular.on_missing_column` |
-| `gap` | `seed`, `threads` | — |
+| `gap` | `seed`, `threads` | `default`, `tabular.on_missing_column` |
 
 Any other key stops the job at startup with a message naming the key and
 where to set it instead: `log_level` and `progress_bar` apply to the whole
 job (root `compute`); `errors.tabular.on_file_not_found` is read by the
-loaders (root `errors`); `errors.tabular.on_missing_column` is not read
-by the `features` and `gap` processors: see
-[Columns](processors.md#22-columns) for what every processor does with a
-missing input column.
+loaders (root `errors`). See [Columns](processors.md#22-columns) for what
+`tabular.on_missing_column` does with an input column some selections
+lack.
 
 `gap` also accepts `compute.device` but ignores it, with a warning that it
 has no effect: the gap processors run on CPU only.

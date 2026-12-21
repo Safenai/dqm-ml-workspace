@@ -253,6 +253,7 @@ def test_large_dataset_settings(test_path: str, tmp_path: Path) -> None:
         }
         return {
             "compute": {**COMPUTE, **settings.get("compute", {})},
+            "errors": {"tabular": {"on_missing_column": "silent_fail"}},  # the CSV has no image column
             "dataloaders": {"loaders": [_image_loader(data, batch_size=loader_batch), csv_loader]},
             "features": {
                 "outputs": {"path": str(tmp_path / f"{name}_{{}}-{{}}.parquet"), "include": ["class_name"]},

@@ -286,16 +286,6 @@ UNREAD_INTERFACE_KEYS: dict[str, tuple[str, str, Any, str]] = {
         )
         for itf in ("features", "metrics", "gap")
     },
-    **{
-        f"{itf}_errors_on_missing_column": (
-            itf,
-            "errors.tabular.on_missing_column",
-            "silent_fail",
-            rf"{itf}\.errors\.tabular\.on_missing_column: {itf} processors stop at startup",
-        )
-        for itf in ("features", "gap")
-    },
-    "gap_errors_default": ("gap", "errors.default", "fail_fast", r"gap\.errors\.default: "),
 }
 
 

@@ -145,10 +145,10 @@ def test_missing_column_policy(
     interface_errors: dict[str, Any] | None,
     fails: bool,
 ) -> None:
-    """A metrics input column absent from a batch: an error, or a warning with ``silent_fail``.
+    """A metrics input column absent from the data: an error, or computed without it with ``silent_fail``.
 
-    The policy applies where the job cannot check the columns at startup: here a
-    loader that does not report the columns of its data, like a third-party loader.
+    Here a loader that does not report the columns of its data, like a
+    third-party loader: the job finds the missing column on the first batch.
 
     ``on_missing_column`` is ``fail_fast`` by default.
 
@@ -165,7 +165,7 @@ def test_missing_column_policy(
     config = _missing_column_job(tmp_path, errors, interface_errors)
 
     if fails:
-        with pytest.raises(KeyError, match="absent"):
+        with pytest.raises(ValueError, match=r"\[c\] input column 'absent' is not in the data of selection 'd'"):
             run(config)
     else:
         run(config)

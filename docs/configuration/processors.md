@@ -52,20 +52,31 @@ for every processor (`features`, `metrics` and `gap`):
   processor produces, stops the job, naming the processor and the column,
   with the available columns and the closest name. The `errors` policies
   do not change this: it is a mistake in the configuration;
-- a name in `input` that only some loaders have: the processor skips the
-  selections of the other loaders, with a warning naming the selection.
-  A job reading an image table and a CSV table can name the image column:
-  the CSV selections get no image features, their cells for that
-  processor in the metrics output are empty, and its gap compares no pair
-  including them;
+- a name in `input` that some selections lack follows
+  `errors.tabular.on_missing_column` (then `errors.default`, then
+  `fail_fast`; an interface `errors` block overrides the root one for its
+  processors):
+  - `fail_fast` (the default) stops the job, naming the processor, the
+    selection and the column;
+  - `silent_fail` keeps the processor on these selections, without the
+    missing column, with one warning naming the processor, the selection
+    and the column. A processor computing per column computes the columns
+    present: the missing column's cells in the metrics output are empty. A
+    processor left with no named column, or that needs all its columns (a
+    `pca` whose `encoder` expects their joint width) and cannot compute
+    without it, gives no result for that selection: no feature
+    column, empty metrics cells, no gap pair including it, and a processor
+    reading its output lacks it there in turn. The other processors carry
+    on. A job reading an image table and a CSV table can name the image
+    column with `silent_fail`: the CSV selections get no image features;
 - a pattern in `input`, or an entry of `exclude`, that matches no column
   logs a warning naming the processor and the pattern;
 - a processor left with no column at all stops the job.
 
-These checks need the loader to report the columns of its data, as the
-built-in loaders do. With a loader that does not, a missing column is
-found while reading the batches: the metrics processors then follow
-`errors.tabular.on_missing_column`.
+The job knows the columns of a loader that reports them, as the built-in
+loaders do. A selection of a loader that does not report them is checked
+on its first batch instead, with the same policy, and the patterns are
+then matched against the batches only.
 
 | Key | What it does | Where it applies |
 |---|---|---|

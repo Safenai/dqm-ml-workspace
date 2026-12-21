@@ -123,7 +123,8 @@ class TabularErrorsConfig(BaseModel):
 
     on_missing_column: Literal["silent_fail", "fail_fast"] = Field(
         default="fail_fast",
-        description="Action when a required column is missing.",
+        description="Action when a named processor input column is not in the data of a selection: stop the "
+        "job, or compute without it (no result when the processor cannot).",
     )
     on_file_not_found: Literal["silent_fail", "fail_fast"] = Field(
         default="fail_fast",

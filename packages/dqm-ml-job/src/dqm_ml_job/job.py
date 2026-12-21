@@ -26,6 +26,7 @@ import pyarrow as pa
 from tqdm import tqdm
 
 from dqm_ml_job.dataloaders import DataLoader, DataSelection
+from dqm_ml_job.missing_columns import SelectionColumns
 from dqm_ml_job.outputwriter import OutputWriter
 from dqm_ml_job.pairs import resolve_pairs
 from dqm_ml_job.threads import ThreadPools
@@ -110,6 +111,7 @@ class DatasetJob:
         self.compute_max_memory = compute_max_memory
         self.pairs = pairs
         self._loader_of_selection: dict[str, str] = {}  # selection name -> loader name, set by _discover_selections
+        self._absent_columns: dict[str, dict[str, list[str]]] = {}  # selection -> processor -> missing inputs
 
         self._resolve_output_columns()
         self._check_id_columns()
@@ -481,7 +483,7 @@ class DatasetJob:
         in the data of at least one loader or produced by a features
         processor, whatever the error policies: the job stops otherwise. A
         column present in some loaders only is checked per selection (see
-        :meth:`_selection_processors`). A pattern or an ``exclude`` entry
+        :meth:`_selection_columns`). A pattern or an ``exclude`` entry
         matching no column logs a warning; the job stops when a processor is
         left with no column to read. No check when a loader does not report
         its columns.
@@ -535,47 +537,43 @@ class DatasetJob:
                 f"{proc.exclude_columns or []}); available columns: {', '.join(known)}"
             )
 
-    def _selection_processors(self, selection_name: str, ordered_processors: list[Processor]) -> list[Processor]:
-        """Return the processors that run on a selection: those whose named input columns it has.
+    def _selection_columns(
+        self, all_selections: list[DataSelection], ordered_processors: list[Processor]
+    ) -> dict[str, SelectionColumns]:
+        """Check each selection's data against the processors' named input columns.
 
-        A processor naming a column (not a pattern) that the selection's
-        loader does not have, and that no processor kept before it produces,
-        skips the selection with a warning. All processors run when the
-        loader does not report its columns.
+        A loader reporting its columns (``data_columns``) is checked here, at
+        startup; a selection of a loader that does not report them is checked
+        on its first batch. A missing column follows ``on_missing_column``
+        (see :mod:`dqm_ml_job.missing_columns`).
 
         Args:
-            selection_name: The selection.
+            all_selections: The selections of every loader.
             ordered_processors: All processors in dependency order.
 
         Returns:
-            The processors kept, in the same order.
+            The input columns of the processors on each selection, by selection name.
+
+        Raises:
+            ValueError: Under ``fail_fast``, naming the processor, the selection and the column.
         """
-        loader_name = self._loader_of_selection.get(selection_name)
-        loader = self.dataloaders.get(loader_name) if loader_name is not None else None
-        columns: list[str] | None = getattr(loader, "data_columns", None)
-        if columns is None:
-            return ordered_processors
-        columns = list(columns)
-        kept: list[Processor] = []
-        for proc in ordered_processors:
-            missing = [col for col in proc.input_columns or [] if not has_pattern(col) and col not in columns]
-            if missing:
-                logger.warning(
-                    f"[{proc.name}] input column '{missing[0]}' is not in the data of selection "
-                    f"'{selection_name}' (loader '{loader_name}'): {proc.name} skips this selection"
-                )
-                continue
-            kept.append(proc)
-            if isinstance(proc, FeaturesProcessor):
-                columns.extend(proc.generated_features())
-                columns.extend(proc.generated_columns_in(columns))
-        return kept
+        inputs = {proc.name: proc.input_columns for proc in ordered_processors}
+        result: dict[str, SelectionColumns] = {}
+        for selection in all_selections:
+            loader_name = self._loader_of_selection.get(selection.name, "")
+            columns: list[str] | None = getattr(self.dataloaders.get(loader_name), "data_columns", None)
+            plan = SelectionColumns(selection.name, loader_name, list(columns or []), inputs)
+            if columns is not None:
+                plan.plan(ordered_processors)
+            result[selection.name] = plan
+        return result
 
     def _compute_selection_metrics(
         self,
         selection_name: str,
         batches_metrics_array: dict[str, Any],
         metrics_processors: Sequence[MetricsProcessor | GapProcessor],
+        plan: SelectionColumns | None = None,
     ) -> dict[str, Any]:
         """Compute dataset-level metrics for a single selection.
 
@@ -584,6 +582,7 @@ class DatasetJob:
             batches_metrics_array: Accumulated batch metrics, namespaced
                 per processor ({processor name: {metric: array}}).
             metrics_processors: List of processors.
+            plan: The processors' input columns on the selection (None: every processor computes).
 
         Returns:
             Dictionary of per-processor namespaced dataset metrics.
@@ -595,11 +594,18 @@ class DatasetJob:
             else metrics_processors
         )
         for metric in metrics_iter:
+            if plan is not None and not plan.runs(metric):
+                continue
             if logging.getLogger().level == logging.DEBUG:
                 logger.debug(f"Metric computation {metric.__class__.__name__} for dataselection {selection_name}")
             subtree = batches_metrics_array.get(metric.name, {})
             self._use_threads(metric)
-            dataset_metrics[metric.name] = metric.compute(batch_metrics=subtree)
+            try:
+                dataset_metrics[metric.name] = metric.compute(batch_metrics=subtree)
+            except Exception as exc:
+                if plan is None or not plan.guards(metric):
+                    raise
+                plan.drop(metric, exc, [])
             if logging.getLogger().level == logging.DEBUG:
                 logger.debug(f"Available metrics  {list(dataset_metrics.keys())}")
         return dataset_metrics
@@ -621,6 +627,7 @@ class DatasetJob:
         all_selections = self._discover_selections()
         if all_selections:
             self._check_input_columns_exist()
+        plans = self._selection_columns(all_selections, ordered_processors)
         selection_pairs = resolve_pairs(self.pairs, [selection.name for selection in all_selections])
 
         self.describe(all_selections)
@@ -642,16 +649,21 @@ class DatasetJob:
                 proc.use_id_column(self._selection_id_column)
                 proc.use_decoders(selection_decoders)
             selection.bootstrap(self.needed_input_columns)
-            processors = self._selection_processors(selection_name, ordered_processors)
-            batches_metrics_array = self._compute_batches_metrics(selection_name, selection, processors)
-
-            kept = {id(proc) for proc in processors}
-            metrics_and_gap: list[MetricsProcessor | GapProcessor] = [
-                *(proc for proc in self.metrics_processors.values() if id(proc) in kept),
-                *(proc for proc in self.gap_processors.values() if id(proc) in kept),
-            ]
-            dataset_metrics = self._compute_selection_metrics(selection_name, batches_metrics_array, metrics_and_gap)
+            plan = plans[selection_name]
+            with plan.applied(ordered_processors):
+                batches_metrics_array = self._compute_batches_metrics(
+                    selection_name, selection, ordered_processors, plan
+                )
+                metrics_and_gap: list[MetricsProcessor | GapProcessor] = [
+                    *self.metrics_processors.values(),
+                    *self.gap_processors.values(),
+                ]
+                dataset_metrics = self._compute_selection_metrics(
+                    selection_name, batches_metrics_array, metrics_and_gap, plan
+                )
+            plan.report()
             dataselection_metrics_list[selection_name] = dataset_metrics
+            self._absent_columns[selection_name] = plan.absent
 
             # Reset processor state between selections — processors like
             # RepresentativenessProcessor cache per-selection state (e.g.
@@ -788,7 +800,18 @@ class DatasetJob:
                 continue  # the processor skipped one of the selections (an input column it lacks)
             src_subtree = src_metrics[metric.name]
             tgt_subtree = tgt_metrics[metric.name]
-            delta_metrics = metric.compute_delta(src_subtree, tgt_subtree)
+            try:
+                delta_metrics = metric.compute_delta(src_subtree, tgt_subtree)
+            except Exception as exc:
+                lacking = {sel: self._absent_columns.get(sel, {}).get(metric.name) for sel in (source, target)}
+                if not any(lacking.values()):
+                    raise
+                without = ", ".join(f"'{sel}' without {cols}" for sel, cols in lacking.items() if cols)
+                logger.warning(
+                    f"[{metric.name}] cannot compare '{source}' and '{target}' ({without}): {exc}; "
+                    "no result for this pair"
+                )
+                continue
             if not delta_metrics:
                 continue
             if prefix_columns:
@@ -823,6 +846,7 @@ class DatasetJob:
         ordered_processors: list[Processor],
         metrics_processors: list[MetricsProcessor],
         gap_processors: list[GapProcessor],
+        plan: SelectionColumns | None = None,
     ) -> tuple[dict[str, Any], dict[str, Any]]:
         """Compute features and batch-level metrics for a single batch.
 
@@ -830,11 +854,15 @@ class DatasetJob:
         1. Extract data from the batch using the interface-specific method.
         2. Compute batch-level metrics only for metrics and gap processors.
 
+        A processor computing without missing input columns that fails gives
+        no result for the selection; the job carries on with the others.
+
         Args:
             batch: Input data batch.
             ordered_processors: All processors in dependency order.
             metrics_processors: List of metric processors.
             gap_processors: List of gap processors.
+            plan: The processors' input columns on the selection (None: every processor computes).
 
         Returns:
             Tuple of (batch_features, batch_metrics).  ``batch_metrics``
@@ -846,22 +874,34 @@ class DatasetJob:
 
         # Phase 1: Extract data from batch (interface-specific method)
         for proc in ordered_processors:
+            if plan is not None and not plan.runs(proc):
+                continue
             self._use_threads(proc)
-            if isinstance(proc, FeaturesProcessor):
-                batch_features.update(proc.compute_features(batch, prev_features=batch_features))
-            elif isinstance(proc, MetricsProcessor):
-                batch_features.update(proc.select_columns(batch, prev_features=batch_features))
-            elif isinstance(proc, GapProcessor):
-                batch_features.update(proc.select_features(batch, prev_features=batch_features))
+            try:
+                if isinstance(proc, FeaturesProcessor):
+                    batch_features.update(proc.compute_features(batch, prev_features=batch_features))
+                elif isinstance(proc, MetricsProcessor):
+                    batch_features.update(proc.select_columns(batch, prev_features=batch_features))
+                elif isinstance(proc, GapProcessor):
+                    batch_features.update(proc.select_features(batch, prev_features=batch_features))
+            except Exception as exc:
+                if plan is None or not plan.guards(proc):
+                    raise
+                plan.drop(proc, exc, ordered_processors)
 
         # Phase 2: Batch-level metric aggregation (only metrics and gap),
         # namespaced per processor so instances never overwrite each other.
-        for proc in metrics_processors:
+        aggregators: list[MetricsProcessor | GapProcessor] = [*metrics_processors, *gap_processors]
+        for proc in aggregators:
+            if plan is not None and not plan.runs(proc):
+                continue
             self._use_threads(proc)
-            batch_metrics[proc.name] = proc.compute_batch_metric(batch_features)
-        for proc in gap_processors:
-            self._use_threads(proc)
-            batch_metrics[proc.name] = proc.compute_batch_metric(batch_features)
+            try:
+                batch_metrics[proc.name] = proc.compute_batch_metric(batch_features)
+            except Exception as exc:
+                if plan is None or not plan.guards(proc):
+                    raise
+                plan.drop(proc, exc, ordered_processors)
 
         if logging.getLogger().level == logging.DEBUG:
             m_keys, m_features = (
@@ -1022,6 +1062,7 @@ class DatasetJob:
         selection_name: str,
         selection: DataSelection,
         ordered_processors: list[Processor],
+        plan: SelectionColumns | None = None,
     ) -> dict[str, Any]:
         """Process all batches to compute intermediate statistics and features.
 
@@ -1037,6 +1078,9 @@ class DatasetJob:
             selection_name: Name of the current data selection.
             selection: The selection iterator.
             ordered_processors: All processors in dependency order.
+            plan: The processors' input columns on the selection, checked on the
+                first batch when the loader does not report its columns (None:
+                every processor computes).
 
         Returns:
             Dictionary of per-processor concatenated statistics arrays.
@@ -1063,11 +1107,16 @@ class DatasetJob:
         )
 
         self._use_threads()
+        unchecked = plan is not None and getattr(self.dataloaders.get(plan.loader), "data_columns", None) is None
         for batch in dataloader_iter:
             logger.debug(f"[DEBUG] _compute_batches_metrics: {selection_name} batch columns = {batch.schema.names}")
+            if plan is not None and unchecked:
+                plan.columns = list(batch.schema.names)
+                plan.plan(ordered_processors)
+                unchecked = False
             metrics_list = [proc for proc in ordered_processors if isinstance(proc, MetricsProcessor)]
             gap_list = [proc for proc in ordered_processors if isinstance(proc, GapProcessor)]
-            batch_features, batch_metrics = self._process_batch(batch, ordered_processors, metrics_list, gap_list)
+            batch_features, batch_metrics = self._process_batch(batch, ordered_processors, metrics_list, gap_list, plan)
             self._use_threads()  # the next batch is read under the root value
 
             for proc_name, metrics in batch_metrics.items():
@@ -1093,6 +1142,11 @@ class DatasetJob:
             if part_index > 0:
                 feature_array_size = 0
 
+        for name in plan.dropped if plan is not None else ():
+            batch_metrics_accumulator.pop(name, None)  # no result on this selection
+            proc = self.features_processors.get(name)
+            for column in proc.generated_columns() if proc is not None else []:
+                features_accumulator.pop(column, None)
         batches_metrics_array = self._concatenate_accumulator(batch_metrics_accumulator)
         self._write_remaining_features(selection_name, features_accumulator, part_index)
 

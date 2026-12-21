@@ -179,6 +179,7 @@ errors.tabular.on_file_not_found:
 - tests/unit/job/test_loader_errors.py::test_missing_image_silent_fail
 errors.tabular.on_missing_column:
 - tests/unit/job/test_errors_config.py::test_missing_column_policy
+- tests/unit/job/test_missing_input_columns.py::test_per_column_processor_computes_the_columns_present
 features.compute.device:
 - tests/unit/job/test_device_resolution.py::test_explicit_cuda_without_gpu
 - tests/unit/job/test_device_resolution.py::test_precedence
@@ -198,6 +199,8 @@ features.errors.images.on_unsupported_format:
 - tests/unit/job/test_errors_config.py::test_unsupported_format_policy
 features.errors.max_failure_rate:
 - tests/unit/job/test_errors_config.py::test_features_default_and_failure_rate
+features.errors.tabular.on_missing_column:
+- tests/unit/job/test_missing_input_columns.py::test_interface_policy_overrides_the_root
 features.outputs.exclude:
 - tests/unit/job/test_config_round_trip.py::test_output_writer_keeps_its_settings
 features.outputs.include:
@@ -544,6 +547,10 @@ gap.compute.seed:
 - tests/unit/job/test_compute.py::test_pad_classifier_gets_the_seed
 gap.compute.threads:
 - tests/unit/job/test_threads.py::test_interface_threads_apply_on_every_batch
+gap.errors.default:
+- tests/unit/job/test_missing_input_columns.py::test_interface_policy_overrides_the_root
+gap.errors.tabular.on_missing_column:
+- tests/unit/job/test_missing_input_columns.py::test_interface_policy_overrides_the_root
 gap.outputs.pairwise:
 - tests/unit/job/test_config_round_trip.py::test_output_writer_keeps_its_settings
 - tests/unit/pipeline/test_outputs_config.py::TestPairwiseGapOutput::test_explicit_true

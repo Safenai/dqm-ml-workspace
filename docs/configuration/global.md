@@ -111,7 +111,7 @@ errors:
     on_decode_failure: silent_fail      # truncated or corrupt image, image read error (storage)
     on_transform_error: silent_fail     # failure after decoding (grayscale, resize, normalize, tensor)
   tabular:
-    on_missing_column: fail_fast
+    on_missing_column: fail_fast        # a processor input column some selections lack
     on_file_not_found: fail_fast        # missing image file or data file
 ```
 
@@ -123,7 +123,8 @@ still tolerates corrupt images.
 
 `fail_fast` stops the job on the first failure, with the sample or path
 in the message. `silent_fail` logs a warning and goes on: a failed image
-gets null features, and a loader whose data file is missing is skipped.
+gets null features, a loader whose data file is missing is skipped, and a
+processor computes without an input column a selection lacks.
 
 `max_failure_rate` is the share of failed images among the images a
 processor handled, checked after each batch. A null image (no value in
@@ -135,10 +136,9 @@ The loaders read the data files and the image files, and follow the root
 
 > An interface `errors` block overrides, for that interface only, the keys
 > it writes; the other keys keep the root values. `on_missing_column` is
-> read by the `metrics` processors only, and only with a loader that does
-> not report the columns of its data. With the built-in loaders, a column
-> named in `columns.input` of any processor (a name, not a pattern) that is
-> in no loader's data and that no features processor produces stops the
-> job at startup, `silent_fail` included; a column present in some loaders
-> only makes the processor skip, with a warning, the selections that lack
-> it (see [Columns](processors.md#22-columns)).
+> read by every processor: a column named in `columns.input` (a name, not a
+> pattern) that some selections lack stops the job with `fail_fast`, or
+> with `silent_fail` the processor computes without it on these selections,
+> or gives no result there when it cannot. A column in no loader's data
+> that no features processor produces stops the job at startup,
+> `silent_fail` included (see [Columns](processors.md#22-columns)).

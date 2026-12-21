@@ -110,6 +110,18 @@ class DataLoader(Protocol):
     def get_selections(self) -> list[DataSelection]: ...
 ```
 
+A loader should also read the column names of its data in
+`get_selections()`, from the data itself (the file schema, a header, the
+first record), not from its configuration, and keep them in
+`data_columns` (a list of str). DQM-ML then checks the processors' input
+columns against them at startup, before reading any batch: a column in no
+loader's data stops the job, and a column some selections lack follows
+`errors.tabular.on_missing_column` (see
+[Columns](https://safenai.github.io/dqm-ml-workspace/configuration/processors.html#22-columns)). When a loader
+leaves `data_columns` unset, its selections are checked on their first
+batch instead, with the same policy, and a column in no loader's data is
+only found there.
+
 `DataSelection` (`dqm_ml_job/dataloaders/proto.py`):
 
 ```python
@@ -167,8 +179,14 @@ class JsonLinesDataLoader:
         self.name = name
         self.path = config["path"]
         self.batch_size = config.get("batch_size", 10_000)
+        self.data_columns: list[str] | None = None  # set by get_selections
 
     def get_selections(self) -> list[DataSelection]:
+        # The column names of the data, read from its first record, so the processors'
+        # input columns are checked at startup.
+        with open(self.path) as f:
+            first = f.readline()
+        self.data_columns = list(json.loads(first)) if first.strip() else []
         return [JsonLinesDataSelection(self.name, self.path, self.batch_size)]
 ```
 
