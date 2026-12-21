@@ -51,8 +51,9 @@ class MetricsProcessor(Processor):
             if not has_pattern(column) and column in series.channels:
                 raise ValueError(
                     f"[{self.name}] columns.input names '{column}', a channel of series loader '{loader}': on a "
-                    "series selection a channel holds the values of a whole Sample, not one value per row. Run "
-                    "this metric on the step rows with a loader without series:, or on the Series Features"
+                    "series selection a channel holds the values of a whole Sample, not one value per row. A job "
+                    "with a series loader refuses it for every loader: run this metric on the step rows in a "
+                    "separate job, with a loader without series:, or on the Series Features"
                 )
 
     @override

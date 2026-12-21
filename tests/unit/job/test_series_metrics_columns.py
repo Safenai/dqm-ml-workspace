@@ -25,15 +25,16 @@ def data(tmp_path: Path) -> Path:
 
 
 def test_channel_named_stops_at_startup(data: Path, tmp_path: Path) -> None:
-    """A channel named in ``columns.input`` stops the job, pointing to the step rows and the Series Features."""
+    """A channel named in ``columns.input`` stops the job: a separate job on the step rows, or the Series Features."""
     metrics = [{"name": "complete", "type": "completeness", "columns": {"input": ["x", "kind"]}}]
 
     with pytest.raises(
         ValueError,
         match=re.escape(
             "[complete] columns.input names 'x', a channel of series loader 'rec': on a series selection a channel "
-            "holds the values of a whole Sample, not one value per row. Run this metric on the step rows with a "
-            "loader without series:, or on the Series Features"
+            "holds the values of a whole Sample, not one value per row. A job with a series loader refuses it for "
+            "every loader: run this metric on the step rows in a separate job, with a loader without series:, or on "
+            "the Series Features"
         ),
     ):
         run(series_job(data, tmp_path, metrics=metrics))

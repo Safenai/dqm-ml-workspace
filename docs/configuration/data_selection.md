@@ -395,10 +395,11 @@ values, like any source column; leave them out with
 **Metrics.** Metrics read the scalar columns of the Samples (attributes,
 the step, the Features computed on the Samples). A channel holds the values
 of a whole Sample, not one value per row: a channel named in
-`columns.input` of a metrics processor stops the job at startup, and a
-pattern or an empty `input` leaves the channels out, with one warning. To
-count the missing values of the steps, run Completeness on the step rows,
-with a loader without `series`. Representativeness with
+`columns.input` of a metrics processor stops the job at startup, for every
+loader of the job, and a pattern or an empty `input` leaves the channels
+out, with one warning. To count the missing values of the steps, run
+Completeness on the step rows in a separate job, with a loader without
+`series:`. Representativeness with
 `mean_std_estimation: per_batch` or `from_first_batch` stops the job on a
 series loader, since a batch holds whole Series; use the default
 `from_all_data` or `user_provided`.
@@ -414,8 +415,8 @@ series loader, since a batch holds whole Series; use the default
   exactly; floats at float precision (relative 1e-9), since steps such as
   0.1 are never exactly equal in floating point. A missing row breaks the
   regular steps, and so does an id reused for several recordings. Run
-  Completeness on the step rows for the full counts, and fill the missing
-  data before DQM-ML;
+  Completeness on the step rows for the full counts (in a separate job, see
+  Metrics above), and fill the missing data before DQM-ML;
 - a channel holds a missing value, with `missing_values: fail`: fill the
   missing data before DQM-ML, or set `missing_values: drop_sample`.
 
