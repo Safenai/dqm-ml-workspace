@@ -141,6 +141,17 @@ class Processor:
             series: The loader's ``series`` block.
         """
 
+    def check_row_loader(self, loader: str) -> None:
+        """Check the processor's settings against a loader without ``series``.
+
+        Called by DatasetJob once per loader without a ``series`` block, at
+        startup, before any row is read. Default: nothing to check (a Series
+        processor refuses such a loader).
+
+        Args:
+            loader: Name of the loader.
+        """
+
     def check_loader_batch_size(self, loader: str, batch_size: int) -> None:
         """Check the processor's settings against a loader's ``batch_size``.
 

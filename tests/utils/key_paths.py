@@ -25,6 +25,7 @@ PLACEMENT = {
         "image_features",
         "image_embedding",
         "pca",
+        "series_features",
         "text_embedding",
         "text_hashing",
         "text_tokens",

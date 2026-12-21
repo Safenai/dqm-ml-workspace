@@ -423,6 +423,39 @@ features.processors[pca].type:
 - tests/unit/job/test_column_resolution.py::test_encoders_reject_exclude
 - tests/unit/job/test_column_resolution.py::test_positional_encoders_reject_patterns
 - tests/unit/job/test_columns_rules.py::test_affix_rejected_where_ignored
+features.processors[series_features].columns.exclude:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+- tests/unit/job/test_series_features_settings.py::test_pattern_input_with_exclude_prefix_and_suffix
+features.processors[series_features].columns.input:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+- tests/unit/job/test_series_features_settings.py::test_features_selects_the_groups
+- tests/unit/job/test_series_features_settings.py::test_pattern_input_with_exclude_prefix_and_suffix
+- tests/unit/job/test_series_features_settings.py::test_whole_series_and_a_generated_angle_channel
+- tests/unit/job/test_series_features_settings.py::test_errors
+- tests/e2e/test_series.py::test_series_features_on_windows_and_whole_series
+features.processors[series_features].columns.prefix:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+- tests/unit/job/test_series_features_settings.py::test_pattern_input_with_exclude_prefix_and_suffix
+features.processors[series_features].columns.rename[].from:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+features.processors[series_features].columns.rename[].to:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+features.processors[series_features].columns.suffix:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+- tests/unit/job/test_series_features_settings.py::test_pattern_input_with_exclude_prefix_and_suffix
+features.processors[series_features].features:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+- tests/unit/job/test_series_features_settings.py::test_defaults_every_channel_and_group
+- tests/unit/job/test_series_features_settings.py::test_features_selects_the_groups
+- tests/unit/job/test_series_features_settings.py::test_read_window_of_two_without_derivatives
+- tests/unit/job/test_series_features_settings.py::test_errors
+features.processors[series_features].name:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+- tests/e2e/test_series.py::test_series_features_on_windows_and_whole_series
+features.processors[series_features].type:
+- tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+- tests/unit/job/test_series_features_settings.py::test_loader_without_series_is_refused
+- tests/e2e/test_series.py::test_series_features_on_windows_and_whole_series
 features.processors[text_embedding].columns.exclude:
 - tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
 - tests/unit/job/test_text_embedding_settings.py::test_config_errors

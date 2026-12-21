@@ -204,3 +204,23 @@ features:
 ```
 
 > See [Angle](../metrics/angle.md) for the outputs, the nulls, and how histograms and distances should read the two columns.
+
+#### Series Features
+
+On a [time Series](data_selection.md#36-time-series) loader, summarizes
+each channel of each Sample by the mean, standard deviation, min, max and
+median of its values, of its first and second derivatives, and of its
+cumulative integral: `<channel>_mean`, `<channel>_d1_max`,
+`<channel>_int_max`, and so on. Requires `dqm-ml-encoders`.
+
+```yaml
+features:
+  processors:
+    - name: flight_summary
+      type: series_features
+      features: [statistics, derivatives, integral]   # the default: every group
+      columns:
+        input: [altitude, speed]                      # the default: every channel
+```
+
+> See [Series Features](../metrics/series_features.md) for the formulas, the output names and the checks on short Samples.

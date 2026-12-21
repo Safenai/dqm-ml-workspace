@@ -118,6 +118,8 @@ class DatasetJob:
         self._loader_of_selection: dict[str, str] = {}  # selection name -> loader name, set by _discover_selections
         self._absent_columns: dict[str, dict[str, list[str]]] = {}  # selection -> processor -> missing inputs
 
+        # First: a Series processor learns the channels of each loader here, before naming its outputs.
+        self._check_series_loaders()
         self._resolve_output_columns()
         self._check_id_columns()
         self._analyze_processor_columns()
@@ -132,7 +134,6 @@ class DatasetJob:
         default = ComputeConfig().model_copy(update={"seed": seed, "device": compute_device, "threads": threads})
         self._inject_per_interface_compute(compute_by_interface or {}, default)
         self._check_loader_batch_sizes()
-        self._check_series_loaders()
         uses_threads = threads is not None or any(c.threads for c in (compute_by_interface or {}).values())
         self._pools = ThreadPools() if uses_threads else None
 
@@ -316,11 +317,17 @@ class DatasetJob:
                 proc.check_loader_batch_size(loader_name, size)
 
     def _check_series_loaders(self) -> None:
-        """Refuse the reserved ``series`` name, and let every processor check its settings against each series loader.
+        """Let every processor check its settings against each loader, with or without ``series``.
+
+        Also refuses the reserved ``series`` name in a job with a series loader.
 
         Raises:
             ValueError: If a processor is named ``series`` in a job with a series loader.
         """
+        for loader_name in self.dataloaders:
+            if loader_name not in self.series:
+                for proc in self.all_processors.values():
+                    proc.check_row_loader(loader_name)
         if not self.series:
             return
         if SERIES_METRICS in self.all_processors:

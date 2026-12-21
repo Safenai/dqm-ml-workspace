@@ -10,11 +10,19 @@ sine and the cosine of an angle channel, for example).
 
 from collections.abc import Mapping, Sequence
 from itertools import pairwise
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import pyarrow as pa
 import pyarrow.compute as pc
+
+if TYPE_CHECKING:
+    from dqm_ml_core.models.dataloaders import SeriesConfig
+
+
+def step_column(series: "SeriesConfig") -> str:
+    """Name of the column giving the constant step of each Sample (float64, in seconds for timestamps)."""
+    return f"{series.timestep_column}_step"
 
 
 def _column(

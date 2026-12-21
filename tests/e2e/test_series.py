@@ -1,0 +1,108 @@
+"""End-to-end test of time Series: a YAML job reads Series, writes Series Features and measures them.
+
+A small generated recording: three splits of a few Series of 50 to 300
+steps, every 0.5 s, with three channels: a speed, an altitude and a heading
+in degrees. One loader reads Windows of 32 steps, another the whole Series;
+``angle`` writes the sine and the cosine of the heading, ``series_features``
+summarizes every channel (the sine and the cosine included), and
+Completeness reads Series Features.
+"""
+
+from pathlib import Path
+
+from dqm_ml_job.cli import execute
+import numpy as np
+import pyarrow as pa
+import pyarrow.parquet as pq
+from tests.utils.seeds import get_test_seed
+import yaml
+
+SPLITS = ("train", "val", "test")
+SERIES_PER_SPLIT = 4
+WINDOW = 32
+STEP = 0.5
+
+
+def _recording(path: Path) -> dict[str, list[int]]:
+    """Write the step rows, Series after Series; return the lengths of the Series of each split."""
+    rng = np.random.default_rng(get_test_seed())
+    columns: dict[str, list] = {"trip": [], "t": [], "split": [], "speed": [], "altitude": [], "heading": []}
+    lengths: dict[str, list[int]] = {split: [] for split in SPLITS}
+    for split in SPLITS:
+        for index in range(SERIES_PER_SPLIT):
+            length = int(rng.integers(50, 301))
+            lengths[split].append(length)
+            columns["trip"] += [f"{split}-{index}"] * length
+            columns["t"] += list(np.arange(length) * STEP)
+            columns["split"] += [split] * length
+            columns["speed"] += list(10.0 + np.cumsum(rng.normal(0.0, 0.2, length)))
+            columns["altitude"] += list(100.0 + 5.0 * np.sin(np.arange(length) / 20.0))
+            columns["heading"] += list(np.mod(350.0 + np.cumsum(rng.normal(0.0, 2.0, length)), 360.0))
+    pq.write_table(pa.table(columns), path)
+    return lengths
+
+
+def _loader(name: str, data: Path, sample: str) -> dict:
+    return {
+        "name": name,
+        "type": "parquet",
+        "path": str(data),
+        "split": {"by": "split", "values": list(SPLITS)},
+        "series": {
+            "series_id_column": "trip",
+            "timestep_column": "t",
+            "channels": ["speed", "altitude", "heading"],
+            "read_window": WINDOW,
+            "sample": sample,
+        },
+    }
+
+
+def test_series_features_on_windows_and_whole_series(tmp_path: Path) -> None:
+    """One Features row per Sample with its Series id; Series Features computed; counts in the metrics output."""
+    data = tmp_path / "recording.parquet"
+    lengths = _recording(data)
+    measured = ["speed_mean", "altitude_d1_max", "heading_sin_int_max", "heading_cos_std"]
+    config = {
+        "compute": {"progress_bar": False, "seed": 42},
+        "dataloaders": {"loaders": [_loader("windows", data, "window"), _loader("trips", data, "series")]},
+        "features": {
+            "outputs": {"path": str(tmp_path / "features_{}-{}.parquet"), "exclude": ["speed", "altitude", "heading"]},
+            "processors": [
+                {"name": "heading_angle", "type": "angle", "columns": {"input": ["heading"]}, "unit": "degrees"},
+                {
+                    "name": "summary",
+                    "type": "series_features",
+                    "columns": {"input": ["speed", "altitude", "heading_sin", "heading_cos"]},
+                },
+            ],
+        },
+        "metrics": {
+            "outputs": {"path": str(tmp_path / "metrics.parquet")},
+            "processors": [{"name": "complete", "type": "completeness", "columns": {"input": measured}}],
+        },
+    }
+    config_path = tmp_path / "series.yaml"
+    config_path.write_text(yaml.safe_dump(config, sort_keys=False))
+
+    execute(["-p", str(config_path)])
+
+    metrics = pq.read_table(tmp_path / "metrics.parquet").to_pylist()
+    by_selection = {row["selection"]: row for row in metrics}
+    for split in SPLITS:
+        windows = pa.concat_tables(
+            [pq.read_table(p) for p in sorted(tmp_path.glob(f"features_windows_{split}-*.parquet"))]
+        )
+        expected = [f"{split}-{index}" for index, n in enumerate(lengths[split]) for _ in range(n // WINDOW)]
+        assert windows.column("trip").to_pylist() == expected
+        np.testing.assert_allclose(windows.column("t_step").to_numpy(), STEP)
+        assert windows.column("heading_sin_max").to_numpy().max() <= 1.0
+        assert by_selection[f"windows_{split}"]["series_samples"] == len(expected)
+
+        trips = pa.concat_tables([pq.read_table(p) for p in sorted(tmp_path.glob(f"features_trips_{split}-*.parquet"))])
+        assert trips.column("trip").to_pylist() == [f"{split}-{index}" for index in range(SERIES_PER_SPLIT)]
+        assert trips.column("t_length").to_pylist() == lengths[split]
+        assert by_selection[f"trips_{split}"]["series_samples"] == SERIES_PER_SPLIT
+        for name in ("windows", "trips"):
+            for column in measured:
+                assert by_selection[f"{name}_{split}"][f"completeness_{column}"] == 1.0

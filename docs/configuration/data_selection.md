@@ -393,7 +393,8 @@ values, like any source column; leave them out with
 `features.outputs.exclude` when only the Features are needed.
 
 **Metrics.** Metrics read the scalar columns of the Samples (attributes,
-the step, the Features computed on the Samples). A channel holds the values
+the step, the Features computed on the Samples, such as the
+[Series Features](../metrics/series_features.md)). A channel holds the values
 of a whole Sample, not one value per row: a channel named in
 `columns.input` of a metrics processor stops the job at startup, for every
 loader of the job, and a pattern or an empty `input` leaves the channels

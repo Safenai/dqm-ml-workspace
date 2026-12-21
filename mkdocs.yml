@@ -177,6 +177,7 @@ nav:
       - Text Hashing : metrics/text_hashing.md
       - Text Embedding : metrics/text_embedding.md
     - Angle : metrics/angle.md
+    - Series Features : metrics/series_features.md
   - Tutorials and Examples:
     - Fictive Scenario:
       - Overview: examples/overview.md

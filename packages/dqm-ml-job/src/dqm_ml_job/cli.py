@@ -103,7 +103,7 @@ def execute(arg_list: list[str] | None = None) -> None:
 
 ENCODERS_INSTALL_HINT = 'install dqm-ml-encoders (pip install "dqm-ml[encoders]")'
 
-ENCODER_TYPES = ("angle", "pca", "text_hashing", "text_tokens", "tsne")
+ENCODER_TYPES = ("angle", "pca", "series_features", "text_hashing", "text_tokens", "tsne")
 """Features processor types provided by dqm-ml-encoders, for the install hint."""
 
 DEPRECATED_TYPES = {"features_embeddings": "image_embedding"}

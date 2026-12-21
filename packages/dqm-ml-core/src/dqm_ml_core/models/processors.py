@@ -56,7 +56,8 @@ class _ProcessorBase(BaseModel):
         for affix in ("prefix", "suffix"):
             if getattr(self.columns, affix):
                 raise ValueError(
-                    f"[{self.name}] columns.{affix} is only applied by image_features, image_embedding and angle; "
+                    f"[{self.name}] columns.{affix} is only applied by image_features, image_embedding, angle and "
+                    f"series_features; "
                     f"'{self.type}' does not name its outputs after its input columns: remove it"
                 )
         return self
@@ -1526,6 +1527,41 @@ class AngleConfig(_ProcessorBase):
         return self
 
 
+SeriesFeatureGroup = Literal["statistics", "derivatives", "integral"]
+"""A group of Series Features."""
+
+SERIES_FEATURE_GROUPS: tuple[SeriesFeatureGroup, ...] = ("statistics", "derivatives", "integral")
+"""The groups of Series Features, in the order of their output columns."""
+
+
+class SeriesFeaturesConfig(_ProcessorBase):
+    """Configuration of the ``series_features`` processor (features).
+
+    Summarizes each channel of each Sample of a time Series loader by five
+    statistics (mean, std, min, max, median) of its values, of its first and
+    second derivatives and of its cumulative integral, as float64 columns
+    ``<channel>_<stat>``, ``<channel>_d1_<stat>``, ``<channel>_d2_<stat>``
+    and ``<channel>_int_<stat>`` (with ``columns.prefix`` / ``suffix``).
+
+    Attributes:
+        type: Processor type discriminator ("series_features").
+        columns: The channels to read (names or patterns); empty or unset:
+            every channel of the selection.
+        features: The groups of Features to compute.
+    """
+
+    type: Literal["series_features"] = "series_features"
+    names_outputs_after_inputs: ClassVar[bool] = True
+
+    features: list[SeriesFeatureGroup] = Field(
+        default=list(SERIES_FEATURE_GROUPS),
+        min_length=1,
+        description="Groups of Features to compute per channel and Sample: statistics (mean, std, min, max, median "
+        "of the values), derivatives (the same of the first and second derivatives), integral (the same of the "
+        "cumulative integral).",
+    )
+
+
 ProcessorConfig = Annotated[
     ImageFeaturesProcessorConfig
     | FeaturesEmbeddingsProcessorConfig
@@ -1539,6 +1575,7 @@ ProcessorConfig = Annotated[
     | TextEmbeddingConfig
     | TsneEncoderConfig
     | AngleConfig
+    | SeriesFeaturesConfig
     | DomainGapProcessorConfig,
     Field(discriminator="type"),
 ]

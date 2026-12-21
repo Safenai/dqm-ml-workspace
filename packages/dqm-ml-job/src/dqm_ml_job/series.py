@@ -13,7 +13,7 @@ import logging
 from typing import Any
 
 from dqm_ml_core.models.dataloaders import SeriesConfig
-from dqm_ml_core.utils.series import series_slices
+from dqm_ml_core.utils.series import series_slices, step_column
 import numpy as np
 import pyarrow as pa
 import pyarrow.compute as pc
@@ -25,11 +25,6 @@ SERIES_METRICS = "series"
 
 _SECONDS = {"s": 1.0, "ms": 1e3, "us": 1e6, "ns": 1e9}
 _FLOAT_STEP_RTOL = 1e-9  # float precision of the timestep values, not a tolerance on the data
-
-
-def step_column(series: SeriesConfig) -> str:
-    """Name of the column giving the constant step of each Sample."""
-    return f"{series.timestep_column}_step"
 
 
 def length_column(series: SeriesConfig) -> str:
