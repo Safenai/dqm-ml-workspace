@@ -1,5 +1,67 @@
 # Release Notes
 
+## v2.1.1
+
+DQM-ML reads time Series, and the metrics follow better practices: results
+no longer depend on how rows fall into batches, image features and gap
+scores match their documentation, and every processor checks its input
+columns the same way.
+
+### Highlights
+
+- Time Series: a loader with a `series` block reads its rows as the steps
+  of Series and gives one Sample per Window or per whole Series.
+  `series_features` (statistics, derivatives, integral), `fourier` (Fourier
+  magnitudes) and `pca` on the channels turn Samples into features and
+  embeddings for the metrics and the domain gap; `angle` writes the sine
+  and cosine of angle columns.
+- Representativeness estimates the target's parameters from all the data,
+  or takes them from `distribution_params`; `distribution: custom` runs a
+  two-sample chi-square, so the reference is read as a sample.
+- `image_features`: entropy in bits, gray levels scaled by 255 for every
+  image, blur without a dark frame at the border. `wasserstein_1d` counts
+  the values outside its range in the edge bins.
+- One rule for the input columns of every processor, checked at startup;
+  the root `storage` is the default of every loader, as documented.
+- `text_tokens` gains `log1p`, `binary` and `tfidf` modes and a `norm`;
+  a `distribution` range can set its own `bins`; a loader can set
+  `id_column: false`.
+
+### Documentation
+
+- New pages: *Running without network*, *Angle*, the time Series concepts
+  and a Series section of the PCA page; a new example measures the gap
+  between two sets of Series.
+- One term per notion across the documentation, the schema and the
+  messages; every configuration example is valid and sets `id_column`.
+
+### Notes for Users
+
+This release has breaking changes against 2.1.0:
+
+- `representativeness` no longer has `mean_std_estimation`: a
+  configuration that sets it stops at startup with what to write instead.
+  The parameters come from `distribution_params` when given, else from all
+  the data. Results of the former `from_first_batch` default cannot be
+  reproduced.
+- `features_embeddings` is renamed `image_embedding`: the former name still
+  runs, with a warning, and will be removed in the next release. The plugin
+  registry lists `image_embedding` only.
+- A loader without `id_column` logs a warning: `id_column` will be required
+  in the next release; set it, or `id_column: false` to run without
+  traceability.
+- A `metrics` input column missing from the data now stops the job at
+  startup, and a column that only some loaders have stops it under the
+  default `fail_fast` (set `errors.tabular.on_missing_column: silent_fail`
+  to keep it running). A configuration with an S3 root `storage` now reads
+  its loaders without their own `storage` from S3.
+- Some results change: `representativeness` with `normal` / `uniform`
+  (chi-square, GRTE, KS) and with `custom` (chi-square), `image_features`
+  (entropy and blur in every case, luminosity and contrast with the
+  default `normalize: true`) and `wasserstein_1d` when values fall outside its range.
+  Recompute stored values and thresholds; see the
+  [Changelog](CHANGELOG.md).
+
 ## v2.1.0
 
 Encoders turn tabular columns and texts into embeddings, the domain gap
