@@ -1184,6 +1184,56 @@ TEXT_TOKENS_BUILTINS = ("bert-base-uncased", "bert-base-multilingual-cased", "ca
 _ONE_TEXT_COLUMN = "Exactly one text input column."
 
 
+TEXT_TOKENS_NORMS = {"frequency": "none", "sqrt_frequency": "none", "counts": "none", "binary": "none"}
+"""Default ``norm`` of the ``text_tokens`` modes not listed: ``l2`` (``log1p``, ``tfidf``)."""
+
+
+class DocumentFrequenciesConfig(BaseModel):
+    """Reference counts of the ``text_tokens`` ``tfidf`` mode (``document_frequencies:``).
+
+    Counted by the user on reference texts with the same tokenizer: the
+    number of reference texts and, per token id, the number of reference
+    texts containing that token. Given inline (``texts`` and ``tokens``) or
+    as the path of a JSON file holding ``{"texts": N, "tokens": {"<id>": df}}``.
+    A token id left out has df 0.
+
+    Attributes:
+        path: JSON file holding ``texts`` and ``tokens``.
+        texts: Number of reference texts (N > 0).
+        tokens: Token id to number of reference texts containing it (0 <= df <= N).
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    path: str | None = Field(
+        default=None, min_length=1, description='JSON file holding {"texts": N, "tokens": {"<id>": df}}.'
+    )
+    texts: int | None = Field(default=None, gt=0, description="Number of reference texts (N).")
+    tokens: dict[int, int] | None = Field(
+        default=None, description="Token id to the number of reference texts containing it (df); absent: 0."
+    )
+
+    @model_validator(mode="after")
+    def _path_or_inline(self) -> "DocumentFrequenciesConfig":
+        """Either a file, or ``texts`` with ``tokens``; each df in [0, N], each id >= 0."""
+        if self.path is not None:
+            if self.texts is not None or self.tokens is not None:
+                raise ValueError("document_frequencies takes either path, or texts and tokens, not both")
+            return self
+        if self.texts is None or self.tokens is None:
+            raise ValueError("document_frequencies needs path, or both texts and tokens")
+        negative = sorted(i for i in self.tokens if i < 0)
+        if negative:
+            raise ValueError(f"document_frequencies token ids must be >= 0, got {negative[:5]}")
+        outside = sorted(i for i, df in self.tokens.items() if not 0 <= df <= self.texts)
+        if outside:
+            raise ValueError(
+                f"document_frequencies of token ids {outside[:5]} are outside [0, texts = {self.texts}]: a token "
+                "cannot be in more reference texts than there are"
+            )
+        return self
+
+
 class TextTokensConfig(_EncoderBase):
     """Configuration of the ``text_tokens`` encoder (features).
 
@@ -1196,12 +1246,17 @@ class TextTokensConfig(_EncoderBase):
         columns: Exactly one text input column.
         tokenizer: A built-in tokenizer name, or the path of a ``tokenizer.json`` file.
         mode: Weighting of the per-text token counts.
+        norm: Normalization of each weighted vector; absent: ``l2`` for
+            ``log1p`` and ``tfidf``, ``none`` for the other modes.
+        tf: Count transform inside ``tfidf`` (``tfidf`` only).
+        document_frequencies: Reference counts giving the idf (``tfidf`` only, required).
     """
 
     removed_keys: ClassVar[dict[str, str]] = {
         "embedding": "set mode at the top level; the vector covers the whole vocabulary, and the output column "
         "is the processor's name",
-        "fit": "text_tokens counts over the tokenizer's whole vocabulary; no fit is read",
+        "fit": "text_tokens counts over the tokenizer's whole vocabulary; no fit is read (tfidf takes its reference "
+        "counts under document_frequencies)",
         "max_vocab": "the vector covers the tokenizer's whole vocabulary",
         "diagnostics": "the encoder writes only the token vector",
     }
@@ -1213,9 +1268,23 @@ class TextTokensConfig(_EncoderBase):
         description="A built-in tokenizer (" + ", ".join(TEXT_TOKENS_BUILTINS) + "), downloaded at a pinned commit "
         "on first use, or the path of a Hugging Face tokenizer.json file.",
     )
-    mode: Literal["frequency", "sqrt_frequency", "counts"] = Field(
+    mode: Literal["frequency", "sqrt_frequency", "counts", "log1p", "binary", "tfidf"] = Field(
         default="frequency",
-        description="frequency: share of each token in the text; sqrt_frequency: its square root; counts: raw.",
+        description="frequency: share of each token in the text; sqrt_frequency: its square root; counts: raw; "
+        "log1p: ln(1 + count); binary: 1 if the token is present; tfidf: tf x idf from document_frequencies.",
+    )
+    norm: Literal["none", "l1", "l2"] | None = Field(
+        default=None,
+        description="Normalization of each weighted vector, applied after the weighting. "
+        "Absent: l2 for log1p and tfidf, none for the other modes.",
+    )
+    tf: Literal["counts", "log1p", "binary"] | None = Field(
+        default=None, description="tfidf only: the count transform multiplied by idf. Absent: counts."
+    )
+    document_frequencies: DocumentFrequenciesConfig | None = Field(
+        default=None,
+        description="tfidf only (required): the number of reference texts and, per token id, the number of "
+        "reference texts containing it, counted with the same tokenizer.",
     )
 
     @model_validator(mode="after")
@@ -1223,6 +1292,31 @@ class TextTokensConfig(_EncoderBase):
         """One text input column."""
         _one_text_column("text_tokens encoder", list(self.columns.input))
         return self
+
+    @model_validator(mode="after")
+    def _tfidf_keys(self) -> "TextTokensConfig":
+        """``tf`` and ``document_frequencies`` with ``mode: tfidf`` only; tfidf needs the reference counts."""
+        if self.mode == "tfidf":
+            if self.document_frequencies is None:
+                raise ValueError(
+                    f"[{self.name}] mode tfidf needs document_frequencies: the number of reference texts and, "
+                    "per token id, the number of reference texts containing it"
+                )
+            return self
+        for key in ("tf", "document_frequencies"):
+            if getattr(self, key) is not None:
+                raise ValueError(f"[{self.name}] {key} applies to mode tfidf only, not to mode {self.mode}")
+        return self
+
+    @property
+    def resolved_norm(self) -> str:
+        """The norm applied: the one set, or the mode's default."""
+        return self.norm or TEXT_TOKENS_NORMS.get(self.mode, "l2")
+
+    @property
+    def resolved_tf(self) -> str:
+        """The tf transform of ``tfidf``: the one set, or ``counts``."""
+        return self.tf or "counts"
 
 
 class TextHashingConfig(_EncoderBase):

@@ -59,14 +59,14 @@ features:
 
 An encoder turns its input columns into one vector column, **named after
 the processor** (`name`); it rejects `columns.exclude`, `prefix` and
-`suffix`. dqm-ml fits nothing: the parameters, map, tokenizer or model are
-given in the configuration.
+`suffix`. dqm-ml fits nothing: the parameters, map, tokenizer, reference
+counts or model are given in the configuration.
 
 | Type | Input | Keys | Output width | Package |
 |------|-------|------|--------------|---------|
 | `pca` | Columns or one vector column, by name, in the order of the parameters | `encoder` (`mean`, `components`, `scale`, `whiten`, `explained_variance`) | The number of components | `dqm-ml-encoders` |
 | `tsne` | Columns or one vector column, by name, in the map's order | `encoder.path`, `transform` | The map's (2 or 3) | `dqm-ml-encoders` |
-| `text_tokens` | One text column | `tokenizer`, `mode` | The tokenizer's vocabulary | `dqm-ml-encoders` |
+| `text_tokens` | One text column | `tokenizer`, `mode`, `norm`, `tf`, `document_frequencies` | The tokenizer's vocabulary | `dqm-ml-encoders` |
 | `text_hashing` | One text column | `n_features`, `analyzer`, `ngram_range`, `norm`, `alternate_sign`, `lowercase`, `binary` | `n_features` | `dqm-ml-encoders` |
 | `text_embedding` | One text column | `model` | The model's (384) | `dqm-ml-pytorch` |
 
@@ -110,10 +110,16 @@ features:
       columns:
         input: [report_text]              # exactly one string column
       tokenizer: bert-base-uncased        # or vocab/my-tokenizer/tokenizer.json
-      mode: frequency                     # frequency | sqrt_frequency | counts
+      mode: frequency                     # frequency | sqrt_frequency | counts | log1p | binary | tfidf
+      norm: none                          # none | l1 | l2, after the weighting; default l2 for log1p and tfidf
 ```
 
-> See [Text Tokens Encoder](../metrics/text_tokens.md) for what token vectors measure, the built-in tokenizers, the modes and the memory one batch takes.
+`mode: tfidf` weights each token by its rarity in reference texts you count
+yourself with the same tokenizer (`document_frequencies`, inline or a JSON
+file); `tf` sets the count it multiplies (`counts`, `log1p` or `binary`).
+Both keys apply to `tfidf` only.
+
+> See [Text Tokens Encoder](../metrics/text_tokens.md) for what token vectors measure, the built-in tokenizers, the modes and norms, the reference counts of `tfidf` and the memory one batch takes.
 
 #### Text Hashing Encoder
 

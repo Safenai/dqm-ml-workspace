@@ -851,6 +851,58 @@
         "name"
       ]
     },
+    "DocumentFrequenciesConfig": {
+      "title": "DocumentFrequenciesConfig",
+      "description": "Reference counts of the ``text_tokens`` ``tfidf`` mode (``document_frequencies:``). Counted by the user on reference texts with the same tokenizer: the number of reference texts and, per token id, the number of reference texts containing that token. Given inline (``texts`` and ``tokens``) or as the path of a JSON file holding ``{\"texts\": N, \"tokens\": {\"<id>\": df}}``. A token id left out has df 0. Attributes: path: JSON file holding ``texts`` and ``tokens``. texts: Number of reference texts (N > 0). tokens: Token id to number of reference texts containing it (0 <= df <= N).",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "title": "Path",
+          "description": "JSON file holding {\"texts\": N, \"tokens\": {\"<id>\": df}}.",
+          "default": null,
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "texts": {
+          "title": "Texts",
+          "description": "Number of reference texts (N).",
+          "default": null,
+          "anyOf": [
+            {
+              "type": "integer",
+              "exclusiveMinimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "tokens": {
+          "title": "Tokens",
+          "description": "Token id to the number of reference texts containing it (df); absent: 0.",
+          "default": null,
+          "anyOf": [
+            {
+              "type": "object",
+              "additionalProperties": {
+                "type": "integer"
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
     "DomainGapProcessorConfig": {
       "title": "DomainGapProcessorConfig",
       "description": "Configuration for domain-gap (distribution shift) measurement. Measures distribution shift between selections from embeddings \u2014 numerical vectors produced by a features processor (e.g. ``features_embeddings``) or read from the data \u2014 using a configured distance metric. Attributes: type: Processor type discriminator (\"domain_gap\"). columns: Column input configuration (required). distance: Distance metric configuration. summary: Embedding summary configuration.",
@@ -3147,7 +3199,7 @@
     },
     "TextTokensConfig": {
       "title": "TextTokensConfig",
-      "description": "Configuration of the ``text_tokens`` encoder (features). Turns each text of one string column into weighted token counts over the whole vocabulary of a Hugging Face tokenizer: one dimension per token id. The output column is the processor's name. Attributes: type: Processor type discriminator (\"text_tokens\"). columns: Exactly one text input column. tokenizer: A built-in tokenizer name, or the path of a ``tokenizer.json`` file. mode: Weighting of the per-text token counts.",
+      "description": "Configuration of the ``text_tokens`` encoder (features). Turns each text of one string column into weighted token counts over the whole vocabulary of a Hugging Face tokenizer: one dimension per token id. The output column is the processor's name. Attributes: type: Processor type discriminator (\"text_tokens\"). columns: Exactly one text input column. tokenizer: A built-in tokenizer name, or the path of a ``tokenizer.json`` file. mode: Weighting of the per-text token counts. norm: Normalization of each weighted vector; absent: ``l2`` for ``log1p`` and ``tfidf``, ``none`` for the other modes. tf: Count transform inside ``tfidf`` (``tfidf`` only). document_frequencies: Reference counts giving the idf (``tfidf`` only, required).",
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -3161,14 +3213,29 @@
           "description": "Exactly one text input column.",
           "$ref": "#/$defs/ColumnsConfig"
         },
+        "document_frequencies": {
+          "description": "tfidf only (required): the number of reference texts and, per token id, the number of reference texts containing it, counted with the same tokenizer.",
+          "default": null,
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DocumentFrequenciesConfig"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "mode": {
           "title": "Mode",
-          "description": "frequency: share of each token in the text; sqrt_frequency: its square root; counts: raw.",
+          "description": "frequency: share of each token in the text; sqrt_frequency: its square root; counts: raw; log1p: ln(1 + count); binary: 1 if the token is present; tfidf: tf x idf from document_frequencies.",
           "type": "string",
           "enum": [
             "frequency",
             "sqrt_frequency",
-            "counts"
+            "counts",
+            "log1p",
+            "binary",
+            "tfidf"
           ],
           "default": "frequency"
         },
@@ -3176,6 +3243,42 @@
           "title": "Name",
           "description": "Unique processor name.",
           "type": "string"
+        },
+        "norm": {
+          "title": "Norm",
+          "description": "Normalization of each weighted vector, applied after the weighting. Absent: l2 for log1p and tfidf, none for the other modes.",
+          "default": null,
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "none",
+                "l1",
+                "l2"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "tf": {
+          "title": "Tf",
+          "description": "tfidf only: the count transform multiplied by idf. Absent: counts.",
+          "default": null,
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "counts",
+                "log1p",
+                "binary"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "tokenizer": {
           "title": "Tokenizer",

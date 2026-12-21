@@ -36,7 +36,7 @@ features:
       columns:
         input: [report_text]
       tokenizer: bert-base-uncased                  # a built-in name, or the path of a tokenizer.json
-      mode: frequency                               # frequency | sqrt_frequency | counts
+      mode: frequency                               # frequency | sqrt_frequency | counts | log1p | binary | tfidf
 
 gap:
   outputs:

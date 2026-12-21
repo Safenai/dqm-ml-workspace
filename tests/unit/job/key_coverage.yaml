@@ -454,6 +454,15 @@ features.processors[text_tokens].columns.rename[].to:
 - tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
 features.processors[text_tokens].columns.suffix:
 - tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
+features.processors[text_tokens].document_frequencies.path:
+- tests/unit/job/test_text_tokens_settings.py::test_tfidf_tf_and_document_frequencies
+- tests/unit/job/test_text_tokens_settings.py::test_errors
+features.processors[text_tokens].document_frequencies.texts:
+- tests/unit/job/test_text_tokens_settings.py::test_tfidf_tf_and_document_frequencies
+- tests/unit/job/test_text_tokens_settings.py::test_errors
+features.processors[text_tokens].document_frequencies.tokens:
+- tests/unit/job/test_text_tokens_settings.py::test_tfidf_tf_and_document_frequencies
+- tests/unit/job/test_text_tokens_settings.py::test_errors
 features.processors[text_tokens].mode:
 - tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
 - tests/unit/job/test_text_tokens_settings.py::test_mode_changes_the_vectors
@@ -462,6 +471,11 @@ features.processors[text_tokens].name:
 - tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
 - tests/unit/job/test_column_resolution.py::test_encoders_reject_exclude
 - tests/e2e/test_text_encoders.py::test_text_tokens_then_gap
+features.processors[text_tokens].norm:
+- tests/unit/job/test_text_tokens_settings.py::test_norm_and_its_default_per_mode
+features.processors[text_tokens].tf:
+- tests/unit/job/test_text_tokens_settings.py::test_tfidf_tf_and_document_frequencies
+- tests/unit/job/test_text_tokens_settings.py::test_errors
 features.processors[text_tokens].tokenizer:
 - tests/unit/job/test_config_round_trip.py::test_processor_keeps_its_settings
 - tests/unit/job/test_text_tokens_settings.py::test_errors

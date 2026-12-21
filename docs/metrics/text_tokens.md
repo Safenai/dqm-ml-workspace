@@ -1,10 +1,11 @@
 # Text Tokens Encoder
 
-The `text_tokens` encoder turns each text of a column into a vector of token
-frequencies over the **whole vocabulary** of a Hugging Face tokenizer. The
-vectors can feed a [Domain Gap](domain_gap.md) processor, which then
-compares the **vocabulary** of two text selections. It runs in one job: no
-earlier run and no reference file.
+The `text_tokens` encoder turns each text of a column into a vector of
+weighted token counts over the **whole vocabulary** of a Hugging Face
+tokenizer. The vectors can feed a [Domain Gap](domain_gap.md) processor,
+which then compares the **vocabulary** of two text selections. It runs in
+one job: no earlier run. Only `mode: tfidf` reads reference counts, which
+you compute once (see [Reference counts of `tfidf`](#reference-counts-of-tfidf)).
 
 ## Read this first: lexical, not semantic
 
@@ -21,7 +22,8 @@ everything else:
   `##bly`). A new word shows up as unusual pieces rather than as an unknown
   token.
 - **Frequent tokens dominate.** Punctuation and stopwords carry most of the
-  counts. Topical words are rarer and weigh less in a distance.
+  counts. Topical words are rarer and weigh less in a distance, unless
+  `tfidf` weights them up.
 
 Token counts are a cheap and readable signal: they show *that* the
 vocabulary moved. They do not replace a semantic comparison.
@@ -42,7 +44,7 @@ features:
       columns:
         input: [report_text]                # exactly one string column, written by name
       tokenizer: bert-base-uncased          # a built-in name, or the path of a tokenizer.json
-      mode: frequency                       # frequency | sqrt_frequency | counts
+      mode: frequency                       # frequency | sqrt_frequency | counts | log1p | binary | tfidf
 gap:
   processors:
     - name: text_gap
@@ -56,6 +58,11 @@ gap:
 | `columns.input` | list[string] | — (required) | Exactly one string column, written by name (no pattern, no `exclude`) |
 | `tokenizer` | string | — (required) | A built-in tokenizer name (below), or the local path of a `tokenizer.json` |
 | `mode` | string | `frequency` | Weighting of the counts (below) |
+| `norm` | string | `l2` for `log1p` and `tfidf`, `none` otherwise | `none`, `l1` or `l2`: each weighted vector divided by its norm (below) |
+| `tf` | string | `counts` | `tfidf` only: `counts`, `log1p` or `binary`, the count multiplied by idf |
+| `document_frequencies` | mapping | — (required with `tfidf`) | `tfidf` only: the reference counts, inline (`texts`, `tokens`) or a JSON file (`path`) (below) |
+
+`tf` or `document_frequencies` with another mode stops the job at startup.
 
 ## Tokenizers
 
@@ -113,7 +120,7 @@ V is the tokenizer's vocabulary size, added tokens included (30,522 for
 `bert-base-uncased`). The vector does not depend on how the data is split
 into batches or selections.
 
-### The three modes
+### The modes
 
 With c the counts of one text over the V tokens:
 
@@ -122,11 +129,113 @@ With c the counts of one text over the V tokens:
 | `frequency` (default) | c / Σc: each token's share of the text; a row sums to 1 | Compare what texts are made of, whatever their length |
 | `sqrt_frequency` | √(c / Σc) | Same, with less weight on the very frequent tokens. The Euclidean distance between two such vectors is (√2 times) the Hellinger distance between the two token distributions |
 | `counts` | c | Length matters to you: a longer text has a larger vector, so a gap mixes "texts got longer" with "texts use other words" |
+| `log1p` | ln(1 + c): a token used 10 times weighs 2.4, not 10 | Texts where a word is repeated a lot (lists, logs, templates) |
+| `binary` | 1 where c > 0, else 0: is the token used at all? | Short, keyword-like texts; repetition ignored. Longer texts still use more distinct tokens |
+| `tfidf` | tf × idf, with idf = ln((1 + N) / (1 + df)) + 1 | Topic shift: tokens used in few reference texts weigh more than tokens used everywhere |
+
+`log1p` is ln(1 + c), so a token used once weighs 0.69. It is not
+scikit-learn's `sublinear_tf`, which gives 1 + ln(c) (a token used once
+weighs 1).
+
+### The norm
+
+`norm` divides each weighted vector by its length, after the weighting:
+
+| `norm` | Each vector divided by | Default for |
+|--------|------------------------|-------------|
+| `none` | nothing | `frequency`, `sqrt_frequency`, `counts`, `binary` |
+| `l1` | the sum of its absolute values: a row sums to 1 | — |
+| `l2` | its Euclidean length: a row has length 1 | `log1p`, `tfidf` |
+
+A norm removes the length of the text from the vector, so a gap sees which
+tokens are used, not how many. `frequency` is already `counts` with `l1`,
+and `sqrt_frequency` already has length 1: their default `none` keeps their
+values. With a norm, `binary` vectors are no longer 0 and 1.
+
+### `tfidf`
+
+`tfidf` multiplies, for each token, a count of the text (tf) by the
+token's rarity in reference texts (idf):
+
+- **tf** (`tf`): `counts` (c, the default), `log1p` (ln(1 + c)) or `binary`
+  (1 where c > 0);
+- **idf**: ln((1 + N) / (1 + df)) + 1, where N is the number of reference
+  texts and df the number of them containing the token. A token in every
+  reference text has idf 1; a token in none has the largest idf,
+  ln(1 + N) + 1. This is scikit-learn's default (smoothed) idf.
+
+The order is: counts, tf, × idf, then the norm (`l2` by default). With
+`tf: counts` and `norm: l2`, `frequency` instead of `counts` would give the
+same vector, so `tf` has no `frequency`.
+
+The idf is fixed by the reference counts you give: data compared later does
+not change it, so vectors of different runs stay comparable.
+
+### Reference counts of `tfidf`
+
+dqm-ml fits nothing: you count the reference texts once, with the same
+tokenizer, and give the counts in `document_frequencies`. Tokens are
+identified by their **id** in the tokenizer, the position of their value in
+the vector. Inline:
+
+```yaml
+      mode: tfidf
+      tf: counts                            # counts | log1p | binary
+      norm: l2                              # the default for tfidf
+      document_frequencies:
+        texts: 1000                         # N, the number of reference texts (> 0)
+        tokens: {1996: 1000, 4937: 12}      # token id -> number of reference texts containing it
+```
+
+or as a JSON file holding the same two keys (ids as strings, as JSON keys
+are):
+
+```yaml
+      document_frequencies:
+        path: reference/report_tokens_df.json
+```
+
+```json
+{"texts": 1000, "tokens": {"1996": 1000, "4937": 12}}
+```
+
+A token id left out has df 0. At startup, the job stops when `texts` is not
+above 0, a df is negative or above `texts`, a token id is outside the
+tokenizer's vocabulary, the file cannot be read, or `path` is given with
+`texts` or `tokens`.
+
+These lines count the reference texts as the encoder does (no special
+tokens, no truncation) and write the file, here for `bert-base-uncased`
+at the commit dqm-ml pins (for your own `tokenizer.json`, use
+`Tokenizer.from_file(path)`):
+
+```python
+import json
+from collections import Counter
+
+from tokenizers import Tokenizer
+
+tokenizer = Tokenizer.from_pretrained(
+    "google-bert/bert-base-uncased", revision="86b5e0934494bd15c9632b12f734a8a67f723594"
+)
+tokenizer.no_truncation()
+tokenizer.no_padding()
+
+reference_texts = ["the cat sat on the mat", "a dog ran"]  # your reference texts
+df = Counter()
+for encoding in tokenizer.encode_batch(reference_texts, add_special_tokens=False):
+    df.update(set(encoding.ids))
+with open("report_tokens_df.json", "w", encoding="utf-8") as file:
+    json.dump({"texts": len(reference_texts), "tokens": {str(i): n for i, n in df.items()}}, file)
+```
+
+Every token id of the vocabulary has its own value in the vector: there is
+no bucket of rare tokens, so each token gets its own idf.
 
 ### Empty texts
 
 A text without tokens (empty, or whitespace only) gives a **zero vector**,
-in every mode. Texts are never null: a null stops the run at the first
+in every mode and with every norm. Texts are never null: a null stops the run at the first
 batch, naming the row; fill or filter nulls upstream.
 
 Zero vectors form a cluster at the origin. When two selections hold

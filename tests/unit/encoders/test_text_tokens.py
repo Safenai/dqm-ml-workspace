@@ -1,17 +1,20 @@
 """Unit tests for the ``text_tokens`` encoder (features).
 
 The encoder is called on batches built here, with small tokenizer files
-written at runtime (known token ids). Covers the three weighting modes,
-empty texts, the width, special tokens and truncation, chunking, the
+written at runtime (known token ids). Covers the weighting and norm
+functions on hand-computed values, the weighting modes, the reference
+counts of ``tfidf`` (inline and file), empty texts, the width, special tokens and truncation, chunking, the
 tokenizer resolution (path, unknown name, built-in names) and the column
 checks.
 """
 
+import json
 from pathlib import Path
 from typing import Any
 
 from dqm_ml_encoders import TextTokensProcessor
 from dqm_ml_encoders.features import text_tokens as encoder_module
+from dqm_ml_encoders.features.text_tokens import idf_vector, normalize, weigh
 from dqm_ml_encoders.tokenizer_file import BUILTIN_TOKENIZERS, load_tokenizer, resolve_tokenizer
 import numpy as np
 import pyarrow as pa
@@ -57,6 +60,75 @@ def test_modes_give_exact_vectors(wordpiece: Path, mode: str) -> None:
         "sqrt_frequency": np.sqrt(counts / counts.sum(axis=1, keepdims=True)),
     }[mode]
     np.testing.assert_allclose(_matrix(out["bow"]), expected, rtol=1e-6)
+
+
+def test_weigh_hand_computed() -> None:
+    """``log1p``, ``binary`` and ``tfidf`` (each tf) on counts [2, 0, 1] with idf [1, 2, 3]."""
+    counts = np.array([[2.0, 0.0, 1.0], [0.0, 0.0, 0.0]])
+    idf = np.array([1.0, 2.0, 3.0])
+    np.testing.assert_allclose(weigh(counts, "log1p")[0], [np.log(3), 0, np.log(2)])
+    np.testing.assert_array_equal(weigh(counts, "binary")[0], [1, 0, 1])
+    np.testing.assert_allclose(weigh(counts, "tfidf", "counts", idf)[0], [2, 0, 3])
+    np.testing.assert_allclose(weigh(counts, "tfidf", "log1p", idf)[0], [np.log(3), 0, 3 * np.log(2)])
+    np.testing.assert_array_equal(weigh(counts, "tfidf", "binary", idf)[0], [1, 0, 3])
+    for mode in ("counts", "frequency", "sqrt_frequency", "log1p", "binary"):
+        assert not weigh(counts, mode)[1].any()
+
+
+def test_idf_hand_computed() -> None:
+    """The idf is ln((1 + N) / (1 + df)) + 1; a token absent from the counts has df 0."""
+    idf = idf_vector(3, 3, {0: 3, 1: 1})
+    np.testing.assert_allclose(idf, [1.0, 1 + np.log(2), 1 + np.log(4)])
+
+
+def test_normalize_hand_computed() -> None:
+    """``l1`` divides by the sum of absolute values, ``l2`` by the length; zero rows stay zero."""
+    vectors = np.array([[3.0, 4.0], [0.0, 0.0]])
+    np.testing.assert_allclose(normalize(vectors, "l2"), [[0.6, 0.8], [0, 0]])
+    np.testing.assert_allclose(normalize(vectors, "l1"), [[3 / 7, 4 / 7], [0, 0]])
+    np.testing.assert_array_equal(normalize(vectors, "none"), vectors)
+
+
+DF = {"texts": 4, "tokens": {wordpiece_id("the"): 3, wordpiece_id("cat"): 1}}
+"""Reference counts: 4 texts, ``the`` in 3, ``cat`` in 1, every other token in none."""
+
+
+def _tfidf_expected(*tokens: str) -> np.ndarray:
+    idf = np.full(V, np.log(5) + 1)
+    idf[wordpiece_id("the")] = np.log(5 / 4) + 1
+    idf[wordpiece_id("cat")] = np.log(5 / 2) + 1
+    row = _counts(*tokens) * idf
+    return row / np.linalg.norm(row)
+
+
+def test_tfidf_inline_and_file_give_the_same_vectors(wordpiece: Path, tmp_path: Path) -> None:
+    """Inline counts and a JSON file (ids as strings) give tf x idf, L2-normalized by default."""
+    inline = _encoder(wordpiece, mode="tfidf", document_frequencies=DF)
+    df_file = tmp_path / "df.json"
+    df_file.write_text(json.dumps({"texts": 4, "tokens": {str(i): n for i, n in DF["tokens"].items()}}))
+    from_file = _encoder(wordpiece, mode="tfidf", document_frequencies={"path": str(df_file)})
+    batch = _batch(["the cat sat on the mat"])
+    vector = _matrix(inline.compute_features(batch, {})["bow"])[0]
+    np.testing.assert_allclose(vector, _tfidf_expected("the", "cat", "sat", "on", "the", "mat"), rtol=1e-6)
+    np.testing.assert_array_equal(_matrix(from_file.compute_features(batch, {})["bow"])[0], vector)
+
+
+@pytest.mark.parametrize(
+    ("content", "match"),
+    [
+        ("{", r"cannot read the document_frequencies file"),
+        ('{"texts": 4, "tokens": {"5": 9}}', r"is not valid: .*outside \[0, texts = 4\]"),
+        ('{"path": "x.json"}', r"must hold"),
+        ('{"texts": 4, "tokens": {"99": 1}}', r"token ids \[99\] outside the tokenizer's vocabulary"),
+    ],
+    ids=["not_json", "df_above_n", "path_inside", "unknown_id"],
+)
+def test_document_frequencies_file_errors(wordpiece: Path, tmp_path: Path, content: str, match: str) -> None:
+    """A file that is not JSON, holds an invalid count, or names an id outside the vocabulary stops the encoder."""
+    df_file = tmp_path / "df.json"
+    df_file.write_text(content)
+    with pytest.raises(ValueError, match=r"(?s)\[bow\] .*" + match):
+        _encoder(wordpiece, mode="tfidf", document_frequencies={"path": str(df_file)})
 
 
 def test_output_width_empty_texts_and_name(wordpiece: Path) -> None:
