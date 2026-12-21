@@ -17,6 +17,7 @@ from typing import Any, Final
 
 from dqm_ml_core import GapProcessor
 from dqm_ml_core.models.processors import DomainGapProcessorConfig
+from dqm_ml_core.utils.histogram import clipped_histogram
 from dqm_ml_core.utils.matching import has_pattern
 from dqm_ml_core.utils.vectors import to_float64_matrix
 import numpy as np
@@ -55,6 +56,9 @@ def _debug_enabled() -> bool:
 _CMD_SATURATION_ABS: Final[float] = 4.6
 # Share of saturated values above which the cmd saturation warning fires.
 _CMD_SATURATION_SHARE: Final[float] = 0.5
+# Share of histogrammed values outside summary.histogram.range above which
+# the wasserstein_1d range warning fires.
+OUT_OF_RANGE_WARNING: Final[float] = 0.01
 
 
 def _sum_fixed(
@@ -83,6 +87,22 @@ def _sum_scalar(arr: pa.Array) -> int:
         Integer sum of all elements.
     """
     return int(np.asarray(arr.to_numpy()).sum())
+
+
+def _outside_share(stats: dict[str, pa.Array], counts: np.ndarray) -> float:
+    """Share of the histogrammed values that fell outside the range and were clipped.
+
+    Args:
+        stats: Aggregated statistics of one side, with ``__hist_outside__``.
+        counts: Its histogram counts, every histogrammed value included.
+
+    Returns:
+        The share, or NaN when the statistics do not hold the count.
+    """
+    total = int(counts.sum())
+    if "__hist_outside__" not in stats or total == 0:
+        return float("nan")
+    return _sum_scalar(stats["__hist_outside__"]) / total
 
 
 def _mmd_rbf(src_emb: np.ndarray, tgt_emb: np.ndarray, gamma: float) -> float:
@@ -295,8 +315,8 @@ class DomainGapProcessor(GapProcessor):
         The default histogram range (-3, 3) targets roughly normalised
         embeddings; embeddings on another scale should set
         ``summary.histogram.range`` — out-of-range values are clipped by
-        the wasserstein_1d histograms, and a warning fires once when
-        most values fall outside.
+        the wasserstein_1d histograms into their edge bins, and a warning
+        fires once when more than 1 % of the values fall outside.
         """
         full_data_metrics = {"mmd_rbf", "mmd_poly", "pad"}
         auto_store_emb = self.delta_metric in full_data_metrics
@@ -475,7 +495,7 @@ class DomainGapProcessor(GapProcessor):
         self._hist_dims_warned = True
 
     def _warn_if_out_of_range(self, emb_matrix: np.ndarray, use_dims: int) -> None:
-        """Warn once when most histogrammed values fall outside the range.
+        """Warn once when more than 1 % of the histogrammed values fall outside the range.
 
         Args:
             emb_matrix: Batch embeddings (n, embed_dim).
@@ -489,11 +509,12 @@ class DomainGapProcessor(GapProcessor):
         if total == 0:
             return
         share = np.count_nonzero((tracked < low) | (tracked > high)) / total
-        if share <= 0.5:
+        if share <= OUT_OF_RANGE_WARNING:
             return
         logger.warning(
-            f"[{self.name}] {share:.0%} of histogrammed embedding values fall outside "
-            f"the configured range {self.hist_range}; the default targets roughly "
+            f"[{self.name}] {share:.1%} of histogrammed embedding values fall outside "
+            f"the configured range {self.hist_range} and are clipped into the edge bins, "
+            f"so wasserstein_1d under-reads the gap; the default targets roughly "
             f"normalised embeddings. Set summary.histogram.range to your embeddings' "
             f"scale, or normalise them upstream, so wasserstein_1d remains meaningful."
         )
@@ -505,7 +526,8 @@ class DomainGapProcessor(GapProcessor):
 
         For single-column metrics, computes ``count``, ``__sum__``,
         ``__sum_sq__``, and optionally ``__sum_outer__``,
-        ``__hist_counts__`` and the raw embeddings (``__emb__``). The
+        ``__hist_counts__`` with ``__hist_outside__`` (the values clipped
+        into the edge bins) and the raw embeddings (``__emb__``). The
         working totals use ``__x__`` names so the metrics writer never
         outputs them; ``count`` stays visible.
 
@@ -554,12 +576,16 @@ class DomainGapProcessor(GapProcessor):
             self._warn_if_dims_above_width(embed_dim)
             self._warn_if_out_of_range(emb_matrix, use_dims)
             low, high = self.hist_range
+            edges = np.linspace(low, high, self.hist_bins + 1)
             hist_list: list[np.ndarray] = []
+            outside = 0
             for j in range(use_dims):
-                hist_1d, _ = np.histogram(emb_matrix[:, j], bins=self.hist_bins, range=(low, high))
-                hist_list.append(hist_1d.astype(np.int64))
+                hist_1d = clipped_histogram(emb_matrix[:, j], edges)
+                hist_list.append(hist_1d.counts)
+                outside += hist_1d.underflow + hist_1d.overflow
             hist_all = np.stack(hist_list, axis=0).reshape(-1)
             out["__hist_counts__"] = pa.FixedSizeListArray.from_arrays(pa.array(hist_all), self.hist_bins * use_dims)
+            out["__hist_outside__"] = pa.array([outside], type=pa.int64())
 
         # optional: raw embeddings for full-data metrics (MMD-RBF, MMD-Poly, PAD)
         if self.store_embeddings:
@@ -683,6 +709,9 @@ class DomainGapProcessor(GapProcessor):
             out["__hist_counts__"] = pa.FixedSizeListArray.from_arrays(
                 pa.array(h_vals.reshape(-1, h_len).sum(axis=0)), h_len
             )
+
+        if "__hist_outside__" in batch_metrics:
+            out["__hist_outside__"] = pa.array([_sum_scalar(batch_metrics["__hist_outside__"])], type=pa.int64())
 
         # raw embeddings for full-data metrics: kept in their input type
         # (float32 stays float32); delta converts them to float64.
@@ -872,11 +901,15 @@ class DomainGapProcessor(GapProcessor):
 
         The first ``summary.histogram.dims`` dimensions are compared, or all
         of them if the embedding is narrower; their number is returned with
-        the score.
+        the score. Values outside ``summary.histogram.range`` were clipped
+        into the edge bins, so the score is a lower bound of the gap; the
+        share of clipped values on each side is returned with it.
 
         Returns:
-            Dictionary with the wasserstein_1d value and the number of
-            dimensions used (``wasserstein_1d_dims``).
+            Dictionary with the wasserstein_1d value, the number of
+            dimensions used (``wasserstein_1d_dims``) and the shares of
+            values outside the range (``wasserstein_1d_outside_source``,
+            ``wasserstein_1d_outside_target``).
 
         Raises:
             ValueError: If the source and target embeddings differ in width.
@@ -914,6 +947,8 @@ class DomainGapProcessor(GapProcessor):
         return {
             "wasserstein_1d": pa.array([val], type=pa.float64()),
             "wasserstein_1d_dims": pa.array([use_dims], type=pa.int64()),
+            "wasserstein_1d_outside_source": pa.array([_outside_share(source, h_src)], type=pa.float64()),
+            "wasserstein_1d_outside_target": pa.array([_outside_share(target, h_tgt)], type=pa.float64()),
         }
 
     def _check_same_width(self, source: dict[str, pa.Array], target: dict[str, pa.Array]) -> None:

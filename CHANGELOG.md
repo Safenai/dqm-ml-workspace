@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+* **Changed:** `domain_gap` `wasserstein_1d` clips values outside `summary.histogram.range` into the edge bins, as documented; before, it dropped them, so mass leaving the range did not count (20 % of outliers far outside barely moved the score). Scores change when some values fall outside the range: recompute stored `wasserstein_1d` scores and thresholds. The result reports the share of clipped values per side (`wasserstein_1d_outside_source`, `wasserstein_1d_outside_target`), and the range warning fires from 1 % of values outside (it was more than half).
+
 ## 2.1.0 — Encoders, domain gap on any embedding, configuration cleanup
 
 ### Issue ticket number and link

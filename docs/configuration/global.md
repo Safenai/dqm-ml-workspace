@@ -67,6 +67,18 @@ is available, else `cpu`. An interface `compute.device`, then a
 those levels `auto` keeps the device of the level above. `cuda` set at any
 level on a machine without a GPU stops the job at startup, naming the level.
 
+On CPU, the same input, configuration and `seed` give the same results from
+one run to the next. On a GPU, results can differ slightly between runs,
+even with a `seed`: the GPU adds up many numbers in parallel, in an order
+that can change, and with decimal numbers the order of the additions
+changes the last digits. Values computed on a GPU, such as the Embeddings of
+a model, usually agree with the CPU values up to about the 6th significant
+digit; with the faster reduced-precision modes of recent GPUs, differences
+can appear from the 3rd or 4th digit. The differences also depend on the
+GPU model and brand, the driver, and the versions of CUDA and PyTorch:
+two machines with different GPUs may not give identical values. Compare
+results from a GPU with a tolerance, not for exact equality.
+
 `threads` caps the CPU threads of the job: the pyarrow CPU and I/O pools,
 torch's thread pool and openTSNE. Without `threads` the libraries keep their
 own defaults (openTSNE then uses every core). Results do not depend on

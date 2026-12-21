@@ -68,7 +68,7 @@ Package: `dqm-ml-core` | Entry Point: `dqm_ml.metrics`
 For extracting feature columns from data:
 
 - **[Visual Features](metrics/visual_features.md)** - Extracts image quality indicators like brightness, contrast, sharpness, and entropy
-- **[Embedding Features](metrics/features_embeddings.md)** - Generates vector embeddings from images (e.g., ResNet-50) for downstream analysis
+- **[Embedding Features](metrics/features_embeddings.md)** - Generates vector embeddings from images (ResNet-18 by default) for downstream analysis
 - **[PCA Encoder](metrics/pca.md)** - Projects columns or an embedding on principal components given inline
 - **[Text Tokens Encoder](metrics/text_tokens.md)** - Turns texts into token frequencies over the vocabulary of a Hugging Face tokenizer
 - **[Text Hashing Encoder](metrics/text_hashing.md)** - Turns texts into hashed n-gram counts of a chosen width (scikit-learn `HashingVectorizer`)

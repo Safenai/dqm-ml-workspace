@@ -263,6 +263,29 @@ class TestDomainGapEmbeddingContract:
 
         assert "fall outside the configured range" not in caplog.text
 
+    def test_wasserstein_warns_from_one_percent_outside(self, caplog):
+        """Verify the warning fires when 2 % of the values are outside the range, not only most of them."""
+        proc = self._proc(metric="wasserstein_1d")
+        rows = [[0.0, 0.0]] * 49 + [[10.0, 10.0]]
+        with caplog.at_level(logging.WARNING):
+            proc.compute_batch_metric({"emb": _fsl(rows, 2)})
+
+        assert "2.0% of histogrammed embedding values fall outside the configured range" in caplog.text
+
+    def test_wasserstein_clips_out_of_range_values_into_edge_bins(self):
+        """Verify values outside the range count in the edge bins and the share outside is reported per side."""
+        proc = self._proc(metric="wasserstein_1d")
+        source = proc.compute(proc.compute_batch_metric({"emb": _fsl([[0.0, 0.0]] * 4, 2)}))
+        target = proc.compute(proc.compute_batch_metric({"emb": _fsl([[0.0, 0.0]] * 3 + [[100.0, -100.0]], 2)}))
+
+        delta = proc.compute_delta(source, target)
+
+        # one value in four sits at the edge 3 on each dimension: W1 = 3 / 4 up to the bin centring,
+        # against 0 if the value were dropped
+        assert delta["wasserstein_1d"].to_pylist()[0] == pytest.approx(0.75, abs=6.0 / 32)
+        assert delta["wasserstein_1d_outside_source"].to_pylist() == [0.0]
+        assert delta["wasserstein_1d_outside_target"].to_pylist() == [0.25]
+
 
 class TestDomainGapCmdPerDimension:
     """Tests for the per-dimension CMD computation on any embedding."""

@@ -148,7 +148,7 @@ Every distance metric encodes assumptions. None of them are requirements about *
 
 ### Wasserstein-1D range warning
 
-`wasserstein_1d` histograms values into `summary.histogram.range` (default `[-3.0, 3.0]`, which targets roughly normalized embeddings). When **more than half** of the histogrammed values fall outside the configured range, the processor logs a warning once per run: set `summary.histogram.range` to your embeddings' scale, or normalize the embeddings upstream, so the metric remains meaningful.
+`wasserstein_1d` histograms values into `summary.histogram.range` (default `[-3.0, 3.0]`, which targets roughly normalized embeddings). Values outside the range are clipped into the edge bins, so the score is then a lower bound of the gap; the result reports the share of clipped values on each side (`wasserstein_1d_outside_source`, `wasserstein_1d_outside_target`). When **more than 1 %** of the histogrammed values fall outside the configured range, the processor logs a warning once per run: set `summary.histogram.range` to your embeddings' scale, or normalize the embeddings upstream, so the metric remains meaningful.
 
 ### CMD saturation warning
 
@@ -453,12 +453,12 @@ The 1D Wasserstein distance (Earth Mover's Distance) measures how much probabili
 4. Per-dimension Wasserstein = `sum(|CDF_src - CDF_tgt|) · bin_width`.
 5. Final score: mean across all non-empty dimensions.
 
-Histograms are accumulated per batch and aggregated at the end (summary mode, no raw embeddings stored). Values outside `histogram.range` are silently assigned to the outermost bins.
+Histograms are accumulated per batch and aggregated at the end (summary mode, no raw embeddings stored). Values outside `histogram.range` are clipped into the outermost bins; their share on each side is reported with the score.
 
 ### Practical Effect of histogram parameters
 
 > **`histogram.bins`** = how fine-grained your measurement ruler is.
-> **`histogram.range`** = where you place the ruler — values outside it land in the edge bins without warning.
+> **`histogram.range`** = where you place the ruler — values outside it are clipped into the edge bins (a warning fires above 1 %).
 > **`histogram.dims`** = how many of the 512 embedding dimensions you measure.
 
 #### Effect on common data quality tasks
@@ -483,7 +483,7 @@ This is the most important parameter — and the most common trap:
 | Too wide (e.g. `[-10, 10]` for `[-1, 1]` data) | Bins are coarse → **underestimates the gap** — "resolution starved" |
 | Default `[-3.0, 3.0]` appropriate | Typical for ResNet-18 avgpool embeddings |
 
-*Critical:* If your embedding model produces different scales (e.g. ViT, CLIP), you **must** adjust `histogram.range`. Run `min()` / `max()` on a sample of embeddings to verify. If values overflow, the metric silently degrades without warning.
+*Critical:* If your embedding model produces different scales (e.g. ViT, CLIP), you **must** adjust `histogram.range`. Run `min()` / `max()` on a sample of embeddings to verify. If values overflow, they are clipped into the edge bins and the metric under-reads the gap: check `wasserstein_1d_outside_source` and `wasserstein_1d_outside_target` in the result, and the warning logged above 1 %.
 
 **How to set `histogram.range` correctly:**
 
@@ -843,6 +843,8 @@ The processor returns the computed distance value:
 | `mmd_poly` | float | MMD with polynomial kernel |
 | `wasserstein_1d` | float | Average 1D Wasserstein distance across dimensions |
 | `wasserstein_1d_dims` | int | Number of dimensions compared (`histogram.dims`, or the embedding width if smaller) |
+| `wasserstein_1d_outside_source` | float | Share of the source's histogrammed values outside `histogram.range`, clipped into the edge bins |
+| `wasserstein_1d_outside_target` | float | The same share for the target |
 | `klmvn_diag` | float | KL divergence (diagonal Multivariate Normal) |
 | `pad` | float | Proxy A-Distance |
 | `cmd` | float | Central Moment Discrepancy |

@@ -1154,7 +1154,7 @@ domain_gap:
 
         expected_scores:
             metric: "wasserstein_1d"
-            value: 0.40322420634920636
+            value: 0.4318359375
 
     wasserstein_1d:
         params:
@@ -1166,7 +1166,7 @@ domain_gap:
 
         expected_scores:
             metric: "wasserstein_1d"
-            value: 0.24404662658549175
+            value: 0.3065859375
 
     fid:
         params:
@@ -1287,7 +1287,7 @@ domain_gap:
 
         expected_scores:
             metric: "wasserstein_1d"
-            value: 0.16429958476885043
+            value: 0.220875
 
 
 pandas_welding:
