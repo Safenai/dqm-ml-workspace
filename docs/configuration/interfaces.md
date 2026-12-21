@@ -46,6 +46,9 @@ startup on a named input column that is in no loader's data and that no
 features processor produces, and skips with a warning a column that some
 selections lack.
 
+`gap` also accepts `compute.device` but ignores it, with a warning that it
+has no effect: the gap processors run on CPU only.
+
 ### Outputs
 
 Each interface optionally defines an `outputs` section controlling where and how results are saved:

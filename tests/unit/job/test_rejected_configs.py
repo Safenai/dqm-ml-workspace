@@ -5,6 +5,7 @@ does not exist, so a case passing the startup checks would fail on reading
 it instead (the error is raised before any data is read).
 """
 
+import logging
 from pathlib import Path
 from typing import Any
 
@@ -232,6 +233,22 @@ def test_pad_evaluators_differ(gap_data: Path, tmp_path: Path) -> None:
     assert values["mse"] != values["mae"]
 
 
+def test_gap_compute_device_warns(gap_data: Path, tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+    """``gap.compute.device`` does not stop the job: a warning says it has no effect, the gap runs on CPU."""
+    out = tmp_path / "delta.parquet"
+    job = _job("gap", _gap({"metric": "mmd_linear"}), str(gap_data), str(out))
+    job["gap"]["compute"] = {"device": "cuda"}
+
+    with caplog.at_level(logging.WARNING):
+        run(job)
+
+    assert pq.read_table(out).column("mmd_linear")[0].as_py() is not None
+    assert any(
+        "gap.compute.device" in r.getMessage() and "no effect" in r.getMessage() and "CPU" in r.getMessage()
+        for r in caplog.records
+    )
+
+
 INTERFACE_PROCESSOR = {
     "features": {"type": "image_features", "columns": {"input": ["x"]}},
     "metrics": {"type": "completeness", "columns": {"input": ["x"]}},
@@ -250,7 +267,7 @@ UNREAD_INTERFACE_KEYS: dict[str, tuple[str, str, Any, str]] = {
     },
     **{
         f"{itf}_compute_device": (itf, "compute.device", "cpu", rf"{itf}\.compute\.device: no {itf} processor")
-        for itf in ("metrics", "gap")
+        for itf in ("metrics",)
     },
     **{
         f"{itf}_errors_{key}": (itf, f"errors.{path}", value, rf"{itf}\.errors\.{re_path}: ")

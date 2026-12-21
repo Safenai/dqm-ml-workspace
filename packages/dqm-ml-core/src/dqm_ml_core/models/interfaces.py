@@ -4,6 +4,7 @@ Defines the three main pipeline interfaces (features, metrics, gap) each
 composing storage, compute, error handling, outputs, and processor lists.
 """
 
+import logging
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -11,6 +12,8 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from dqm_ml_core.models.global_ import ImageErrorsConfig, StorageConfig
 from dqm_ml_core.models.outputs import FeaturesOutputsConfig, GapOutputsConfig, MetricsOutputsConfig
 from dqm_ml_core.models.processors import ProcessorConfig
+
+logger = logging.getLogger(__name__)
 
 _Action = Literal["silent_fail", "fail_fast"]
 
@@ -102,13 +105,17 @@ _UNREAD: dict[str, dict[str, str]] = {
     "gap": {
         **_EVERY_INTERFACE,
         **_NOT_FEATURES,
-        "compute.device": "no gap processor uses a device: remove it",
         "errors.default": "no gap processor reads an error policy: remove it",
         "errors.tabular.on_missing_column": "gap processors stop at startup on an input column in no loader's data, "
         "and skip with a warning a column some selections lack",
     },
 }
 """Keys an interface block accepted without applying them, with the reason given when one is set."""
+
+_IGNORED: dict[str, dict[str, tuple[str, str]]] = {
+    "gap": {"compute": ("device", "has no effect: the gap processors run on CPU only")},
+}
+"""Keys an interface block accepts with a warning and drops: ``{interface: {block: (key, reason)}}``."""
 
 
 def _set_paths(block: Any, prefix: str) -> list[str]:
@@ -136,6 +143,26 @@ def reject_unread_keys(interface: str, data: Any) -> None:
             reason = next((why for key, why in unread.items() if path == key or path.startswith(key + ".")), None)
             if reason:
                 raise ValueError(f"{interface}.{path}: {reason}")
+
+
+def drop_ignored_keys(interface: str, data: Any) -> Any:
+    """Warn about, and remove, a key the interface accepts but does not apply.
+
+    Args:
+        interface: ``features``, ``metrics`` or ``gap``.
+        data: The raw interface block.
+
+    Returns:
+        The block without those keys (a copy when one was removed).
+    """
+    if not isinstance(data, dict):
+        return data
+    for block, (key, reason) in _IGNORED.get(interface, {}).items():
+        values = data.get(block)
+        if isinstance(values, dict) and key in values:
+            logger.warning("%s.%s.%s %s", interface, block, key, reason)
+            data = {**data, block: {k: v for k, v in values.items() if k != key}}
+    return data
 
 
 _COMPUTE_OVERRIDE = "Compute override for this interface."
@@ -194,7 +221,7 @@ class GapInterfaceConfig(_InterfaceBase):
     @classmethod
     def _reject_unread(cls, data: Any) -> Any:
         reject_unread_keys("gap", data)
-        return data
+        return drop_ignored_keys("gap", data)
 
     outputs: GapOutputsConfig | None = None
     processors: list[ProcessorConfig] = Field(default=[], description="Ordered list of domain-gap processors.")
