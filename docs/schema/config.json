@@ -1598,7 +1598,7 @@
     },
     "ImageFeaturesProcessorConfig": {
       "title": "ImageFeaturesProcessorConfig",
-      "description": "Configuration for low-level image feature extraction. Extracts luminosity, contrast, blur, and entropy features from images. Attributes: type: Processor type discriminator (\"image_features\"). features: List of image features to compute. batch_size: Batch size for image processing. grayscale: Kept for compatibility; images are always converted to grayscale with ``luminosity_weights``. normalize: Whether to normalize pixel values to [0, 1]. laplacian_kernel: Laplacian kernel size for blur detection (\"3x3\" or \"5x5\"). clip_percentiles: Percentile clipping for extreme pixel values, e.g. (1, 99). histogram: Histogram configuration for feature computation. luminosity_weights: Luminosity weights for grayscale conversion. Standard name ('bt601', 'bt709', 'bt2020') or [R, G, B] list/tuple. Defaults to BT.709 when None; applied to every RGB image.",
+      "description": "Configuration for low-level image feature extraction. Extracts luminosity, contrast, blur, and entropy features from images. Attributes: type: Processor type discriminator (\"image_features\"). features: List of image features to compute. batch_size: Batch size for image processing. grayscale: Kept for compatibility; images are always converted to grayscale with ``luminosity_weights``. normalize: Whether to scale gray levels to [0, 1] as gray / 255 (blur on [0, 1] rather than 0-255). laplacian_kernel: Laplacian kernel size for blur detection (\"3x3\" or \"5x5\"). clip_percentiles: Percentile clipping for extreme pixel values, e.g. (1, 99), without rescaling. histogram: Histogram configuration for feature computation. luminosity_weights: Luminosity weights for grayscale conversion. Standard name ('bt601', 'bt709', 'bt2020') or [R, G, B] list/tuple. Defaults to BT.709 when None; applied to every RGB image.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -1617,7 +1617,7 @@
         },
         "clip_percentiles": {
           "title": "Clip Percentiles",
-          "description": "Percentile clipping for extreme pixel values, e.g. (1, 99).",
+          "description": "Clip each image to these percentiles of its own gray levels, e.g. (1, 99), without rescaling.",
           "default": null,
           "anyOf": [
             {
@@ -1733,7 +1733,7 @@
         },
         "normalize": {
           "title": "Normalize",
-          "description": "Normalise pixel values to [0, 1].",
+          "description": "Scale gray levels to [0, 1] as gray / 255, the same scale for every image. Luminosity, contrast and entropy (up to 256 histogram bins) do not depend on it; blur is on [0, 1] with true, on 0-255 with false (65,025 times larger).",
           "type": "boolean",
           "default": true
         }

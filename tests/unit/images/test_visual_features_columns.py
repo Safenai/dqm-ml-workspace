@@ -102,8 +102,7 @@ class TestVisualFeaturesEdgeCases:
         result = proc._ndarray_to_gray(arr)
         assert result.shape == (2, 2)
         assert result.dtype == np.float32
-        assert result.min() >= 0.0
-        assert result.max() <= 1.0
+        assert np.allclose(result, arr / 255.0)
 
     def test_ndarray_to_gray_unsupported_shape_raises(self):
         """Verify _ndarray_to_gray raises ValueError for unsupported array shapes."""
@@ -258,7 +257,7 @@ class TestVisualFeaturesExtremeValues:
             config={"columns": {"input": ["img"]}, "clip_percentiles": [50, 50]},
         )
         gray = np.array([[100.0, 150.0], [200.0, 250.0]], dtype=np.float32)
-        result = proc._apply_clip_and_normalize(gray)
+        result = proc._apply_clip(gray)
         assert result.dtype == np.float32
         assert np.array_equal(result, gray)
 
@@ -289,8 +288,9 @@ class TestVisualFeaturesExtremeValues:
         result = proc._variance_of_laplacian(gray)
         assert result == pytest.approx(0.0)
 
-    def test_to_float01_constant_image_returns_zeros(self) -> None:
-        """Verify _to_float01 returns zeros for constant input image."""
-        gray = np.full((4, 4), 100, dtype=np.uint8)
-        result = VisualFeaturesProcessor._to_float01(gray)
-        assert np.allclose(result, 0.0, atol=1e-8)
+    def test_to_float01_divides_by_255(self) -> None:
+        """``_to_float01`` is gray / 255, whatever the image's own extremes: a flat image keeps its level."""
+        flat = np.full((4, 4), 100, dtype=np.uint8)
+        assert np.allclose(VisualFeaturesProcessor._to_float01(flat), 100 / 255)
+        narrow = np.array([[51, 102], [153, 204]], dtype=np.uint8)
+        assert np.allclose(VisualFeaturesProcessor._to_float01(narrow), [[0.2, 0.4], [0.6, 0.8]])

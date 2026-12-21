@@ -62,7 +62,7 @@ class VisualFeaturesProcessor(FeaturesProcessor):
                 - input_columns: List containing the image column name.
                 - output_features: Mapping of feature names to column names.
                 - luminosity_weights: RGB weights of the grayscale conversion (BT.709 by default).
-                - normalize: Whether to normalize pixel values to [0, 1].
+                - normalize: Whether to scale gray levels to [0, 1] (gray / 255).
                 - entropy_bins: Number of bins for entropy calculation.
                 - clip_percentiles: Tuple of (low, high) percentiles.
                 - laplacian_kernel: Laplacian kernel size ('3x3' or '5x5').
@@ -125,14 +125,14 @@ class VisualFeaturesProcessor(FeaturesProcessor):
             if k not in self.output_features:
                 self.output_features[k] = self.DEFAULT_OUTPUTS[k]
 
-    def _apply_clip_and_normalize(self, gray: np.ndarray) -> np.ndarray:
-        """Apply percentile clipping and optional normalization to a grayscale array.
+    def _apply_clip(self, gray: np.ndarray) -> np.ndarray:
+        """Clip a grayscale array to its ``clip_percentiles``, keeping its scale.
 
         Args:
             gray: Input grayscale array.
 
         Returns:
-            Clipped and optionally normalized array.
+            The array clipped between the two percentiles (unchanged without ``clip_percentiles``).
         """
         if self.clip_percentiles is None:
             return gray
@@ -141,10 +141,8 @@ class VisualFeaturesProcessor(FeaturesProcessor):
         hi = np.percentile(gray, p_hi)
         if hi <= lo:
             return gray
-        gray = np.clip(gray, lo, hi)
-        if self.normalize:
-            gray = (gray - lo) / max(1e-12, (hi - lo))
-        return gray
+        clipped: np.ndarray = np.clip(gray, lo, hi)
+        return clipped
 
     def _process_single_image(self, idx: int, v: Any, column: str = "") -> np.ndarray | None:
         """Convert a raw image value to a grayscale numpy array, applying clipping.
@@ -165,7 +163,7 @@ class VisualFeaturesProcessor(FeaturesProcessor):
         return self._process_image(
             idx,
             lambda: apply_decoder_mode(self._decode_image(v), self._decoder_mode(column)),
-            lambda decoded: self._apply_clip_and_normalize(self._to_gray(decoded)),
+            lambda decoded: self._apply_clip(self._to_gray(decoded)),
         )
 
     @staticmethod
@@ -397,18 +395,15 @@ class VisualFeaturesProcessor(FeaturesProcessor):
 
     @staticmethod
     def _to_float01(arr: np.ndarray) -> np.ndarray:
-        """Normalize array to [0, 1] range using min-max scaling.
+        """Scale 8-bit gray levels to [0, 1]: a fixed scale, gray / 255, the same for every image.
 
         Args:
-            arr: Input numpy array.
+            arr: Input numpy array of gray levels in [0, 255].
 
         Returns:
-            Normalized array with float32 values in [0, 1].
+            Array with float32 values in [0, 1].
         """
-        arr = arr.astype(np.float32)
-        vmin, vmax = float(arr.min()), float(arr.max())
-        arr = (arr - vmin) / (vmax - vmin) if vmax > vmin else np.zeros_like(arr, dtype=np.float32)
-        return arr
+        return arr.astype(np.float32) / 255.0
 
     def _variance_of_laplacian(self, gray: np.ndarray) -> float:
         """Variance of Laplacian as a blur metric.

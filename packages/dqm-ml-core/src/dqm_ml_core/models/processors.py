@@ -90,9 +90,11 @@ class ImageFeaturesProcessorConfig(_ProcessorBase):
         batch_size: Batch size for image processing.
         grayscale: Kept for compatibility; images are always converted to grayscale
             with ``luminosity_weights``.
-        normalize: Whether to normalize pixel values to [0, 1].
+        normalize: Whether to scale gray levels to [0, 1] as gray / 255 (blur on [0, 1]
+            rather than 0-255).
         laplacian_kernel: Laplacian kernel size for blur detection ("3x3" or "5x5").
-        clip_percentiles: Percentile clipping for extreme pixel values, e.g. (1, 99).
+        clip_percentiles: Percentile clipping for extreme pixel values, e.g. (1, 99),
+            without rescaling.
         histogram: Histogram configuration for feature computation.
         luminosity_weights: Luminosity weights for grayscale conversion.
             Standard name ('bt601', 'bt709', 'bt2020') or [R, G, B] list/tuple.
@@ -122,13 +124,18 @@ class ImageFeaturesProcessorConfig(_ProcessorBase):
         default=True,
         description="Kept for compatibility: images are always converted to grayscale with luminosity_weights.",
     )
-    normalize: bool = Field(default=True, description="Normalise pixel values to [0, 1].")
+    normalize: bool = Field(
+        default=True,
+        description="Scale gray levels to [0, 1] as gray / 255, the same scale for every image. "
+        "Luminosity, contrast and entropy (up to 256 histogram bins) do not depend on it; "
+        "blur is on [0, 1] with true, on 0-255 with false (65,025 times larger).",
+    )
     laplacian_kernel: Literal["3x3", "5x5"] = Field(
         default="3x3", description="Laplacian kernel size for blur detection."
     )
     clip_percentiles: tuple[int, int] | None = Field(
         default=None,
-        description="Percentile clipping for extreme pixel values, e.g. (1, 99).",
+        description="Clip each image to these percentiles of its own gray levels, e.g. (1, 99), without rescaling.",
     )
     histogram: HistogramConfig | None = None
     luminosity_weights: str | tuple[float, float, float] | None = Field(

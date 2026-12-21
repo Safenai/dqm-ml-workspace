@@ -12,10 +12,10 @@ Four float-valued feature columns per image:
 |---------|-----------------|---------------|----------------|
 | **Luminosity** | Mean intensity (brightness) | 0.0 (black) – 1.0 (white) | Under-exposed < 0.2, over-exposed > 0.9 |
 | **Contrast** | RMS contrast (std of intensities) | 0.0 (flat) – ~0.5 (high) | Low contrast < 0.1 — image may lack detail |
-| **Blur** | Variance of Laplacian (sharpness proxy) | 0 (perfectly flat) – high (sharp edges) | Blurry < 50, sharp > 500 (on 0–255 scale) |
+| **Blur** | Variance of Laplacian (sharpness proxy) | 0 (perfectly flat) – high (sharp edges) | Blurry < 0.00077, sharp > 0.0077 under `normalize: true`; blurry < 50, sharp > 500 under `normalize: false` (0–255 scale) |
 | **Entropy** | Shannon entropy of the grayscale histogram | 0 (single tone) – ~8 (256 bins, uniform) | Low entropy < 4 — image has little information |
 
-> **Note:** These ranges assume `normalize: true` and default settings. Changing `luminosity_weights`, `clip_percentiles`, or `normalize` shifts the numerical ranges.
+> **Note:** These ranges assume default settings. `normalize: true` (the default) computes the features on gray / 255, `normalize: false` on the 0–255 gray levels: only blur differs between the two, 65,025 (255²) times larger under `false`. Changing `luminosity_weights` or `clip_percentiles` shifts the numerical ranges.
 
 ### Use Cases
 
@@ -60,7 +60,7 @@ Visual features are numeric columns that Diversity and Representativeness can an
 | **Diversity** on `blur` | Is there variety in sharpness, or are all images similarly blurry/sharp? |
 | **Representativeness** on `contrast` | Does contrast follow a normal distribution? Skewed or bimodal contrast may indicate multiple acquisition sources. |
 
-> **⚠️ Important:** Changing Visual Features parameters (`normalize`, `clip_percentiles`, `luminosity_weights`) changes the numerical values of all four output columns. This means **Diversity and Representativeness results will also change** — even with identical image data and metric config. Always document your Visual Features settings alongside downstream metric results for reproducibility.
+> **⚠️ Important:** Changing Visual Features parameters (`clip_percentiles`, `luminosity_weights`) changes the numerical values of all four output columns, and `normalize` changes the scale of blur. This means **Diversity and Representativeness results will also change** — even with identical image data and metric config. Always document your Visual Features settings alongside downstream metric results for reproducibility.
 
 ## Processor Information
 
@@ -75,9 +75,9 @@ Visual features are numeric columns that Diversity and Representativeness can an
 | `columns.input` | list[string] | — (required) | Column(s) with image data (bytes or file paths); at least one |
 | `features` | list[string] | all four | Which features to compute and write: `luminosity`, `contrast`, `blur`, `entropy` |
 | `grayscale` | bool | `true` | Kept for compatibility, no effect: every image is converted to grayscale with `luminosity_weights` |
-| `normalize` | bool | `true` | Normalise pixel values to [0, 1] |
+| `normalize` | bool | `true` | Scale gray levels to [0, 1] as gray / 255, the same scale for every image; with `false`, blur is on the 0–255 scale (see [`normalize`](#normalize)) |
 | `laplacian_kernel` | string | `"3x3"` | Laplacian kernel size for blur: `"3x3"` or `"5x5"` (any other value is rejected) |
-| `clip_percentiles` | list[int] | `None` | e.g. `[1, 99]` — clip extreme pixel outliers before normalization |
+| `clip_percentiles` | list[int] | `None` | e.g. `[1, 99]` — clip each image to these percentiles of its own gray levels, without rescaling |
 | `histogram.bins` | int | `256` | Bins for entropy calculation |
 | `luminosity_weights` | string or list | `"bt709"` | RGB → grayscale weights: `"bt601"`, `"bt709"`, `"bt2020"`, or `[R, G, B]`; applied to every RGB image |
 | `batch_size` | int | `64` | Images decoded at once: each loader batch is worked through in groups of this size (bounds memory; results unchanged). Above the loader `batch_size`, the whole loader batch is used and a warning says so |
@@ -104,6 +104,15 @@ Controls how RGB channels are weighted to produce the grayscale image: the weigh
 
 BT.709 uses the primaries of sRGB, the color space of most JPEG and PNG images. BT.601 is the usual luminance of image libraries (PIL "L", OpenCV): set `"bt601"` to match their values. Use custom weights for domain-specific needs (e.g. medical: weight green channel higher for tissue contrast).
 
+### `normalize`
+
+| Value | Gray levels | Luminosity, contrast, entropy | Blur |
+|-------|-------------|-------------------------------|------|
+| `true` (default) | gray / 255, in [0, 1] | as listed above | on the [0, 1] scale: blurry < 0.00077, sharp > 0.0077 |
+| `false` | 0–255 | the same as `true` | on the 0–255 scale, 65,025 times larger: blurry < 50, sharp > 500 |
+
+The scale is fixed, the same for every image: a darker or flatter image gives a lower luminosity or contrast, and one saturated pixel does not rescale the image. Entropy is the same under both values when `histogram.bins` is at most 256 (with `false`, the histogram has at most 256 bins).
+
 ### `laplacian_kernel`
 
 | Kernel | Sensitivity | Best for |
@@ -117,13 +126,13 @@ At the image border, the kernel reads the image mirrored about its edge pixels (
 
 ### `clip_percentiles`
 
-When `None` (default): uses raw pixel values. When set, e.g. `[1, 99]`: clips the bottom 1% and top 1% of pixel values before computing features, then normalizes the remaining range to [0, 1].
+When `None` (default): uses raw pixel values. When set, e.g. `[1, 99]`: clips the bottom 1% and top 1% of pixel values of each image before computing features. The clipped levels keep their scale: the range between the two percentiles is not stretched.
 
 | Scenario | Without clipping | With `[1, 99]` |
 |----------|-----------------|----------------|
 | Clean images | Correct | Slightly different (outliers trimmed) |
 | Images with hot pixels / specular highlights | Luminosity inflated by outliers | Robust — outliers removed |
-| Under-exposed with a few bright spots | Contrast under-estimated | More accurate contrast |
+| Under-exposed with a few bright spots | Contrast inflated by the spots | Contrast of the bulk of the pixels |
 
 *Tip:* Start without clipping. If you see suspicious outliers in feature histograms (spikes at the extremes), add `clip_percentiles: [1, 99]` and compare.
 
@@ -193,8 +202,8 @@ For each image, the processor generates one column per enabled feature:
 
 | Column | Type | Description |
 |--------|------|-------------|
-| `luminosity` | float | Mean intensity in [0, 1] (after normalization) |
-| `contrast` | float | RMS contrast in [0, ~0.5] |
+| `luminosity` | float | Mean gray level / 255, in [0, 1] |
+| `contrast` | float | Standard deviation of gray level / 255, in [0, 0.5] |
 | `blur` | float | Variance of Laplacian (higher = sharper), the border mirrored: 0 on a flat image |
 | `entropy` | float | Shannon entropy of the grey histogram, natural log: from 0 to ln(`histogram.bins`), 5.55 at 256 bins |
 

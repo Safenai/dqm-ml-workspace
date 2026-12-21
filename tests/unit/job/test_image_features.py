@@ -7,16 +7,24 @@
 - ``laplacian_kernel`` is ``3x3`` or ``5x5``.
 - ``luminosity_weights`` (BT.709 by default) converts every RGB image to
   gray, whatever ``grayscale``.
-- ``clip_percentiles`` clips each image to its own percentiles, then
-  stretches that range to [0, 1].
+- ``clip_percentiles`` clips each image to its own percentiles, without
+  stretching that range.
+- ``normalize: true`` (the default) scales gray levels as gray / 255, the
+  same for every image: a darker or flatter image shows in luminosity and
+  contrast, and one saturated pixel does not rescale the image.
+  ``normalize: false`` gives the same luminosity, contrast and entropy;
+  blur is on 0-255, 65,025 times the value under ``true``.
 """
 
+import io
 import logging
 from pathlib import Path
 from typing import Any
 
 from dqm_ml_images.visual_features import VisualFeaturesProcessor
 from dqm_ml_job.cli import run
+import numpy as np
+from PIL import Image
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
@@ -151,12 +159,70 @@ def test_default_weights_are_bt709(data: Path, tmp_path: Path) -> None:
     assert _luminosity(data, tmp_path / "rgb.parquet", grayscale=False) == bt709
 
 
-def test_clip_percentiles_stretch_each_image(data: Path, tmp_path: Path) -> None:
-    """``clip_percentiles: [5, 95]``: every image's contrast grows (its levels are stretched to [0, 1])."""
+def test_clip_percentiles_clip_without_stretching(data: Path, tmp_path: Path) -> None:
+    """``clip_percentiles: [5, 95]``: every image's contrast shrinks (its levels are clipped, not stretched)."""
     contrast = {}
     for name, settings in (("plain", {}), ("clipped", {"clip_percentiles": [5, 95]})):
         out = tmp_path / f"{name}.parquet"
         run(_job(data, out, features=["contrast"], **settings))
         contrast[name] = pq.read_table(out).column("image_bytes_contrast").to_pylist()
 
-    assert all(c > p for c, p in zip(contrast["clipped"], contrast["plain"], strict=True))
+    assert all(c < p for c, p in zip(contrast["clipped"], contrast["plain"], strict=True))
+
+
+def _png(gray: np.ndarray) -> bytes:
+    buffer = io.BytesIO()
+    Image.fromarray(gray.astype(np.uint8), mode="L").save(buffer, format="PNG")
+    return buffer.getvalue()
+
+
+def _gray_features(images: list[np.ndarray], tmp_path: Path, **settings: Any) -> dict[str, list[float]]:
+    """The four features of lossless gray images, one row per image."""
+    data = write_images_parquet(
+        tmp_path / "gray.parquet", [_png(image) for image in images], id=list(range(len(images)))
+    )
+    out = tmp_path / "gray_features.parquet"
+    run(_job(data, out, **settings))
+    table = pq.read_table(out)
+    return {f: table.column(f"image_bytes_{f}").to_pylist() for f in FEATURES}
+
+
+def _noise(seed: int, high: int = 256) -> np.ndarray:
+    return np.random.default_rng(seed).integers(0, high, size=(64, 64))
+
+
+def test_darker_flatter_images_change_luminosity_and_contrast(tmp_path: Path) -> None:
+    """Under the default, a·I + b scales luminosity and contrast: a darker, flatter image shows."""
+    image = _noise(0)
+    darker = np.rint(0.5 * image + 10)
+
+    features = _gray_features([image, darker], tmp_path)
+    plain_lum, dark_lum = features["luminosity"]
+    plain_con, dark_con = features["contrast"]
+
+    assert dark_lum == pytest.approx(0.5 * plain_lum + 10 / 255, abs=0.005)
+    assert dark_con == pytest.approx(0.5 * plain_con, abs=0.005)
+
+
+def test_one_saturated_pixel_does_not_rescale_contrast(tmp_path: Path) -> None:
+    """A dark image keeps its contrast when one pixel turns white: the scale is fixed, not the image's own range."""
+    image = _noise(1, high=128)
+    one_white = image.copy()
+    one_white[0, 0] = 255
+
+    contrast = _gray_features([image, one_white], tmp_path)["contrast"]
+
+    assert contrast[1] == pytest.approx(contrast[0], rel=0.01)
+
+
+def test_normalize_false_changes_only_the_blur_scale(tmp_path: Path) -> None:
+    """``normalize: false`` gives the same luminosity, contrast and entropy; blur is 65,025 times larger."""
+    images = [_noise(2), _noise(3, high=100)]
+    (tmp_path / "true").mkdir()
+    (tmp_path / "false").mkdir()
+    scaled = _gray_features(images, tmp_path / "true", normalize=True)
+    raw = _gray_features(images, tmp_path / "false", normalize=False)
+
+    for feature in ("luminosity", "contrast", "entropy"):
+        assert raw[feature] == pytest.approx(scaled[feature], rel=1e-5)
+    assert raw["blur"] == pytest.approx([255**2 * b for b in scaled["blur"]], rel=1e-4)
