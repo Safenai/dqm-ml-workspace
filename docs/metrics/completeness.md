@@ -1,4 +1,4 @@
-# Completeness Metric
+# Completeness
 
 The Completeness **Metric** evaluates the presence of non-null values in your dataset. It is defined by the ratio of present (non-null) values to total expected values for each **Sample**.
 

@@ -1,4 +1,4 @@
-# Text Embedding Encoder
+# Text Embedding
 
 The `text_embedding` encoder turns each text of a column into the sentence
 embedding of a pretrained model: texts with close **meanings** get close
@@ -108,4 +108,4 @@ rounding.
 - [Text Tokens Encoder](text_tokens.md) and [Text Hashing Encoder](text_hashing.md) — lexical vectors
 - [Domain Gap](domain_gap.md) — measuring the gap on the vectors
 - [Width and cost of the gap metrics](domain_gap.md#width-and-cost) — how the output width drives the time and memory of each gap
-- [Features configuration: text embedding](../configuration/features.md#text-embedding-encoder)
+- [Features configuration: text embedding](../configuration/features.md#text-embedding)

@@ -1,4 +1,4 @@
-# Representativeness Metric
+# Representativeness
 
 The Representativeness **Metric** checks whether individual feature columns in your dataset match a specified reference distribution: a theoretical one (Normal or Uniform), or a **reference histogram** copied from the output of the [Distribution](distribution.md) processor (see [Comparing against a reference histogram](#comparing-against-a-reference-histogram-custom)). It is used to validate feature health, preprocessing correctness, and synthetic data quality — feature by feature.
 
@@ -39,7 +39,7 @@ If a feature fails the test after preprocessing, it signals a problem — consta
 When augmenting with synthetic data (GAN, VAE, oversampling), each generated feature should match the real distribution. Representativeness pinpoints *which specific features* deviate — unlike Domain Gap which gives a single global score.
 
 - If all features pass → synthetic data is distributionally faithful.
-- If a few features fail → those features need better modelling or post-processing.
+- If a few features fail → those features need better modeling or post-processing.
 - If many features fail → the synthetic data is unlikely to help training.
 
 **3. Feature selection for model compatibility**
@@ -124,11 +124,11 @@ This helps decide whether to re-collect, re-normalize, or drop a source for spec
 
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
-| `sample_size` | int | `500` | Max per-batch samples for KS test |
-| `min_sample_size` | int | `50` | Min per-batch samples for KS test |
-| `sample_divisor` | int | `20` | Batch size ÷ divisor = target samples per batch |
+| `sample_size` | int | `500` | Most values drawn per batch for the KS test |
+| `min_sample_size` | int | `50` | Fewest values drawn per batch for the KS test |
+| `sample_divisor` | int | `20` | Batch size ÷ divisor = target values drawn per batch |
 
-The samples are collected only when `kolmogorov-smirnov` is in `metrics`;
+The values are drawn only when `kolmogorov-smirnov` is in `metrics`;
 `ks.*` changes no other metric. With `distribution: custom`, which runs no
 KS, a `ks` block is rejected at startup.
 
@@ -136,7 +136,7 @@ KS, a `ks` block is rejected at startup.
 
 Controls how expected bin counts are computed for chi-square, GRTE, and Shannon entropy.
 
-| Method | Behaviour | When to use |
+| Method | Behavior | When to use |
 |--------|-----------|-------------|
 | `cdf` | Exact expected counts via the CDF of the reference distribution. Deterministic — same result regardless of batch size or RNG seed. | **Default.** Recommended for all use cases. Enables batch-invariance testing. |
 | `monte_carlo` | Draws `total_count` random samples from the reference distribution and histograms them. Stochastic — varies with batch size and RNG state. | Only to reproduce results computed with it: its chi-square p-values are not valid (see the warning below). |
@@ -169,10 +169,10 @@ Each entry supports fields:
 
 `distribution_params` is read only with `mean_std_estimation: user_provided`.
 Set with another mode, it is ignored and a warning at startup names the mode
-used. With `user_provided`, a row on a column the processor does not analyse
+used. With `user_provided`, a row on a column the processor does not analyze
 stops the job at the first batch.
 
-Omit to auto-estimate from data (default behaviour).
+Omit to auto-estimate from data (default behavior).
 
 ### `mean_std_estimation` (optional, default: `"from_all_data"`)
 
@@ -180,7 +180,7 @@ Controls how distribution parameters (mean/std for normal, min/max for uniform) 
 
 It applies to `normal` and `uniform` only. With `custom`, the reference histogram gives the target and nothing is estimated: `mean_std_estimation` is rejected at startup.
 
-| Strategy | Behaviour | When to use |
+| Strategy | Behavior | When to use |
 |----------|-----------|-------------|
 | `from_all_data` | Estimate from all the rows of the selection, in one pass. The bins are cut on the first batch; each batch also reports its row count, mean and sum of squared deviations (`normal`) or its row count, min and max (`uniform`), merged exactly at the end; the expected counts and the KS curve use the merged parameters. The result does not depend on the batch size. | **Default.** Any dataset. The first batch should still resemble the rest: it places the bins (sorted rows crowd them in one tail, which costs power, not false alarms). |
 | `from_first_batch` | Estimate from the first batch's data and reuse for all batches of the same selection. | Reproducing results computed before `from_all_data` became the default. On a dataset larger than one batch, the first batch's sampling error is read as a mismatch of the whole dataset: on rows of the target (1,000 rows, batches of 100, 10 bins), chi-square flags 54 % of shuffled datasets and all sorted ones at alpha 0.05; at 100,000 rows in the default batches of 10,000, 50 %. |
@@ -209,11 +209,11 @@ Controls the granularity of all histogram-based tests.
 
 | bins | Effect |
 |------|--------|
-| 5–10 (default: 10) | Coarse — reliable with fewer samples, but may miss subtle deviations |
-| 15–30 | Good balance for 500–5000 samples |
-| 50+ | Fine-grained — requires many samples (>10k) to avoid sparse bins and unreliable chi-square p-values |
+| 5–10 (default: 10) | Coarse — reliable with fewer rows, but may miss subtle deviations |
+| 15–30 | Good balance for 500–5000 rows |
+| 50+ | Fine-grained — requires many rows (>10k) to avoid sparse bins and unreliable chi-square p-values |
 
-*Heuristic:* `bins ≈ sqrt(n_samples) / 2` is a common starting point. For 1000 samples, `bins ≈ 16`. For 10000 samples, `bins ≈ 50`.
+*Heuristic:* `bins ≈ sqrt(n_rows) / 2` is a common starting point. For 1000 rows, `bins ≈ 16`. For 10000 rows, `bins ≈ 50`.
 
 **⚠️ Warning for large datasets.** At very large n (> 50k), the heuristic gives >100 bins, which produces many sparse bins. Cap bins at 50–100 for n > 100k. At large n, chi-square detects deviations too small to matter whatever the number of bins (see [`alpha`](#alpha)).
 
@@ -221,7 +221,7 @@ Controls the granularity of all histogram-based tests.
 
 | Metric | Effect of more bins |
 |--------|---------------------|
-| Chi-square | More degrees of freedom → requires more samples per bin for reliable p-values |
+| Chi-square | More degrees of freedom → requires more rows per bin for reliable p-values |
 | Shannon entropy | Maximum possible entropy increases: ln(bins) (see [`shannon.threshold`](#shannonthreshold)) |
 | GRTE | More bins → finer entropy comparison → potentially larger gaps |
 
@@ -317,11 +317,11 @@ The KS test uses random sampling per batch to stay efficient on large datasets. 
 | `min_sample_size` | 50 | Lower bound for small batches |
 | `sample_divisor` | 20 | Per-batch target = max(50, batch_size ÷ 20), capped at 500 |
 
-For a batch of 100,000 rows: `max(50, 100000÷20=5000)` capped at 500 → 500 samples per batch.
+For a batch of 100,000 rows: `max(50, 100000÷20=5000)` capped at 500 → 500 values per batch.
 
 Only needs tuning if KS p-values are unstable across runs — increase `sample_size` to 2000–5000 for more stable estimates.
 
-**⚠️ Stochasticity warning.** At the default 500 samples, the KS D-statistic has a standard error of ~1.36/√500 ≈ 0.06. Small distributional shifts (e.g., 5% contamination) produce D-changes < 0.02, which are swamped by sampling noise. The KS test may not reliably distinguish subtle DQ issues at default settings. Consider increasing `sample_size` to 5000–10000 when stable results are critical.
+**⚠️ Stochasticity warning.** At the default 500 values, the KS D-statistic has a standard error of ~1.36/√500 ≈ 0.06. Small distributional shifts (e.g., 5% contamination) produce D-changes < 0.02, which are swamped by sampling noise. The KS test may not reliably distinguish subtle DQ issues at default settings. Consider increasing `sample_size` to 5000–10000 when stable results are critical.
 
 ## Interpretation Rules of Thumb
 
@@ -368,7 +368,7 @@ to matter is flagged as reliably as a large one.
 
 ### 2. KS test stochasticity at default settings
 
-The KS test uses random subsampling (default: 500 samples per batch). At this sample size:
+The KS test uses random subsampling (default: 500 values per batch). At this sample size:
 
 ```
 SE(D) ≈ 1.36 / √500 ≈ 0.06
@@ -393,7 +393,7 @@ to small deviations:
 | Contamination level | Chi-square | KS | GRTE (threshold 0.5) |
 |---|---|---|---|
 | Clean N(0,1) | ✅ pass | ✅ pass | ✅ 1.00 — high_representativeness |
-| 5% corrupted | ❌ p ≈ 0 | ❌ p < 0.05 (if enough KS samples) | ✅ 0.98 — still high_representativeness |
+| 5% corrupted | ❌ p ≈ 0 | ❌ p < 0.05 (if enough KS values) | ✅ 0.98 — still high_representativeness |
 | 20% corrupted | ❌ p ≈ 0 | ❌ p < 1e-9 | ✅ 0.79 — still high_representativeness |
 | 50% corrupted | ❌ p ≈ 0 | ❌ p < 1e-80 | ❌ 0.32 — low_representativeness |
 

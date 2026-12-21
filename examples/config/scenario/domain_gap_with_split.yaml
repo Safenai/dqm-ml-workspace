@@ -12,7 +12,7 @@
 ## Usage:
 ##     dqm-ml process -p examples/config/scenario/domain_gap_with_split.yaml
 ##
-## See also: docs/metrics/domain_gap.md, docs/configuration/data_selection.md (3.2 Data Selections)
+## See also: docs/metrics/domain_gap.md, docs/configuration/data_selection.md (3.2 Sample Selections)
 
 ---
 

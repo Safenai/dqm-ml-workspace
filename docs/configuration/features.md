@@ -2,7 +2,7 @@
 
 Features processors take a **Sample Selection** and compute a **Feature** on each sample. The output is the original data enriched with new columns.
 
-#### Image Features Processor
+#### Image Features
 
 Computes image quality features (luminosity, contrast, blur, entropy) on image columns.
 
@@ -28,7 +28,7 @@ features:
 
 > **💡 Runnable example:** See [../../examples/scenario/visual_features.md](../../examples/scenario/visual_features.md) for this processor in a complete pipeline.
 
-#### Image Embedding Processor
+#### Image Embedding
 
 Computes vector embeddings from images using a pretrained model (e.g., ResNet). Embeddings feed into Domain Gap computation.
 
@@ -70,7 +70,7 @@ counts or model are given in the configuration.
 | `text_hashing` | One text column | `n_features`, `analyzer`, `ngram_range`, `norm`, `alternate_sign`, `lowercase`, `binary` | `n_features` | `dqm-ml-encoders` |
 | `text_embedding` | One text column | `model` | The model's (384) | `dqm-ml-pytorch` |
 
-#### PCA Encoder
+#### PCA
 
 Projects the rows of its input on principal components given inline, for
 example to shorten a set of columns or an embedding before a Domain Gap. The
@@ -95,7 +95,7 @@ features:
 
 > See [PCA Encoder](../metrics/pca.md) for what a projection cannot see, the checks made at startup and how to copy the parameters from scikit-learn.
 
-#### Text Tokens Encoder
+#### Text Tokens
 
 Turns each text of one string column into token frequencies over the whole
 vocabulary of a Hugging Face tokenizer: a built-in name (downloaded once at
@@ -121,7 +121,7 @@ Both keys apply to `tfidf` only.
 
 > See [Text Tokens Encoder](../metrics/text_tokens.md) for what token vectors measure, the built-in tokenizers, the modes and norms, the reference counts of `tfidf` and the memory one batch takes.
 
-#### Text Hashing Encoder
+#### Text Hashing
 
 Turns each text of one string column into hashed word or character n-gram
 counts, with scikit-learn's `HashingVectorizer` (its key names and
@@ -143,7 +143,7 @@ features:
 
 > See [Text Hashing Encoder](../metrics/text_hashing.md) for every key, how texts are split into words and the memory one batch takes.
 
-#### Text Embedding Encoder
+#### Text Embedding
 
 Turns each text of one string column into the sentence embedding of a
 pretrained model, run on `compute.device`. Only the models listed in the
@@ -162,7 +162,7 @@ features:
 
 > See [Text Embedding Encoder](../metrics/text_embedding.md) for the models, the 512-token limit, the download at first use and the gap metrics that suit the vectors.
 
-#### t-SNE Encoder
+#### t-SNE
 
 Places each input row on a t-SNE map you built with openTSNE and saved to a
 file, and emits its map coordinates. For viewing: a gap on the coordinates is

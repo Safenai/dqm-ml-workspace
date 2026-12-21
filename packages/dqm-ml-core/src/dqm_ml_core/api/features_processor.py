@@ -106,7 +106,7 @@ class FeaturesProcessor(Processor):
     ) -> T | None:
         """Decode then transform one image, applying the ``errors.images`` policies.
 
-        The sample counts toward the failure rate. A failure while decoding
+        The image counts toward the failure rate. A failure while decoding
         follows ``on_unsupported_format`` when the format is not recognized
         and ``on_decode_failure`` otherwise; a failure after decoding follows
         ``on_transform_error``. ``fail_fast`` re-raises; ``silent_fail``

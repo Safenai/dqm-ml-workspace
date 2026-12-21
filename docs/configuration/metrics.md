@@ -71,8 +71,8 @@ metrics:
         threshold: 0.5                  # high/low representativeness threshold
         scaling_factor: -2.0
       ks:
-        sample_size: 500                # max samples per batch
-        min_sample_size: 50             # min samples per batch
+        sample_size: 500                # max values drawn per batch
+        min_sample_size: 50             # min values drawn per batch
         sample_divisor: 20              # fraction divisor
 ```
 

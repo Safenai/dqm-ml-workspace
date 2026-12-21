@@ -92,8 +92,8 @@ The main orchestrator that:
 
 | Protocol | Description |
 |----------|-------------|
-| **DataLoader** | Factory for creating **Data Selections** (e.g., Parquet, CSV loaders) |
-| **DataSelection** | Represents a specific **Data Selection** and provides an iterator over **Batches** |
+| **DataLoader** | Factory for creating **Sample Selections** (e.g., Parquet, CSV loaders) |
+| **DataSelection** | Represents a specific **Sample Selection** and provides an iterator over **Batches** |
 | **OutputWriter** | Persists computed **Features** or **Metrics** to disk |
 
 ## Adding a Custom DataLoader
@@ -287,6 +287,6 @@ csv = "my_package.outputwriters:CsvOutputWriter"
 
 ## See Also
 
-- [Formal and Core Concepts](https://safenai.github.io/dqm-ml-workspace/formal_concepts.html) for definitions of **Data Selection**, **Processor**, **Batch**, and related terminology.
+- [Formal and Core Concepts](https://safenai.github.io/dqm-ml-workspace/formal_concepts.html) for definitions of **Sample Selection**, **Processor**, **Batch**, and related terminology.
 - [Configuration Guide](https://safenai.github.io/dqm-ml-workspace/configuration/overview.html)
 - [Architecture Documentation](https://safenai.github.io/dqm-ml-workspace/dqm-ml-v2.html)

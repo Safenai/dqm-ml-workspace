@@ -54,9 +54,9 @@ See [Image Embedding](metrics/image_embedding.md) for how embeddings are compute
 
 These are DQM-ML-specific concepts that implement the formal framework above.
 
-### Data Selection
+### Named Sample Selection
 
-A **Data Selection** is a named subset of your data that can be used to compute **Metrics**, **Features**, or **Domain Gap**. It defines specific portions of your dataset for targeted quality assessments and comparisons.
+In DQM-ML, every **Sample Selection** has a name and is produced by a loader: its rows, narrowed by its filters, or one selection per value of its split. Each one is used to compute **Metrics**, **Features**, or **Domain Gap**, and two of them are compared by a **Domain Gap**. **Data Selection** keeps its general meaning: choosing the data of a dataset.
 
 See [Data Selection](configuration/data_selection.md) for configuration details.
 

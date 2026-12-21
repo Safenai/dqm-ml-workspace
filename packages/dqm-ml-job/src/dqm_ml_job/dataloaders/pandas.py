@@ -136,7 +136,7 @@ class PandasDataSelection(DataSelection):
         files: LoaderFiles | None = None,
         id_column: str | None = None,
     ):
-        """Initialize a Pandas data selection.
+        """Initialize a Pandas sample selection.
 
         Args:
             name: Name identifier for this selection.
@@ -201,7 +201,7 @@ class PandasDataSelection(DataSelection):
         self.dtypes = {column: _unified_dtype(dtypes) for column, dtypes in seen.items()}
 
     def __len__(self) -> int:
-        """Return the number of samples in this selection.
+        """Return the number of rows in this selection.
 
         Returns:
             int: Number of rows left after the filters.

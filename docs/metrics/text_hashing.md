@@ -1,4 +1,4 @@
-# Text Hashing Encoder
+# Text Hashing
 
 The `text_hashing` encoder turns each text of a column into a vector of
 hashed word (or character) n-gram counts, of a width you choose. It is
@@ -105,4 +105,4 @@ applies. With `alternate_sign: true` the values can be negative.
 - [Text Embedding Encoder](text_embedding.md) — sentence embeddings, to compare meaning rather than words
 - [Domain Gap](domain_gap.md) — measuring the gap on the vectors
 - [Width and cost of the gap metrics](domain_gap.md#width-and-cost) — how the output width drives the time and memory of each gap
-- [Features configuration: text hashing](../configuration/features.md#text-hashing-encoder)
+- [Features configuration: text hashing](../configuration/features.md#text-hashing)

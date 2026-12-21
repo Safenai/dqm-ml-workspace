@@ -1,4 +1,4 @@
-# Distribution Processor
+# Distribution
 
 The Distribution processor describes the data as **histograms**: one histogram
 per column and per **Sample Selection**, counted on bins you declare: a value

@@ -113,11 +113,11 @@ DQM-ML gives you concrete numbers to work with, so you can make informed decisio
 - **Easy to Use** — Simple CLI for quick checks, powerful Python API for integration
 - **Extensible** — Add your own metrics or data loaders with the plugin system
 
-> **See also:** [Formal and Core Concepts](docs/formal_concepts.md) for definitions of **Sample**, **Feature**, **Metric**, **Domain Gap**, **Embedding**, **Data Selection**, and related terminology.
+> **See also:** [Formal and Core Concepts](docs/formal_concepts.md) for definitions of **Sample**, **Feature**, **Metric**, **Domain Gap**, **Embedding**, **Sample Selection**, and related terminology.
 
 ## Which metrics are available
 
-Metric computed on **data selection** rely on several approaches as described in the figure below and associated publications
+Metrics computed on a **Sample Selection** rely on several approaches as described in the figure below and associated publications
 
 <img src="docs/static/library_view.png" width="1024"/>
 
@@ -128,7 +128,7 @@ In the current version, the available capabilities are grouped by interface:
 - **Image Features** — Extract image quality indicators (luminosity, contrast, blur, entropy). These **Features** can feed into tabular **Metrics** (Completeness, Representativeness, Diversity) as input columns.
 - **Image Embedding** — Generate vector **Embeddings** from images (e.g., ResNet). These **Embeddings** feed into **Domain Gap**.
 
-**Metrics** (aggregated over a **Data Selection**):
+**Metrics** (aggregated over a **Sample Selection**):
 
 - **Completeness** — Ratio of non-null values in scalar columns.
 - **Representativeness** — Statistical tests against a target distribution:
@@ -141,7 +141,7 @@ In the current version, the available capabilities are grouped by interface:
   - Shannon Entropy
   - Richness (category count)
 
-**Domain Gap** (pairwise comparison between two **Data Selections**):
+**Domain Gap** (pairwise comparison between two **Sample Selections**):
 
 - **MMD** — Maximum Mean Discrepancy (Linear, RBF, and Polynomial kernels)
 - **CMD** — Central Moment Discrepancy

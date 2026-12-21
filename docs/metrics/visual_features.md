@@ -1,4 +1,4 @@
-# Image Features Processor
+# Image Features
 
 The Image Features **Processor** (`type: image_features`) extracts per-**Sample** image quality indicators (luminosity, contrast, blur, entropy) from image data. It is a **Feature Processor** — its outputs are columns consumed by downstream **Metrics** like Diversity and Representativeness.
 

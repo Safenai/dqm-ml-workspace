@@ -1,6 +1,6 @@
 ## 3. Data Selection — Where Data Comes From
 
-The `dataloaders` section defines one or more data sources. Each data source produces one or more **Data Selections** — named subsets that flow into each interface's processors.
+The `dataloaders` section defines one or more data sources. Each data source produces one or more **Sample Selections** — named subsets that flow into each interface's processors.
 
 ### 3.1 Data Loaders
 
@@ -71,9 +71,9 @@ Supported data types:
 
 > **Tip:** Start with the default (10,000) and increase if you have plenty of RAM. Smaller batches mean more overhead.
 
-### 3.2 Data Selections
+### 3.2 Sample Selections
 
-A dataloader creates selections based on three strategies:
+A loader creates selections based on three strategies:
 
 **Single Selection (Full Dataset)** — one selection containing all rows:
 

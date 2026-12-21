@@ -69,7 +69,7 @@ compute:
   max_memory: 512MB                     # features output flush size (default: 512MB)
 ```
 
-`seed` seeds every random step: the KS samples of
+`seed` seeds every random step: the KS draws of
 `representativeness` and the classifier of the `pad` gap metric.
 
 `device` is where the models and tensors go. `auto` picks `cuda` when a GPU

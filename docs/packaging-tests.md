@@ -151,6 +151,6 @@ rm -rf ./tmp
 
 > **Note:** When installing with `uv` and the PyTorch CPU index, use
 > `--index-strategy unsafe-best-match`. The PyTorch index also publishes an
-> older `tqdm`, and uv's default first-index behaviour can otherwise select
+> older `tqdm`, and uv's default first-index behavior can otherwise select
 > that older version instead of the newer PyPI release, which causes a
 > dependency error.

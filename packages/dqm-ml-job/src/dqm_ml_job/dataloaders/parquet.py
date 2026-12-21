@@ -109,7 +109,7 @@ class ParquetDataSelection(DataSelection):
         errors: ErrorsConfig | None = None,
         id_column: str | None = None,
     ):
-        """Initialize a Parquet data selection.
+        """Initialize a Parquet sample selection.
 
         Args:
             name: Name identifier for this selection.
@@ -188,10 +188,10 @@ class ParquetDataSelection(DataSelection):
             self.samples_count = 0
 
     def __len__(self) -> int:
-        """Return the number of samples in this selection.
+        """Return the number of rows in this selection.
 
         Returns:
-            int: Number of samples in the data.
+            int: Number of rows in the data.
         """
         return int(self.samples_count)
 
@@ -200,7 +200,7 @@ class ParquetDataSelection(DataSelection):
         """Return the estimated number of batches in this selection.
 
         Returns:
-            Number of batches based on total samples and batch size.
+            Number of batches based on total rows and batch size.
         """
         return int(len(self) / self.batch_size) + (len(self) % self.batch_size > 0)
 

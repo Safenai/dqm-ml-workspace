@@ -1,4 +1,4 @@
-# PCA Encoder
+# PCA
 
 The `pca` encoder projects the rows of its input on principal components
 given inline in the configuration, typically copied from a scikit-learn
@@ -126,4 +126,4 @@ with or without whitening.
 
 - [Domain Gap](domain_gap.md) — measuring the gap on the projection
 - [Width and cost of the gap metrics](domain_gap.md#width-and-cost) — how the output width drives the time and memory of each gap
-- [Features configuration: pca](../configuration/features.md#pca-encoder)
+- [Features configuration: pca](../configuration/features.md#pca)

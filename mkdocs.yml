@@ -165,17 +165,17 @@ nav:
     - Completeness : metrics/completeness.md
     - Diversity : metrics/diversity.md
     - Distribution : metrics/distribution.md
-    - Domain gap : metrics/domain_gap.md
+    - Domain Gap : metrics/domain_gap.md
     - Representativeness : metrics/representativeness.md
   - Features and encoders:
-    - Image features : metrics/visual_features.md
-    - Image embedding : metrics/image_embedding.md
+    - Image Features : metrics/visual_features.md
+    - Image Embedding : metrics/image_embedding.md
     - Encoders:
       - PCA : metrics/pca.md
       - t-SNE : metrics/tsne.md
-      - Text tokens : metrics/text_tokens.md
-      - Text hashing : metrics/text_hashing.md
-      - Text embedding : metrics/text_embedding.md
+      - Text Tokens : metrics/text_tokens.md
+      - Text Hashing : metrics/text_hashing.md
+      - Text Embedding : metrics/text_embedding.md
   - Tutorials and Examples:
     - Fictive Scenario:
       - Overview: examples/overview.md

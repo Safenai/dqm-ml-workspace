@@ -30,7 +30,7 @@ logger = logging.getLogger(__name__)
 class RepresentativenessProcessor(MetricsProcessor):
     """Evaluates how well the dataset represents a target statistical distribution.
 
-    This processor performs on samples discretisation statistical tests to compare the observed
+    This processor runs statistical tests on binned values to compare the observed
     distribution of numerical columns against a theoretical target distribution
     (Normal or Uniform), or against reference histograms (custom mode): the
     reference's bin edges are adopted and the expected counts are
@@ -316,7 +316,7 @@ class RepresentativenessProcessor(MetricsProcessor):
 
         Returns:
             Dictionary containing:
-                - {col}_count: Total valid numeric samples.
+                - {col}_count: Total valid numeric values.
                 - {col}_hist: Histogram counts.
                 - {col}_ks_sample: Random subset of data for KS test.
                 - {col}_moments: With ``from_all_data``, the batch's
@@ -493,7 +493,7 @@ class RepresentativenessProcessor(MetricsProcessor):
         return float(first), float(second - first) if second > first else self.epsilon
 
     def _check_params_columns(self) -> None:
-        """Refuse a ``distribution_params`` row on a column the processor does not analyse (once)."""
+        """Refuse a ``distribution_params`` row on a column the processor does not analyze (once)."""
         if self._params_checked:
             return
         self._params_checked = True
@@ -849,7 +849,7 @@ class RepresentativenessProcessor(MetricsProcessor):
         """Build metadata JSON string for compute results.
 
         Args:
-            total_samples: Total number of samples processed.
+            total_samples: Total number of values processed.
             batch_metrics: Batch-level metrics dict.
             input_columns: Input column names.
             distribution: Target distribution name.
@@ -901,7 +901,7 @@ class RepresentativenessProcessor(MetricsProcessor):
             results: Output dict to populate (mutated in place).
 
         Returns:
-            Number of samples processed (0 if column has no valid data).
+            Number of values processed (0 if column has no valid data).
         """
         agg = self._aggregate_column_metrics(batch_metrics, col)
         if agg is None:
@@ -986,7 +986,7 @@ class RepresentativenessProcessor(MetricsProcessor):
             column_meta: Per-column metadata to populate (mutated in place).
 
         Returns:
-            Number of samples processed (0 if the column has no valid data).
+            Number of values processed (0 if the column has no valid data).
         """
         agg = self._aggregate_column_metrics(batch_metrics, col)
         if agg is None:

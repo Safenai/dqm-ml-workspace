@@ -79,7 +79,7 @@ Packages: `dqm-ml-core`, `dqm-ml-images`, `dqm-ml-pytorch`, `dqm-ml-encoders` | 
 
 ### Gap Interface (`dqm_ml.gap`)
 
-For pairwise comparison between two Data Selections:
+For pairwise comparison between two Sample Selections:
 
 - **[Domain Gap](metrics/domain_gap.md)** - Measures statistical distance between two datasets (useful for comparing dataset distributions)
 

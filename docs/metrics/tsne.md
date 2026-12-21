@@ -1,4 +1,4 @@
-# t-SNE Encoder
+# t-SNE
 
 The `tsne` encoder places each row of its input on a **t-SNE map** that you
 built with [openTSNE](https://opentsne.readthedocs.io/) and saved to a file,
@@ -165,4 +165,4 @@ not depend on scikit-learn.
 
 - [PCA encoder](pca.md) — reducing or scaling the input first
 - [Domain Gap](domain_gap.md)
-- [Features configuration: tsne](../configuration/features.md#t-sne-encoder)
+- [Features configuration: tsne](../configuration/features.md#t-sne)

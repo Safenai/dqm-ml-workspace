@@ -1,7 +1,7 @@
 """Data loading and transformation configuration models.
 
 Defines models for filters, decoders, data splitting, column transformations,
-and dataloader configurations for Parquet and CSV sources.
+and loader configurations for Parquet and CSV sources.
 """
 
 from enum import StrEnum
@@ -76,11 +76,11 @@ class TransformConfig(BaseModel):
 
 
 class DataLoaderConfig(BaseModel):
-    """Configuration for a single dataloader (Parquet or CSV)."""
+    """Configuration for a single loader (Parquet or CSV)."""
 
     model_config = ConfigDict(extra="forbid")
 
-    name: str = Field(description="Unique name for this dataloader.")
+    name: str = Field(description="Unique name for this loader.")
     type: Literal["parquet", "csv"] = Field(description="Data file format.")
     path: str = Field(description="Glob pattern or path to data files.")
     id_column: str | None = Field(default=None, description="Column used as row identifier.")
@@ -134,7 +134,7 @@ class PairsConfig(BaseModel):
 
 
 class DataLoadersConfig(BaseModel):
-    """Collection of dataloaders for a job."""
+    """The ``dataloaders`` section: the loaders of a job."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -142,7 +142,7 @@ class DataLoadersConfig(BaseModel):
         default=None,
         description="Default storage config inherited by all loaders.",
     )
-    loaders: list[DataLoaderConfig] = Field(description="List of dataloader configurations.")
+    loaders: list[DataLoaderConfig] = Field(description="List of loader configurations.")
     pairs: PairsConfig | None = Field(
         default=None,
         description="Selection pairs compared by the gap processors (default: every pair).",

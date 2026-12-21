@@ -1,4 +1,4 @@
-# Text Tokens Encoder
+# Text Tokens
 
 The `text_tokens` encoder turns each text of a column into a vector of
 weighted token counts over the **whole vocabulary** of a Hugging Face
@@ -255,11 +255,11 @@ output and the gap's buffers hold the same width per row.
 |--------------|----------------------------------|----------------------------------------------|
 | 100 | 0.04 GB | 0.14 GB |
 | 1,000 | 0.37 GB | 1.4 GB |
-| 10,000 (the dataloader default) | 3.7 GB | 14 GB |
+| 10,000 (the loader default) | 3.7 GB | 14 GB |
 
 When a batch does not fit:
 
-- set a smaller `batch_size` on the dataloader;
+- set a smaller `batch_size` on the loader;
 - use [`text_hashing`](text_hashing.md), whose width you choose, instead
   of a vocabulary-wide vector.
 
@@ -299,4 +299,4 @@ tokens. Not every gap metric suits them:
 
 - [Domain Gap](domain_gap.md) — measuring the gap on the vectors
 - [Width and cost of the gap metrics](domain_gap.md#width-and-cost) — how the output width drives the time and memory of each gap
-- [Features configuration: text tokens](../configuration/features.md#text-tokens-encoder)
+- [Features configuration: text tokens](../configuration/features.md#text-tokens)

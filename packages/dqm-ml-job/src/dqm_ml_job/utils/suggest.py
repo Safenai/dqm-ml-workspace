@@ -11,7 +11,7 @@ def suggest_closest(comp_type: Any, registry: Iterable[str]) -> str | None:
     Scores each candidate as the maximum of the full-string
     similarity and the best ``_``-token-pair similarity, so a renamed
     key sharing a whole token (``embedding``) outranks a key sharing
-    only characters (``features_embeddings``).  Candidates scoring
+    only characters (``text_hashing``).  Candidates scoring
     below 0.5 are considered unrelated and yield no suggestion.
 
     Args:

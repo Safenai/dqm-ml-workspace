@@ -98,7 +98,7 @@ class CompletenessProcessor(MetricsProcessor):
             col_array = features[col]
             total_count = len(col_array)
 
-            # Count complete (non-null, non-NaN) samples in this batch.
+            # Count complete (non-null, non-NaN) rows in this batch.
             # pa.compute.is_valid() returns True for non-null values, but
             # float NaN from numpy is preserved as a valid float in Arrow
             # (not as a null), so we subtract NaN positions for float cols.

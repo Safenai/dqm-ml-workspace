@@ -94,7 +94,7 @@ def test_failure_rate_counts_every_image(tmp_path: Path, processor: str) -> None
     assert pq.read_table(out).num_rows == 10
 
     job = _job(data, out, processor, {"max_failure_rate": 0.05})
-    with pytest.raises(RuntimeError, match=r"10\.0% \(1 of 10 samples\) exceeds max 5\.0%"):
+    with pytest.raises(RuntimeError, match=r"10\.0% \(1 of 10 images\) exceeds max 5\.0%"):
         run(job)
 
 

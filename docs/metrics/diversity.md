@@ -1,4 +1,4 @@
-# Diversity Metric
+# Diversity
 
 The Diversity **Metric** evaluates the variety and distribution of values in your dataset. It provides four complementary indices that measure how many distinct categories exist and how evenly they are distributed. Each distinct value of a column counts as one category.
 

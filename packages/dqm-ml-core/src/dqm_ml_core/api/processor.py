@@ -76,7 +76,7 @@ class Processor:
             if failure_rate > self.errors_config.max_failure_rate:
                 raise RuntimeError(
                     f"[{self.name}] Failure rate {failure_rate:.1%} ({self._failure_count} of "
-                    f"{self._total_count} samples) exceeds max {self.errors_config.max_failure_rate:.1%}"
+                    f"{self._total_count} images) exceeds max {self.errors_config.max_failure_rate:.1%}"
                 )
 
     def needed_columns(self) -> list[str]:

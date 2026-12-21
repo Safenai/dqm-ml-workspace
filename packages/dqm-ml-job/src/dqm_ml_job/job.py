@@ -41,7 +41,7 @@ def _tqdm_file() -> TextIOWrapper | None:
     ``/dev/tty`` so the bars never enter a redirected/piped stderr and
     therefore never pollute pipeline log files. When there is no controlling
     terminal (CI, redirect, no pty), returns None and bars fall back to
-    ``sys.stderr`` (previous behaviour).
+    ``sys.stderr`` (previous behavior).
     """
     try:
         return Path("/dev/tty").open("w")
@@ -57,7 +57,7 @@ class DatasetJob:
 
     The job handles:
     1. Plugin discovery and component initialization.
-    2. Data selection discovery via DataLoaders.
+    2. Sample selection discovery via DataLoaders.
     3. Streaming execution: Iterating over selections and batches to
        compute features and metrics.
     4. Result persistence via OutputWriters.
@@ -132,7 +132,7 @@ class DatasetJob:
 
         logger.info(
             f"DQM job pipeline initialized will process "
-            f"{len(self.dataloaders)} dataloaders, "
+            f"{len(self.dataloaders)} loaders, "
             f"{len(self.features_processors) + len(self.metrics_processors) + len(self.gap_processors)} processors, "
             f"{1 if self.features_output else 0} output writers"
         )
@@ -436,7 +436,7 @@ class DatasetJob:
                 logger.info(f"    Generated metrics: {proc.generated_metrics()}")
 
     def _discover_selections(self) -> list[DataSelection]:
-        """Discover all data selections from all configured dataloaders.
+        """Discover all sample selections from all configured dataloaders.
 
         Returns:
             List of DataSelection instances.
@@ -621,7 +621,7 @@ class DatasetJob:
         return dataset_metrics
 
     def run(self) -> tuple[dict[Any, dict[str, Any]], pa.Table | None]:
-        """Execute the job on all discovered data selections.
+        """Execute the job on all discovered sample selections.
 
         This is the main entry point for execution. It iterates through every
         selection found by the loaders, computes statistics, and finally
@@ -724,7 +724,7 @@ class DatasetJob:
         dataselection_metrics_list: dict[str, dict[str, Any]],
         selection_pairs: list[tuple[str, str]] | None = None,
     ) -> pa.Table | None:
-        """Compute comparison metrics between every unique pair of data selections.
+        """Compute comparison metrics between every unique pair of sample selections.
 
         Builds a single table with one row per (pair, metric) combination.
         Different metric processors may produce different columns; missing
@@ -1012,7 +1012,7 @@ class DatasetJob:
         """Flush features to disk if memory threshold is exceeded.
 
         Args:
-            selection_name: Name of the current data selection.
+            selection_name: Name of the current sample selection.
             features_accumulator: Dict accumulating feature lists (mutated in place on flush).
             feature_array_size: Current memory usage estimate.
             part_index: Current chunk index.
@@ -1043,7 +1043,7 @@ class DatasetJob:
         """Concatenate and write remaining features that were never flushed.
 
         Args:
-            selection_name: Name of the current data selection.
+            selection_name: Name of the current sample selection.
             features_accumulator: Dict accumulating feature lists.
             part_index: Current chunk index.
         """
@@ -1085,7 +1085,7 @@ class DatasetJob:
           usage. Future versions will implement disk-flushing (chunking).
 
         Args:
-            selection_name: Name of the current data selection.
+            selection_name: Name of the current sample selection.
             selection: The selection iterator.
             ordered_processors: All processors in dependency order.
             plan: The processors' input columns on the selection, checked on the
@@ -1191,7 +1191,7 @@ class DatasetJob:
         ``selection`` column identifying which selection each row originates from.
 
         Args:
-            selection_name: Name of the current data selection (dataloader name).
+            selection_name: Name of the current sample selection (loader name).
             features: Mutable dict of column_name -> pa.Array to inject into.
         """
         if not self.features_output:

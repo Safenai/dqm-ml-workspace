@@ -172,14 +172,14 @@ def _init_components_from_list(
 
 
 def _init_dataloaders(validated: JobConfig, compute: ComputeConfig) -> dict[str, Any]:
-    """Initialize the dataloaders from the validated config.
+    """Initialize the loaders from the validated config.
 
     Args:
         validated: The validated job configuration.
         compute: The resolved compute configuration.
 
     Returns:
-        A dict mapping dataloader names to initialized instances.
+        A dict mapping loader names to initialized instances.
     """
     dataloaders_registry = PluginLoadedRegistry.get_dataloaders_registry()
     dataloader_dicts = [loader.model_dump(by_alias=True) for loader in validated.dataloaders.loaders]
@@ -194,7 +194,7 @@ def _init_dataloaders(validated: JobConfig, compute: ComputeConfig) -> dict[str,
             dl["errors"] = validated.errors.model_dump(exclude_unset=True)
         if dl_storage and not dl.get("storage"):
             dl["storage"] = dl_storage
-    return _init_components_from_list(dataloader_dicts, dataloaders_registry, "dataloader")
+    return _init_components_from_list(dataloader_dicts, dataloaders_registry, "loader")
 
 
 def _init_interfaces(

@@ -419,7 +419,7 @@
     },
     "DataLoaderConfig": {
       "title": "DataLoaderConfig",
-      "description": "Configuration for a single dataloader (Parquet or CSV).",
+      "description": "Configuration for a single loader (Parquet or CSV).",
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -483,7 +483,7 @@
         },
         "name": {
           "title": "Name",
-          "description": "Unique name for this dataloader.",
+          "description": "Unique name for this loader.",
           "type": "string"
         },
         "path": {
@@ -537,13 +537,13 @@
     },
     "DataLoadersConfig": {
       "title": "DataLoadersConfig",
-      "description": "Collection of dataloaders for a job.",
+      "description": "The ``dataloaders`` section: the loaders of a job.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
         "loaders": {
           "title": "Loaders",
-          "description": "List of dataloader configurations.",
+          "description": "List of loader configurations.",
           "type": "array",
           "items": {
             "$ref": "#/$defs/DataLoaderConfig"
@@ -2025,13 +2025,13 @@
     },
     "KsConfig": {
       "title": "KsConfig",
-      "description": "Kolmogorov-Smirnov test configuration for representativeness. Attributes: sample_size: Number of samples for KS testing. min_sample_size: Minimum samples required for KS test. sample_divisor: Divisor for automatic sample-size calculation.",
+      "description": "Kolmogorov-Smirnov test configuration for representativeness. Attributes: sample_size: Most values drawn per batch for the KS test. min_sample_size: Fewest values drawn per batch for the KS test. sample_divisor: Divisor for automatic sample-size calculation.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
         "min_sample_size": {
           "title": "Min Sample Size",
-          "description": "Minimum samples required for KS test.",
+          "description": "Fewest values drawn per batch for the KS test.",
           "type": "integer",
           "default": 50,
           "exclusiveMinimum": 0
@@ -2045,7 +2045,7 @@
         },
         "sample_size": {
           "title": "Sample Size",
-          "description": "Number of samples for KS testing.",
+          "description": "Most values drawn per batch for the KS test.",
           "type": "integer",
           "default": 500,
           "exclusiveMinimum": 0
@@ -2807,7 +2807,7 @@
         },
         "checksum_validation": {
           "title": "Checksum Validation",
-          "description": "Controls S3 checksum validation behaviour.",
+          "description": "Controls S3 checksum validation behavior.",
           "type": "string",
           "enum": [
             "when_required",

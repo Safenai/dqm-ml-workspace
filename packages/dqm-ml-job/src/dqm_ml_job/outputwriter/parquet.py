@@ -83,7 +83,7 @@ class ParquetOutputWriter:
         """
         if len(metrics_dict) <= 0:
             return
-        logger.debug(f"Writing metrics for the {len(metrics_dict)} data selections")
+        logger.debug(f"Writing metrics for the {len(metrics_dict)} sample selections")
         keys = list(metrics_dict.keys())
         flat = {sel: self._flatten_selection_metrics(subtrees) for sel, subtrees in metrics_dict.items()}
         metric_names = list(dict.fromkeys(name for sel in keys for name in flat[sel]))

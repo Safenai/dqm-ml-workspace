@@ -447,7 +447,7 @@ class ImageEmbeddingProcessor(FeaturesProcessor):
         per_layer_embeddings: dict[str, list[np.ndarray | None]],
         per_layer_channels: dict[str, list[int | None]],
     ) -> None:
-        """Append embeddings for a valid (non-None) item at the given position."""
+        """Append embeddings for a valid (non-None) row at the given position."""
         for col in layer_cols:
             per_layer_embeddings[col].append(batch_np_dict[col][pos])
         for col in channel_cols:

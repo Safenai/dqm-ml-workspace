@@ -43,7 +43,7 @@ flowchart LR
 
 **How it works:**
 
-1. **DataLoader** loads your data and creates **Data Selections** from it (Parquet, CSV, etc.)
+1. **DataLoader** loads your data and creates **Sample Selections** from it (Parquet, CSV, etc.)
 2. **Streaming Batches** process data in chunks — never loads the whole dataset into memory
 3. **Metric Processor** computes **Features** and intermediate **Batch Metric** statistics for each **Batch**
 4. **Intermediate Stats** accumulate as batches are processed

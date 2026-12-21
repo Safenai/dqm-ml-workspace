@@ -35,7 +35,7 @@ Configuration has 4 main sections, documented here in order of concern:
 | 3 | `dataloaders` | **Data Selection** — where data comes from | Data engineers |
 | 4 | `storage`, `compute`, `errors` (global) | **Global Configuration** — execution environment | DevOps, data scientists |
 
-The pipeline execution order is different from the authoring order: data loaders feed batches into each interface's processors. The sections below are ordered by **what you need to decide first** when writing a config.
+The pipeline execution order is different from the authoring order: the loaders feed batches into each interface's processors. The sections below are ordered by **what you need to decide first** when writing a config.
 
 - [Interfaces](interfaces.md) — Interface configuration and outputs
 - [Processors](processors.md) — Common processor structure and columns
@@ -61,4 +61,4 @@ your_key: value
 
 - [CLI Reference](../cli.md) — Command-line interface
 - [YAML Basics](../yaml_basics.md) — Quick reference for YAML syntax
-- [Formal and Core Concepts](../formal_concepts.md) for definitions of **Sample**, **Metric**, **Data Selection**, **Batch**, and related terminology.
+- [Formal and Core Concepts](../formal_concepts.md) for definitions of **Sample**, **Metric**, **Sample Selection**, **Batch**, and related terminology.

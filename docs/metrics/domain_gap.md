@@ -1,4 +1,4 @@
-# Domain Gap Metric
+# Domain Gap
 
 The **Domain Gap** **Metric** measures the statistical distance between a source and a target distribution based on **Embeddings** — one numerical vector per sample, produced by any features processor that emits them. It is used to quantify distribution differences between two datasets.
 
@@ -54,7 +54,7 @@ Domain Gap consumes **embeddings**: one numerical vector per sample, stored as a
 
 Input validation is strict: a `domain_gap` processor whose input column is missing, scalar, a list of strings, or otherwise not a fixed-size numeric list fails immediately with an error naming the column, describing what was found, and listing the features processors to chain before it. A silently-empty or silently-wrong run is never produced.
 
-> **Vocabulary note:** "embedding" here means *numerical vector per sample*, learned or not. Whether the vector carries the information you care about is a modelling question the metric cannot answer — encoder-based results are only as good as the encoder (see [Assumptions](#assumptions-and-honest-interpretation)).
+> **Vocabulary note:** "embedding" here means *numerical vector per sample*, learned or not. Whether the vector carries the information you care about is a modeling question the metric cannot answer — encoder-based results are only as good as the encoder (see [Assumptions](#assumptions-and-honest-interpretation)).
 
 ## Computation Modes
 
@@ -314,7 +314,7 @@ The polynomial kernel `(γ·⟨a,b⟩ + c)^d` has three knobs with distinct role
 
 | Parameter | Effect | Low value | High value |
 |-----------|--------|-----------|------------|
-| `degree` | Polynomial order of feature interactions | ~ linear (d=1) — coarse grouping | Captures complex interactions but emphasises large dot products (d≥4) — noise-prone |
+| `degree` | Polynomial order of feature interactions | ~ linear (d=1) — coarse grouping | Captures complex interactions but emphasizes large dot products (d≥4) — noise-prone |
 | `gamma` | Dot-product scaling (same name, different meaning from MMD-RBF) | Kernel response compressed — may under-estimate gaps | Kernel response amplified — may over-estimate gaps |
 | `coefficient0` | Additive bias term | Only angular similarity matters (c=0) — sensitive to direction only | All similarities amplified, even tiny dot products (c>0) — less discriminative |
 
@@ -361,7 +361,7 @@ PAD trains a linear SVM to distinguish source from target, then measures how wel
 
 | Evaluator | Sensitive to | Best for |
 |-----------|-------------|----------|
-| `"mse"` (default) | Squared errors → penalises confident mistakes heavily | Detecting any separable difference, even subtle |
+| `"mse"` (default) | Squared errors → penalizes confident mistakes heavily | Detecting any separable difference, even subtle |
 | `"mae"` | Absolute errors → more robust to outliers | Noisy embedding spaces; when a few extreme points differ but the bulk is similar |
 
 *Tip:* If PAD with `"mse"` gives a large gap but you suspect it's driven by a handful of outlier samples, re-run with `"mae"`. If the gap stays large, the drift is pervasive and real. If it shrinks significantly, the gap was outlier-driven and may not matter for training.
@@ -499,7 +499,7 @@ Synthetic data often has narrower distributions than real data:
 | Parameter | Risk | Mitigation |
 |---|---|---|
 | `histogram.range` too narrow | Both distributions look clipped → gap under-estimated | Use wide enough range to cover both |
-| `histogram.bins` too low | Both look similar to bin resolution | Increase until the gap stabilises |
+| `histogram.bins` too low | Both look similar to bin resolution | Increase until the gap stabilizes |
 
 *Tip:* Double `histogram.bins` and see if the Wasserstein distance changes significantly. If not, your bin count is adequate.
 
@@ -507,7 +507,7 @@ Synthetic data often has narrower distributions than real data:
 
 1. Start with defaults (`histogram.dims: 64`, `histogram.bins: 32`, `histogram.range: [-3.0, 3.0]`).
 2. Validate `histogram.range` against actual embedding values. Adjust if needed.
-3. Quick convergence check: run with 16, 32, and 64 bins. If the value stabilises, you're fine. If it keeps changing, increase further.
+3. Quick convergence check: run with 16, 32, and 64 bins. If the value stabilizes, you're fine. If it keeps changing, increase further.
 4. `histogram.dims` at 64 is sufficient for most purposes — beyond that, extra dimensions add marginal information at linear compute cost.
 5. Lock all parameters once chosen — the ranking matters, not the absolute value.
 

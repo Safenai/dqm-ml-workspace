@@ -4,7 +4,7 @@ This page is for developers who want to understand how DQM-ML is structured and 
 
 > **See also:** 
 
-> [Concepts](formal_concepts.md) for definitions of **Metric**, **Batch Metric**, **Data Selection**, **Processor**, and related terminology used throughout this page.
+> [Concepts](formal_concepts.md) for definitions of **Metric**, **Batch Metric**, **Sample Selection**, **Processor**, and related terminology used throughout this page.
 
 > For the full developer guide, see [Developer Guide](developer.md).
 
@@ -141,8 +141,8 @@ Extends `Processor`. Implement:
 
 Data loaders work in two tiers:
 
-1. **`DataLoader`**: Factory that discovers what **Data Selections** are available
-2. **`DataSelection`**: Handles iterating through a specific **Data Selection** in **Batches**
+1. **`DataLoader`**: Factory that discovers what **Sample Selections** are available
+2. **`DataSelection`**: Handles iterating through a specific **Sample Selection** in **Batches**
 
 ## Coding Standards
 

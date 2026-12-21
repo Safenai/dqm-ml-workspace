@@ -353,15 +353,15 @@ class KsConfig(BaseModel):
     """Kolmogorov-Smirnov test configuration for representativeness.
 
     Attributes:
-        sample_size: Number of samples for KS testing.
-        min_sample_size: Minimum samples required for KS test.
+        sample_size: Most values drawn per batch for the KS test.
+        min_sample_size: Fewest values drawn per batch for the KS test.
         sample_divisor: Divisor for automatic sample-size calculation.
     """
 
     model_config = ConfigDict(extra="forbid")
 
-    sample_size: int = Field(default=500, gt=0, description="Number of samples for KS testing.")
-    min_sample_size: int = Field(default=50, gt=0, description="Minimum samples required for KS test.")
+    sample_size: int = Field(default=500, gt=0, description="Most values drawn per batch for the KS test.")
+    min_sample_size: int = Field(default=50, gt=0, description="Fewest values drawn per batch for the KS test.")
     sample_divisor: int = Field(
         default=20,
         gt=0,

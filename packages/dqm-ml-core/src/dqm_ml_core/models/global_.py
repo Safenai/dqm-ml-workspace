@@ -56,7 +56,7 @@ class StorageConfig(BaseModel):
 
     checksum_validation: Literal["when_required", "always", "never"] = Field(
         default="when_required",
-        description="Controls S3 checksum validation behaviour.",
+        description="Controls S3 checksum validation behavior.",
     )
 
     @model_validator(mode="after")
