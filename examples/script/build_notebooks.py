@@ -125,10 +125,10 @@ cells_n1 = [
         I + 'print("Run `python script/generate_data.py` first")',
     ),
     # ═══════════════════════════════════════════════════════════
-    # STEP 1: Visual Features
+    # STEP 1: Image Features
     # ═══════════════════════════════════════════════════════════
     md(
-        "## 1. Visual Features\n"
+        "## 1. Image Features\n"
         "\n"
         "Extracts per-image quality indicators (luminosity, contrast, blur, entropy) from synthetic 32\u00d732 images."
     ),
@@ -171,7 +171,7 @@ cells_n1 = [
         "ax.set_xticks(x + w)",
         "ax.set_xticklabels(short_labels)",
         'ax.set_ylabel("Mean value")',
-        'ax.set_title("Visual Features by Acquisition Source")',
+        'ax.set_title("Image Features by Acquisition Source")',
         "ax.legend()",
         TIGHT_LAYOUT,
         PLT_SHOW,
@@ -217,7 +217,7 @@ cells_n1 = [
     # STEP 3: Completeness
     # ═══════════════════════════════════════════════════════════
     md(
-        "## 3. Completeness\n\nChecks every sample for missing values in the visual-feature columns (1200 rows, 4 features)."
+        "## 3. Completeness\n\nChecks every sample for missing values in the image-feature columns (1200 rows, 4 features)."
     ),
     code(
         CONFIG_MARKER,
@@ -254,7 +254,7 @@ cells_n1 = [
     md(
         "## 4. Diversity\n"
         "\n"
-        "Measures class balance and category spread using Simpson, Gini, Shannon, and Richness indices on the visual features dataset (output of step 3), grouped by class and source."
+        "Measures class balance and category spread using Simpson, Gini, Shannon, and Richness indices on the image features dataset (output of step 1), grouped by class and source."
     ),
     code(
         CONFIG_MARKER,
@@ -292,7 +292,7 @@ cells_n1 = [
     md(
         "## 5. Representativeness\n"
         "\n"
-        "Tests whether luminosity, contrast, blur, and entropy (from step 3) follow a normal distribution using chi-square, KS, entropy, and GRTE."
+        "Tests whether luminosity, contrast, blur, and entropy (from step 1) follow a normal distribution using chi-square, KS, entropy, and GRTE."
     ),
     code(
         CONFIG_MARKER,
@@ -474,7 +474,7 @@ cells_n2 = [
         "object construction. This demonstrates how the Python object model works under the hood: "
         "DataLoaders, Processors, OutputWriters, and the Job orchestrator.\n"
         "\n"
-        "The pipeline runs 3 filtered+split data loaders, 2 feature processors (visual + embedding), "
+        "The pipeline runs 3 loaders (filtered and split), 2 features processors (image features + embedding), "
         "3 metric processors (completeness, diversity, representativeness), and 3 gap processors "
         "(FID, MMD-RBF, Wasserstein-1D) \u2014 all in a single `job.run()` call."
         "\n"
@@ -515,7 +515,7 @@ cells_n2 = [
     code(
         "import pyarrow as pa",
         "",
-        "# Compute global mean/std of visual features across ALL data",
+        "# Compute global mean/std of image features across ALL data",
         "# so representativeness uses a consistent reference distribution",
         "# instead of per-selection first-batch estimates.",
         'raw = pd.read_parquet("../data/samples_with_images.parquet")',
@@ -526,7 +526,6 @@ cells_n2 = [
         I + CONFIG_OPEN,
         I * 2 + COLUMNS_INPUT_IMAGE_BYTES,
         I * 2 + '"features": ["luminosity", "contrast", "blur", "entropy"],',
-        I * 2 + '"grayscale": True,',
         I * 2 + '"normalize": True,',
         I * 2 + '"histogram": {"bins": 256},',
         I * 2 + '"laplacian_kernel": "3x3",',
@@ -550,9 +549,9 @@ cells_n2 = [
         "for p in dist_params:",
         I + 'print(f\'  {p["column"]:40s}  mean={p["mean"]:.4f}  std={p["std"]:.4f}\')',
     ),
-    # ---- DataLoaders ----
+    # ---- Loaders ----
     md(
-        "### Build DataLoaders\n"
+        "### Build the loaders\n"
         "\n"
         "Three `ParquetDataLoader` instances, each filtering by a different source and splitting by class."
     ),
@@ -607,13 +606,13 @@ cells_n2 = [
         I + '"reserve": loader_reserve,',
         I + '"zoo": loader_zoo,',
         "}",
-        'print(f"Created {len(dataloaders)} dataloaders")',
+        'print(f"Created {len(dataloaders)} loaders")',
     ),
     # ---- Processors ----
     md(
         "### Build Processors\n"
         "\n"
-        "Eight processors: visual features \u2192 embeddings (feature producers), then completeness, "
+        "Eight processors: image features \u2192 embeddings (feature producers), then completeness, "
         "diversity, representativeness (metrics), and finally three domain-gap variants (FID, MMD-RBF, Wasserstein)."
     ),
     code(
@@ -623,7 +622,6 @@ cells_n2 = [
         I + CONFIG_OPEN,
         I * 2 + COLUMNS_INPUT_IMAGE_BYTES,
         I * 2 + '"features": ["luminosity", "contrast", "blur", "entropy"],',
-        I * 2 + '"grayscale": True,',
         I * 2 + '"normalize": True,',
         I * 2 + '"histogram": {"bins": 256},',
         I * 2 + '"laplacian_kernel": "3x3",',
@@ -713,6 +711,8 @@ cells_n2 = [
         I + CONFIG_OPEN,
         I * 2 + COLUMNS_INPUT_EMBEDDING,
         I * 2 + '"distance": {"metric": "wasserstein_1d"},',
+        I * 2 + '# ResNet-18 embeddings are >= 0; the 64 dimensions read stay below 7',
+        I * 2 + '"summary": {"histogram": {"range": [-0.5, 7.0]}},',
         I + "},",
         ")",
         "",
@@ -756,9 +756,9 @@ cells_n2 = [
     md(
         "### Assemble DatasetJob and Execute\n"
         "\n"
-        "The `DatasetJob` ties everything together. It discovers data selections from the loaders "
+        "The `DatasetJob` ties everything together. It discovers the sample selections from the loaders "
         "(6 total: 3 sources \u00d7 2 classes), streams through batches, computes features and metrics, "
-        "and produces the delta (gap) table."
+        "and produces the gap output."
     ),
     code(
         "job = DatasetJob(",
@@ -790,7 +790,7 @@ cells_n2 = [
         I + "gap_writer.flush()",
         "",
         'print(f"Processed {len(metrics_dict)} selections")',
-        'print(f"Delta table: {delta_table.num_rows if delta_table else 0} rows")',
+        'print(f"Gap output: {delta_table.num_rows if delta_table else 0} rows")',
     ),
     # ---- Display results ----
     md(
@@ -802,7 +802,12 @@ cells_n2 = [
         "# Load the three output files produced by DatasetJob",
         'features = pd.read_parquet("../outputs/full_story_features.parquet")',
         'metrics = pd.read_parquet("../outputs/full_story_metrics.parquet")',
-        'gap = pd.read_parquet("../outputs/full_story_gap.parquet")',
+        "# Gap columns are named <processor name>_<metric>: keep the metric name only",
+        'gap = pd.read_parquet("../outputs/full_story_gap.parquet").rename(columns={',
+        I + '"fid_gap_fid": "fid",',
+        I + '"mmd_rbf_gap_mmd_rbf": "mmd_rbf",',
+        I + '"wasserstein_gap_wasserstein_1d": "wasserstein_1d",',
+        "})",
         "",
         '#print("### Features \u2014 aggregated by source")',
         "feat_cols = [",
@@ -864,8 +869,8 @@ cells_n2 = [
     md(
         "### Visualization A: Representativeness Heatmap\n"
         "\n"
-        "Chi-square normality test p-values (as \u2212log\u2081\u2080) for each visual feature across all 6 selections.\n"
-        "Higher values mean stronger deviation from a normal distribution. Safari selections clearly stand out with non-normal contrast, blur, and entropy."
+        "Chi-square normality test p-values (as \u2212log\u2081\u2080) for each image feature across all 6 selections.\n"
+        "Higher values mean stronger deviation from a normal distribution. Every selection rejects the normal distribution fitted on the whole dataset, for all four features: each (source, class) selection differs from the pooled data."
     ),
     code(
         'feat_names = ["luminosity", "contrast", "blur", "entropy"]',
@@ -948,10 +953,10 @@ cells_n2 = [
     md(
         "### Visualization C: Three Metrics Compared\n"
         "\n"
-        "Min-max normalised FID, MMD-RBF, and Wasserstein-1D for the top 8 pairs, sorted by FID."
+        "Min-max normalized FID, MMD-RBF, and Wasserstein-1D for the top 8 pairs, sorted by FID."
     ),
     code(
-        "# Pivot and normalise for comparison",
+        "# Pivot and normalize for comparison",
         "pvt = pivoted.copy()",
         'norm_cols = ["fid", "mmd_rbf", "wasserstein_1d"]',
         "for c in norm_cols:",
@@ -974,8 +979,8 @@ cells_n2 = [
         'ax.bar(x + w, top8["wasserstein_1d_norm"], w, label="Wasserstein", color="#55A868")',
         "ax.set_xticks(x)",
         'ax.set_xticklabels(top8["pair"], rotation=45, ha="right", fontsize=8)',
-        'ax.set_ylabel("Normalised score (0\u20131)")',
-        'ax.set_title("Top 8 Domain Gaps \u2014 Three Metrics (Min-Max Normalised)")',
+        'ax.set_ylabel("Normalized score (0\u20131)")',
+        'ax.set_title("Top 8 Domain Gaps \u2014 Three Metrics (Min-Max Normalized)")',
         "ax.legend(fontsize=9)",
         TIGHT_LAYOUT,
         PLT_SHOW,
@@ -1022,15 +1027,14 @@ cells_n2 = [
         "The full pipeline produced three output files with feature vectors, per-selection metrics, "
         "and pairwise domain-gap scores. Key findings:\n"
         "\n"
-        "* **FID** (36\u2013636 dynamic range) provides the clearest separation between domains\n"
-        "* **MMD-RBF** with default \u03b3=1.0 shows minimal variation (0.018\u20130.023) across all pairs\n"
-        "* **Wasserstein-1D** follows FID\u2019s ranking with moderate separation\n"
-        "* Same-source, different-species pairs have the lowest FID (36\u201346)\n"
-        "* Cross-source pairs of the same species rank higher (122\u2013624)\n"
-        "* Zoo\u2194safari pairs show the largest shift (FID 533\u2013636)\n"
-        "* Safari selections have non-normal contrast, blur, and entropy "
-        "(chi-square p < 0.05); reserve and zoo are predominantly normal "
-        "or have insufficient histogram bins\n"
+        "* **FID** (33\u2013154) provides the clearest separation between domains\n"
+        "* **MMD-RBF** with \u03b3=1.0 shows minimal variation (0.018\u20130.022) and does not rank the pairs\n"
+        "* **Wasserstein-1D** follows FID\u2019s ranking (0.06\u20130.21)\n"
+        "* Same-source, different-species pairs have low FID (33\u201346)\n"
+        "* Pairs of a reserve selection and a safari or zoo selection show the largest shift (FID 95\u2013154): "
+        "reserve is the distinctive source\n"
+        "* Every selection rejects the normal distribution fitted on the whole dataset (chi-square p < 0.05) "
+        "for all four image features\n"
         "\n"
         "For this dataset, FID alone suffices to detect and rank domain gaps."
     ),
