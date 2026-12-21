@@ -2,9 +2,9 @@
 
 The processor is built from a configuration with ``reference:``. Covers
 column coverage on the first batch (wildcard inputs), the adopted reference
-edges, expected counts, self-consistency and shift, out-of-range clipping,
-mass in empty reference bins, KS rejected against a reference, and
-``reset()`` keeping the reference.
+edges, expected counts, the two-sample chi-square, self-consistency and
+shift, out-of-range clipping, mass in empty reference bins, KS rejected
+against a reference, and ``reset()`` keeping the reference.
 """
 
 import json
@@ -159,22 +159,52 @@ class TestCustomCompute:
         np.testing.assert_array_equal(counts, np.histogram(values, bins=_EDGES)[0])
 
     def test_expected_counts_from_reference(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """Expected = counts_ref * total_obs / total_ref."""
+        """GRTE's expected counts = counts_ref * total_obs / total_ref."""
         reference = _records()
-        proc = _proc(["x"], metrics=["chi-square"])
+        proc = _proc(["x"], metrics=["grte"])
         seen: dict[str, np.ndarray] = {}
-        original = proc._compute_chi_square_metric
+        original = proc._compute_grte_metric
 
         def spy(obs: np.ndarray, exp: np.ndarray) -> dict[str, Any]:
             seen["obs"], seen["exp"] = obs, exp
             return original(obs, exp)
 
-        monkeypatch.setattr(proc, "_compute_chi_square_metric", spy)
+        monkeypatch.setattr(proc, "_compute_grte_metric", spy)
         target = _target(n=1234)
         _run(proc, [target])
         ref_counts = reference["x"].counts
         np.testing.assert_allclose(seen["exp"], ref_counts * 1234 / ref_counts.sum())
         assert seen["obs"].sum() == 1234
+
+    def test_two_sample_chi_square_closed_form(self) -> None:
+        """Chi-square is the 2 x k homogeneity test of the reference and observed counts (k - 1 dof)."""
+        record = HistogramRecord(column="y", edges=_EDGES, counts=np.array([10, 20, 30, 40, 0, 0, 0, 0, 0, 0]))
+        values = np.repeat([0.5, 1.5, 2.5, 3.5], [8, 6, 4, 2])
+        result = _run(_proc(["y"], reference=[record], metrics=["chi-square"]), [{"y": values[:7]}, {"y": values[7:]}])
+        r, o = np.array([10.0, 20.0, 30.0, 40.0]), np.array([8.0, 6.0, 4.0, 2.0])
+        k1, k2 = np.sqrt(o.sum() / r.sum()), np.sqrt(r.sum() / o.sum())
+        statistic = float(np.sum((k1 * r - k2 * o) ** 2 / (r + o)))
+        assert result["y_chi-square_statistic"] == pytest.approx(statistic)
+        assert result["y_chi-square_p_value"] == pytest.approx(stats.chi2.sf(statistic, df=3))
+
+    def test_observed_in_empty_reference_bin_raises_statistic(self) -> None:
+        """A compared value in a bin empty in the reference counts in chi-square."""
+        record = HistogramRecord(column="y", edges=_EDGES, counts=np.array([10, 10, 10, 10, 0, 0, 0, 0, 0, 0]))
+        base = np.repeat([0.5, 1.5, 2.5, 3.5], 5)
+        without = _run(_proc(["y"], reference=[record], metrics=["chi-square"]), [{"y": base}])
+        with_empty = _run(
+            _proc(["y"], reference=[record], metrics=["chi-square"]), [{"y": np.append(base, [5.5, 5.5])}]
+        )
+        assert without["y_chi-square_statistic"] == pytest.approx(0.0, abs=1e-12)
+        assert with_empty["y_chi-square_statistic"] > 1.0
+        assert with_empty["y_chi-square_p_value"] < without["y_chi-square_p_value"]
+
+    def test_fewer_than_two_bins_insufficient(self) -> None:
+        """Reference and compared values all in one bin → ``insufficient_bins``."""
+        record = HistogramRecord(column="y", edges=_EDGES, counts=np.array([10, 0, 0, 0, 0, 0, 0, 0, 0, 0]))
+        result = _run(_proc(["y"], reference=[record], metrics=["chi-square"]), [{"y": np.array([0.5, 0.6])}])
+        assert result["y_chi-square_interpretation"] == "insufficient_bins"
+        assert np.isnan(result["y_chi-square_p_value"])
 
     def test_self_consistency(self) -> None:
         """The reference's own data → chi-square statistic 0 and p-value 1."""

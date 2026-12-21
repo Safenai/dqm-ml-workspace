@@ -14,7 +14,7 @@ Representativeness answers: *"Does this feature column follow the distribution I
 
 | Test | What It Computes | Interpretation |
 |------|-----------------|----------------|
-| **Chi-Square (χ²)** | Goodness-of-fit between observed binned frequencies and expected frequencies | p-value < alpha → feature **does not** follow the distribution |
+| **Chi-Square (χ²)** | Goodness-of-fit between observed binned frequencies and expected frequencies; with `custom`, homogeneity of the observed and reference histograms | p-value < alpha → feature **does not** follow the distribution |
 | **Kolmogorov-Smirnov (KS)** | Maximum distance between empirical and theoretical CDFs | p-value < alpha → feature **does not** follow the distribution (uses random sampling); `normal` / `uniform` only |
 | **Shannon Entropy** | Information diversity of the binned distribution | Higher values → more spread across bins; lower → concentrated in few bins |
 | **GRTE** | Granular Relative Theoretical Entropy — exponential gap between observed and theoretical entropy | Higher values → more representative; lower → poorly representative |
@@ -176,12 +176,16 @@ Omit to auto-estimate from data (default behaviour).
 
 Controls how distribution parameters (mean/std for normal, min/max for uniform) are estimated for generating expected counts in the chi-square test. Expected counts are then computed using the method specified by [`expected_counts_method`](#expected_counts_method-optional-default-cdf).
 
+It applies to `normal` and `uniform` only. With `custom`, the reference histogram gives the target and nothing is estimated: `mean_std_estimation` is rejected at startup.
+
 | Strategy | Behaviour | When to use |
 |----------|-----------|-------------|
 | `from_all_data` | Estimate from all the rows of the selection, in one pass. The bins are cut on the first batch; each batch also reports its row count, mean and sum of squared deviations (`normal`) or its row count, min and max (`uniform`), merged exactly at the end; the expected counts and the KS curve use the merged parameters. The result does not depend on the batch size. | **Default.** Any dataset. The first batch should still resemble the rest: it places the bins (sorted rows crowd them in one tail, which costs power, not false alarms). |
 | `from_first_batch` | Estimate from the first batch's data and reuse for all batches of the same selection. | Reproducing results computed before `from_all_data` became the default. On a dataset larger than one batch, the first batch's sampling error is read as a mismatch of the whole dataset: on rows of the target (1,000 rows, batches of 100, 10 bins), chi-square flags 54 % of shuffled datasets and all sorted ones at alpha 0.05; at 100,000 rows in the default batches of 10,000, 50 %. |
 | `per_batch` | Each batch is compared with the target around its own mean/std (min/max for `uniform`). The bins stay those of the first batch (with outer bins, so no value is lost); each batch adds its observed counts and its expected counts, and chi-square, GRTE and Shannon entropy use the sums. KS compares the samples with the mixture of the per-batch curves, each weighted by its row count. | Checking the *shape* of each batch when its location or spread legitimately changes between batches. A drift of the mean across batches is not detected, by design (the domain gap covers it). |
 | `user_provided` | Use the explicit per-column parameters from `distribution_params`. | Known reference distribution (e.g. standard-scaled Normal(0,1)). Eliminates data-dependent estimation entirely. See [`distribution_params`](#distribution_params-optional) for format. |
+
+**The default checks a shape, not a reference.** Every strategy but `user_provided` fits the target to the data being checked, so the check answers "is this column normal (uniform)?", not "does it follow the data I trust?". A shift of the whole column is not detected: on normal rows shifted by 0.1 to 0.5 standard deviation (100 to 10,000 rows), chi-square flagged at most 2.2 % and KS at most 0.2 % of the datasets with the parameters estimated from the data; with the parameters given, chi-square flagged 54 % to 100 % of those of 1,000 rows or more. To compare a dataset with a reference dataset (test rows against training rows, for example), use [`distribution: custom`](#comparing-against-a-reference-histogram-custom) with the reference dataset's histogram, or `user_provided` with the reference dataset's mean and standard deviation (min and max for `uniform`).
 
 ## Practical Effect of Parameters
 
@@ -494,7 +498,10 @@ processor and the column:
 - a column listed twice in `reference`;
 - every compared column needs a `reference` entry, and every entry must be a
   compared column. With patterns or `exclude` in `columns`, this is checked on
-  the first batch, once the columns are resolved.
+  the first batch, once the columns are resolved;
+- `histogram`, `distribution_params`, `mean_std_estimation`,
+  `expected_counts_method` and `ks`, which have no meaning against a
+  reference histogram (see [How the comparison works](#how-the-comparison-works)).
 
 The reference range should cover the data: values outside it are counted in
 the first and last bins.
@@ -559,24 +566,43 @@ Distribution processor if there are many.
   reference's bin edges; nothing is re-binned. `histogram`,
   `distribution_params`, `mean_std_estimation`, `expected_counts_method` and
   `ks` have no meaning here and are rejected.
-- **Expected counts** are the reference counts rescaled to the observed total:
-  `expected = counts_ref × total_observed / total_ref`.
-- **Chi-square and GRTE** use these expected counts with the same formulas as
-  for `normal` / `uniform`. **Shannon entropy** is the entropy of the observed
-  counts on the reference's bins.
+- **Chi-square is a two-sample test.** The reference is a sample too: its
+  counts are not taken as exact. Chi-square tests whether the observed and the
+  reference counts come from the same distribution (the homogeneity test of
+  the 2 × k table of both histograms, on the bins where either count is
+  positive, with k − 1 degrees of freedom). Fewer than 2 such bins give
+  `insufficient_bins`. Copy the reference counts as they are, not rescaled or
+  turned into proportions: the test reads their total as the reference's
+  sample size.
+- **GRTE** uses the reference counts rescaled to the observed total as
+  expected counts, `expected = counts_ref × total_observed / total_ref`, with
+  the same formula as for `normal` / `uniform`. **Shannon entropy** is the
+  entropy of the observed counts on the reference's bins.
 - **Values outside the reference range** are counted in the first or last bin,
   a warning is logged, and the counts are reported as `underflow` / `overflow`
   in `_metadata`.
-- **Values in bins where the reference has no value** are ignored by
-  chi-square (as for empty expected bins in the other modes); a warning is
-  logged and the count is reported as `observed_in_empty_reference_bins` in
-  `_metadata`.
+- **Values in bins where the reference has no value** count in chi-square as
+  a difference from the reference; a warning is logged and the count is
+  reported as `observed_in_empty_reference_bins` in `_metadata`.
 
 ### Honest reading of the results
 
-- The reference is an **estimate** too: chi-square treats it as exact, so a
-  reference built from few values makes the test flag noise. Prefer a
-  reference with clearly more values than the data you compare.
+- The reference is an **estimate** too, which the two-sample test accounts
+  for: the false-alarm rate stays at alpha whatever the sizes of the reference
+  and of the compared data. A test taking the reference counts as exact would
+  not: on 1,000 compared rows drawn from the reference's distribution, at
+  alpha 0.05, it flags
+
+  | Compared rows / reference rows | Reference taken as exact | Two-sample test |
+  |---|---|---|
+  | 0.01 | 5.7 % | 5.3 % |
+  | 0.1 | 8.1 % | 4.6 % |
+  | 0.25 (an 80 / 20 split) | 14.6 % | 4.6 % |
+  | 0.5 | 29.1 % | 5.3 % |
+  | 1 | 53.3 % | 5.6 % |
+
+  A small reference still costs power: it makes real differences harder to
+  detect.
 - Many `underflow` / `overflow` values mean the data left the reference
   range: check the data, or recompute the reference on a wider range.
 - A reference describes the data at the time it was computed. Recompute it
@@ -677,4 +703,5 @@ For each input column `X` and each enabled metric, the processor produces:
 With `distribution: custom`, `_metadata` contains `"distribution": "custom"`,
 `reference` (`source: "configuration"` and the reference's `sample_count` per
 column) and, per column, `bins`, `reference_sample_count`, `underflow`,
-`overflow` and `observed_in_empty_reference_bins`.
+`overflow` and `observed_in_empty_reference_bins` (values in bins where the
+reference has no value, counted in chi-square).

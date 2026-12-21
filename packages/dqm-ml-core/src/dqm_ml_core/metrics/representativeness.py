@@ -712,6 +712,45 @@ class RepresentativenessProcessor(MetricsProcessor):
                 "note": "using observed counts only due to statistical constraints",
             }
 
+    def _compute_two_sample_chi_square_metric(self, ref_counts: np.ndarray, obs_counts: np.ndarray) -> dict[str, Any]:
+        """Compute the chi-square homogeneity test between reference and observed counts.
+
+        The reference is a sample too: the 2 x k contingency table of both count
+        vectors is tested, on the bins where either count is positive, with k - 1
+        degrees of freedom and no continuity correction.
+
+        Args:
+            ref_counts: Reference frequency counts per bin.
+            obs_counts: Observed frequency counts per bin, on the same bins.
+
+        Returns:
+            Dict with p_value, statistic, interpretation keys.
+        """
+        mask = (ref_counts > 0) | (obs_counts > 0)
+        if mask.sum() < 2 or ref_counts.sum() <= 0 or obs_counts.sum() <= 0:
+            return {
+                "p_value": float("nan"),
+                "statistic": float("nan"),
+                "interpretation": "insufficient_bins",
+            }
+        table = np.vstack([ref_counts[mask], obs_counts[mask]]).astype(np.float64)
+        try:
+            chi = stats.chi2_contingency(table, correction=False)
+        except ValueError as e:
+            return {
+                "p_value": float("nan"),
+                "statistic": float("nan"),
+                "interpretation": f"chi_square_failed: {e!s}",
+            }
+        return {
+            "p_value": float(chi.pvalue),
+            "statistic": float(chi.statistic),
+            "interpretation": self.interpretation_thresholds.get(
+                "follows_distribution" if chi.pvalue >= self.alpha else "does_not_follow_distribution",
+                "follows_distribution",
+            ),
+        }
+
     def _compute_ks_metric(self, col: str, batch_metrics: dict[str, pa.Array]) -> dict[str, Any]:
         """Compute Kolmogorov-Smirnov test using sampled data.
 
@@ -966,7 +1005,7 @@ class RepresentativenessProcessor(MetricsProcessor):
 
         col_res: dict[str, Any] = {}
         if "chi-square" in self.metrics:
-            col_res["chi-square"] = self._compute_chi_square_metric(obs_counts, exp_counts)
+            col_res["chi-square"] = self._compute_two_sample_chi_square_metric(ref_counts, obs_counts)
         if "shannon-entropy" in self.metrics:
             col_res["shannon-entropy"] = self._compute_shannon_entropy_metric(obs_counts)
         if "grte" in self.metrics:
@@ -994,7 +1033,7 @@ class RepresentativenessProcessor(MetricsProcessor):
         if in_empty:
             logger.warning(
                 f"[{self.name}] observed values fall in bins where the reference has no value "
-                f"(ignored by chi-square): {', '.join(in_empty)}"
+                f"(counted as a difference by chi-square): {', '.join(in_empty)}"
             )
 
     def _build_custom_metadata(self, total_samples: int, column_meta: dict[str, dict[str, int]]) -> str:
