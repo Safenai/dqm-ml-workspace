@@ -41,10 +41,10 @@ read:
 Any other key stops the job at startup with a message naming the key and
 where to set it instead: `log_level` and `progress_bar` apply to the whole
 job (root `compute`); `errors.tabular.on_file_not_found` is read by the
-loaders (root `errors`); a `features` or `gap` processor stops the job at
-startup on a named input column that is in no loader's data and that no
-features processor produces, and skips with a warning a column that some
-selections lack.
+loaders (root `errors`); `errors.tabular.on_missing_column` is not read
+by the `features` and `gap` processors: see
+[Columns](processors.md#22-columns) for what every processor does with a
+missing input column.
 
 `gap` also accepts `compute.device` but ignores it, with a warning that it
 has no effect: the gap processors run on CPU only.

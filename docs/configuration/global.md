@@ -135,8 +135,10 @@ The loaders read the data files and the image files, and follow the root
 
 > An interface `errors` block overrides, for that interface only, the keys
 > it writes; the other keys keep the root values. `on_missing_column` is
-> read by the `metrics` processors only. A column named in `columns.input`
-> of a `features` or `gap` processor (a name, not a pattern) that is in no
-> loader's data and that no features processor produces stops the job at
-> startup, naming the processor and the column; a column present in some
-> loaders only is skipped, with a warning, in the selections that lack it.
+> read by the `metrics` processors only, and only with a loader that does
+> not report the columns of its data. With the built-in loaders, a column
+> named in `columns.input` of any processor (a name, not a pattern) that is
+> in no loader's data and that no features processor produces stops the
+> job at startup, `silent_fail` included; a column present in some loaders
+> only makes the processor skip, with a warning, the selections that lack
+> it (see [Columns](processors.md#22-columns)).

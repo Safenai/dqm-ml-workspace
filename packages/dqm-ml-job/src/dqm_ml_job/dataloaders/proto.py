@@ -44,8 +44,10 @@ class DataLoader(Protocol):
     discovering available DataSelections based on its configuration.
 
     A loader may also set ``data_columns`` (list of str) in ``get_selections``:
-    the columns its batches carry. When every loader sets it, the job stops at
-    startup on a named processor input column that none has.
+    the columns its batches carry. When every loader sets it, the job checks
+    the processors' input columns at startup (a named column that none has
+    stops the job) and skips, in each selection, the processors naming a
+    column its loader lacks.
     """
 
     id_column: str | None = None  # column identifying each row (None if the loader sets none)

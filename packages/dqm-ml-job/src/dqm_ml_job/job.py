@@ -109,6 +109,7 @@ class DatasetJob:
         self.errors_by_interface = errors_by_interface or {}
         self.compute_max_memory = compute_max_memory
         self.pairs = pairs
+        self._loader_of_selection: dict[str, str] = {}  # selection name -> loader name, set by _discover_selections
 
         self._resolve_output_columns()
         self._check_id_columns()
@@ -437,6 +438,7 @@ class DatasetJob:
             for selection in loader.get_selections():
                 all_selections.append(selection)
                 loaders_of.setdefault(selection.name, []).append(loader_name)
+        self._loader_of_selection = {name: loaders[0] for name, loaders in loaders_of.items()}
         for name, loaders in loaders_of.items():
             if len(loaders) > 1:
                 raise ValueError(
@@ -463,27 +465,38 @@ class DatasetJob:
                 produced.setdefault(col, name)
         return produced
 
-    def _check_input_columns_exist(self) -> None:
-        """Stop when a named input column of a features or gap processor exists nowhere.
-
-        A column written by name in ``columns.input`` (not a pattern) must be
-        in the data of at least one loader or produced by another features
-        processor. A column present in some loaders only is checked per batch
-        (the selections lacking it warn and skip it). No check when a loader
-        does not report its columns.
-
-        Raises:
-            ValueError: Naming the processor and the column, with the
-                available columns and the closest name.
-        """
+    def _loader_columns(self) -> list[list[str]] | None:
+        """Return the columns of each loader's data, or None when a loader does not report them."""
         per_loader: list[list[str] | None] = [
             getattr(loader, "data_columns", None) for loader in self.dataloaders.values()
         ]
         if not per_loader or any(columns is None for columns in per_loader):
+            return None
+        return [columns or [] for columns in per_loader]
+
+    def _check_input_columns_exist(self) -> None:
+        """Check every processor's ``columns.input`` and ``columns.exclude`` against the data, at startup.
+
+        A column written by name in ``columns.input`` (not a pattern) must be
+        in the data of at least one loader or produced by a features
+        processor, whatever the error policies: the job stops otherwise. A
+        column present in some loaders only is checked per selection (see
+        :meth:`_selection_processors`). A pattern or an ``exclude`` entry
+        matching no column logs a warning; the job stops when a processor is
+        left with no column to read. No check when a loader does not report
+        its columns.
+
+        Raises:
+            ValueError: Naming the processor and the column, with the
+                available columns and the closest name; or naming the
+                processor left with no column.
+        """
+        per_loader = self._loader_columns()
+        if per_loader is None:
             return
-        available = list(dict.fromkeys(col for columns in per_loader for col in columns or []))
+        available = list(dict.fromkeys(col for columns in per_loader for col in columns))
         produced = self._produced_columns(available)
-        for name, proc in {**self.features_processors, **self.gap_processors}.items():
+        for name, proc in self.all_processors.items():
             known = [*available, *(col for col, owner in produced.items() if owner != name)]
             for column in proc.input_columns or []:
                 if has_pattern(column) or column in known:
@@ -494,6 +507,69 @@ class DatasetJob:
                     f"[{name}] input column '{column}' is in no loader's data and no features processor "
                     f"produces it{hint}; available columns: {', '.join(known)}"
                 )
+            self._check_patterns_match(name, proc, known)
+
+    @staticmethod
+    def _check_patterns_match(name: str, proc: Processor, known: list[str]) -> None:
+        """Warn on a pattern or ``exclude`` entry matching no column; stop when no column is left.
+
+        Args:
+            name: The processor name.
+            proc: The processor.
+            known: The columns of the loaders' data and those the other features processors produce.
+
+        Raises:
+            ValueError: If the processor's columns resolve to no column at all.
+        """
+        include = proc.input_columns or []
+        for pattern in include:
+            if has_pattern(pattern) and not fnmatch.filter(known, pattern):
+                logger.warning(f"[{name}] columns.input pattern '{pattern}' matches no column")
+        candidates = resolve_include_exclude(include or None, None, known)
+        for entry in proc.exclude_columns or []:
+            if not fnmatch.filter(candidates, entry):
+                logger.warning(f"[{name}] columns.exclude entry '{entry}' matches no column")
+        if not proc.resolve_input(known):
+            raise ValueError(
+                f"[{name}] no column left to read (columns.input: {include}, columns.exclude: "
+                f"{proc.exclude_columns or []}); available columns: {', '.join(known)}"
+            )
+
+    def _selection_processors(self, selection_name: str, ordered_processors: list[Processor]) -> list[Processor]:
+        """Return the processors that run on a selection: those whose named input columns it has.
+
+        A processor naming a column (not a pattern) that the selection's
+        loader does not have, and that no processor kept before it produces,
+        skips the selection with a warning. All processors run when the
+        loader does not report its columns.
+
+        Args:
+            selection_name: The selection.
+            ordered_processors: All processors in dependency order.
+
+        Returns:
+            The processors kept, in the same order.
+        """
+        loader_name = self._loader_of_selection.get(selection_name)
+        loader = self.dataloaders.get(loader_name) if loader_name is not None else None
+        columns: list[str] | None = getattr(loader, "data_columns", None)
+        if columns is None:
+            return ordered_processors
+        columns = list(columns)
+        kept: list[Processor] = []
+        for proc in ordered_processors:
+            missing = [col for col in proc.input_columns or [] if not has_pattern(col) and col not in columns]
+            if missing:
+                logger.warning(
+                    f"[{proc.name}] input column '{missing[0]}' is not in the data of selection "
+                    f"'{selection_name}' (loader '{loader_name}'): {proc.name} skips this selection"
+                )
+                continue
+            kept.append(proc)
+            if isinstance(proc, FeaturesProcessor):
+                columns.extend(proc.generated_features())
+                columns.extend(proc.generated_columns_in(columns))
+        return kept
 
     def _compute_selection_metrics(
         self,
@@ -566,9 +642,14 @@ class DatasetJob:
                 proc.use_id_column(self._selection_id_column)
                 proc.use_decoders(selection_decoders)
             selection.bootstrap(self.needed_input_columns)
-            batches_metrics_array = self._compute_batches_metrics(selection_name, selection, ordered_processors)
+            processors = self._selection_processors(selection_name, ordered_processors)
+            batches_metrics_array = self._compute_batches_metrics(selection_name, selection, processors)
 
-            metrics_and_gap = list(self.metrics_processors.values()) + list(self.gap_processors.values())
+            kept = {id(proc) for proc in processors}
+            metrics_and_gap: list[MetricsProcessor | GapProcessor] = [
+                *(proc for proc in self.metrics_processors.values() if id(proc) in kept),
+                *(proc for proc in self.gap_processors.values() if id(proc) in kept),
+            ]
             dataset_metrics = self._compute_selection_metrics(selection_name, batches_metrics_array, metrics_and_gap)
             dataselection_metrics_list[selection_name] = dataset_metrics
 
@@ -703,8 +784,10 @@ class DatasetJob:
         tables: list[pa.Table] = []
         prefix_columns = len(metrics_processors) > 1
         for metric in metrics_processors:
-            src_subtree = src_metrics.get(metric.name, {})
-            tgt_subtree = tgt_metrics.get(metric.name, {})
+            if metric.name not in src_metrics or metric.name not in tgt_metrics:
+                continue  # the processor skipped one of the selections (an input column it lacks)
+            src_subtree = src_metrics[metric.name]
+            tgt_subtree = tgt_metrics[metric.name]
             delta_metrics = metric.compute_delta(src_subtree, tgt_subtree)
             if not delta_metrics:
                 continue
@@ -982,8 +1065,8 @@ class DatasetJob:
         self._use_threads()
         for batch in dataloader_iter:
             logger.debug(f"[DEBUG] _compute_batches_metrics: {selection_name} batch columns = {batch.schema.names}")
-            metrics_list = list(self.metrics_processors.values())
-            gap_list = list(self.gap_processors.values())
+            metrics_list = [proc for proc in ordered_processors if isinstance(proc, MetricsProcessor)]
+            gap_list = [proc for proc in ordered_processors if isinstance(proc, GapProcessor)]
             batch_features, batch_metrics = self._process_batch(batch, ordered_processors, metrics_list, gap_list)
             self._use_threads()  # the next batch is read under the root value
 

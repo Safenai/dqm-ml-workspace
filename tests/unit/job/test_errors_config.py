@@ -13,6 +13,7 @@ from typing import Any
 from dqm_ml_core.models.config import JobConfig
 from dqm_ml_images.visual_features import VisualFeaturesProcessor
 from dqm_ml_job.cli import _build_errors_by_interface, run
+from dqm_ml_job.dataloaders.parquet import ParquetDataLoader
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
@@ -138,14 +139,29 @@ def _missing_column_job(
     ],
 )
 def test_missing_column_policy(
-    tmp_path: Path, errors: dict[str, Any], interface_errors: dict[str, Any] | None, fails: bool
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    errors: dict[str, Any],
+    interface_errors: dict[str, Any] | None,
+    fails: bool,
 ) -> None:
-    """A metrics input column absent from the data: an error, or a warning with ``silent_fail``.
+    """A metrics input column absent from a batch: an error, or a warning with ``silent_fail``.
+
+    The policy applies where the job cannot check the columns at startup: here a
+    loader that does not report the columns of its data, like a third-party loader.
 
     ``on_missing_column`` is ``fail_fast`` by default.
 
     ``on_missing_column`` wins over ``default``; an interface block wins over the root one.
     """
+    get_selections = ParquetDataLoader.get_selections
+
+    def unreported_columns(loader: ParquetDataLoader) -> list[Any]:
+        selections = get_selections(loader)
+        loader.data_columns = None
+        return selections
+
+    monkeypatch.setattr(ParquetDataLoader, "get_selections", unreported_columns)
     config = _missing_column_job(tmp_path, errors, interface_errors)
 
     if fails:
