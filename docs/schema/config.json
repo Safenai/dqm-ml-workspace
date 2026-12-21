@@ -2517,7 +2517,7 @@
     },
     "PcaEncoderConfig": {
       "title": "PcaEncoderConfig",
-      "description": "Configuration of the ``pca`` encoder (features). Projects the input rows on principal components given inline. The input is several scalar numeric columns, stacked in the order of ``columns.input``, or one Embedding column. The output column is the processor's name. Attributes: type: Processor type discriminator (\"pca\"). columns: The input column names (no pattern). encoder: The inline parameters.",
+      "description": "Configuration of the ``pca`` encoder (features). Projects the input rows on principal components given inline. The input is several scalar numeric columns, stacked in the order of ``columns.input``, or Embedding columns (on a time Series loader, the channels of the Samples), concatenated in that order. The output column is the processor's name. Attributes: type: Processor type discriminator (\"pca\"). columns: The input column names (no pattern). encoder: The inline parameters.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -2528,7 +2528,7 @@
           "default": "pca"
         },
         "columns": {
-          "description": "Scalar numeric columns, in the order of encoder.mean, or one Embedding column.",
+          "description": "Scalar numeric columns, in the order of encoder.mean, or Embedding columns (channels of Series Samples, for example), concatenated in this order.",
           "$ref": "#/$defs/ColumnsConfig"
         },
         "encoder": {

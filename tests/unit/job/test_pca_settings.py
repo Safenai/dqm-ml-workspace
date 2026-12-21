@@ -8,7 +8,11 @@
   without ``explained_variance`` and the reverse; a pattern input; the
   removed keys.
 - Batch errors: a null, NaN or infinite value in an input column; an
-  Embedding among several inputs.
+  Embedding mixed with scalar columns; a ``mean`` longer than the scalar
+  columns.
+- On a time Series loader: the channels of each Sample concatenated
+  channel-major, for Windows and for whole Series of one length; whole
+  Series of different lengths stop the job, naming two Series.
 """
 
 from pathlib import Path
@@ -20,6 +24,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 from tests.utils.seeds import get_test_seed
+from tests.utils.series import features, series_block, series_job, steps_table, write_steps
 from tests.utils.vector_columns import vector_array
 
 COMPUTE = {"progress_bar": False, "seed": 42}
@@ -229,12 +234,61 @@ def test_bad_value_in_an_input_column(tmp_path: Path, value: float | None, kind:
 
 
 def test_embedding_among_several_inputs(data: Path, tmp_path: Path) -> None:
-    """An Embedding with other inputs stops the job on the first batch, naming it."""
-    encoder = {"mean": [0.0, 0.0], "components": [[1.0, 0.0]]}
+    """An Embedding with scalar columns stops the job on the first batch, naming both."""
+    encoder = {"mean": [0.0, 0.0, 0.0, 0.0], "components": [[1.0, 0.0, 0.0, 0.0]]}
 
     job = _job(data, tmp_path, encoder, ["a", "emb"])
-    with pytest.raises(ValueError, match=r"\[project\] column 'emb' is an Embedding"):
+    with pytest.raises(ValueError, match=r"\[project\] column 'emb' is an Embedding and column 'a' a scalar column"):
         run(job)
+
+
+def test_mean_longer_than_the_scalar_columns(data: Path, tmp_path: Path) -> None:
+    """A ``mean`` with more values than scalar columns stops the job on the first batch, giving both widths."""
+    encoder = {"mean": [0.0, 0.0, 0.0, 0.0], "components": [[1.0, 0.0, 0.0, 0.0]]}
+
+    job = _job(data, tmp_path, encoder, COLUMNS)
+    with pytest.raises(ValueError, match=r"columns \['a', 'b', 'c'\] have together width 3, but encoder.mean has 4"):
+        run(job)
+
+
+def _series_job(tmp_path: Path, lengths: dict[str, int], width: int, **series: Any) -> dict[str, Any]:
+    """``pca`` with identity components on channels ``x`` and ``y`` of a series loader."""
+    data = write_steps(tmp_path / "steps.parquet", steps_table(lengths))
+    config = series_job(data, tmp_path, series_block(**series))
+    encoder = {"mean": [0.0] * width, "components": np.eye(width).tolist()}
+    config["features"]["processors"] = [
+        {"name": "project", "type": "pca", "columns": {"input": ["x", "y"]}, "encoder": encoder}
+    ]
+    return config
+
+
+def _channel_major(table: pa.Table) -> np.ndarray:
+    """The steps of ``x``, then of ``y``, of each Sample of the features output."""
+    return np.hstack([np.asarray(table.column(name).to_pylist(), dtype=np.float64) for name in ("x", "y")])
+
+
+@pytest.mark.parametrize("sample", ["window", "series"])
+def test_series_channels_concatenated_channel_major(tmp_path: Path, sample: str) -> None:
+    """Each Sample is all the steps of ``x``, then of ``y``: Windows, or whole Series of one length."""
+    lengths = {"a": 8, "b": 4} if sample == "window" else {"a": 4, "b": 4}
+    run(_series_job(tmp_path, lengths, 8, read_window=4, sample=sample))
+
+    out = features(tmp_path)
+    assert out.num_rows == (3 if sample == "window" else 2)
+    assert out.schema.field("project").type == pa.list_(pa.float32(), 8)
+    projected = np.asarray(out.column("project").combine_chunks().values.to_numpy()).reshape(out.num_rows, 8)
+    np.testing.assert_allclose(projected, _channel_major(out), rtol=1e-6)
+    np.testing.assert_array_equal(projected[0, 4:], [0.0, 1.0, 2.0, 3.0])  # y is the timestep
+
+
+def test_whole_series_of_different_lengths(tmp_path: Path) -> None:
+    """Whole Series of different lengths stop the job, naming two Series and the way out."""
+    job = _series_job(tmp_path, {"a": 4, "b": 5, "c": 4}, 8, read_window=32, sample="series")
+
+    match = r"\[project\] column 'x' holds lists of different lengths: 'a' has 4 values, 'b' has 5.*time-normalise"
+    with pytest.raises(ValueError, match=match) as info:
+        run(job)
+    assert "sample: window" in str(info.value)
 
 
 def test_text_input(data: Path, tmp_path: Path) -> None:

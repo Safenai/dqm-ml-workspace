@@ -43,10 +43,58 @@ def test_int_column_accepted() -> None:
     np.testing.assert_array_equal(matrix, [[1.0, 0.5], [2.0, 0.25]])
 
 
-def test_embedding_among_several_inputs_rejected() -> None:
-    """An Embedding must be the only input; the message names it."""
+def test_embedding_and_scalar_columns_rejected() -> None:
+    """Embedding and scalar columns are not mixed; the message names one of each."""
     inputs = [("a", pa.array([1.0])), ("emb", _vectors([[1.0, 2.0]]))]
-    with pytest.raises(ValueError, match=r"\[enc\] column 'emb' is an Embedding.*must be the only input"):
+    with pytest.raises(ValueError, match=r"\[enc\] column 'emb' is an Embedding and column 'a' a scalar column"):
+        stack_inputs(inputs, "enc")
+
+
+def test_several_embedding_columns_concatenated_in_order() -> None:
+    """Several list columns are concatenated in the given order, all values of one column then the next."""
+    window = pa.array([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]], type=pa.list_(pa.float64(), 3))
+    series = pa.array([[10.0, 20.0], [30.0, 40.0]], type=pa.large_list(pa.float64()))
+    short = pa.array([[7], [8]], type=pa.list_(pa.int32()))
+
+    matrix = stack_inputs([("w", window), ("s", series), ("i", short)], "enc")
+
+    np.testing.assert_array_equal(matrix, [[1.0, 2.0, 3.0, 10.0, 20.0, 7.0], [4.0, 5.0, 6.0, 30.0, 40.0, 8.0]])
+    swapped = stack_inputs([("s", series), ("w", window)], "enc")
+    np.testing.assert_array_equal(swapped[0], [10.0, 20.0, 1.0, 2.0, 3.0])
+
+
+def test_list_slice_keeps_its_rows() -> None:
+    """A sliced variable-size list column gives the rows of the slice."""
+    series = pa.array([[0.0, 0.0], [1.0, 2.0], [3.0, 4.0]], type=pa.large_list(pa.float64()))
+
+    np.testing.assert_array_equal(stack_inputs([("s", series.slice(1))], "enc"), [[1.0, 2.0], [3.0, 4.0]])
+
+
+def test_lists_of_different_lengths_rejected() -> None:
+    """Lists of different lengths in a column stop, naming the rows, or the Series when names are given."""
+    series = pa.array([[1.0, 2.0, 3.0], [1.0, 2.0, 3.0], [1.0, 2.0]], type=pa.large_list(pa.float64()))
+
+    with pytest.raises(
+        ValueError, match=r"column 's' holds lists of different lengths: row 0 has 3 values, row 2 has 2"
+    ):
+        stack_inputs([("s", series)], "enc")
+    with pytest.raises(ValueError, match=r"'a' has 3 values, 'c' has 2.*time-normalise.*sample: window") as info:
+        stack_inputs([("s", series)], "enc", names=["a", "b", "c"])
+    assert str(info.value).startswith("[enc] ")
+
+
+@pytest.mark.parametrize(
+    ("rows", "kind"),
+    [
+        ([[1.0, 2.0], None, [3.0, 4.0]], "a null"),
+        ([[1.0, 2.0], [None, 1.0], [3.0, 4.0]], "a null"),
+        ([[1.0, 2.0], [float("nan"), 1.0], [3.0, 4.0]], "NaN"),
+    ],
+)
+def test_bad_list_rows_named(rows: list[list[float | None] | None], kind: str) -> None:
+    """A null row, a null value or NaN in a variable-size list column stops with the first row and the count."""
+    inputs = [("s", pa.array(rows, type=pa.large_list(pa.float64())))]
+    with pytest.raises(ValueError, match=rf"column 's' has 1 row\(s\).*first at row 1 of the batch: {kind}"):
         stack_inputs(inputs, "enc")
 
 

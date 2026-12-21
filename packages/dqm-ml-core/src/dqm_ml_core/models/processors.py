@@ -1138,8 +1138,9 @@ class PcaEncoderConfig(_EncoderBase):
 
     Projects the input rows on principal components given inline. The input
     is several scalar numeric columns, stacked in the order of
-    ``columns.input``, or one Embedding column. The output column is the
-    processor's name.
+    ``columns.input``, or Embedding columns (on a time Series loader, the
+    channels of the Samples), concatenated in that order. The output column
+    is the processor's name.
 
     Attributes:
         type: Processor type discriminator ("pca").
@@ -1158,7 +1159,10 @@ class PcaEncoderConfig(_EncoderBase):
 
     type: Literal["pca"] = "pca"
     columns: ColumnsConfig = Field(
-        description="Scalar numeric columns, in the order of encoder.mean, or one Embedding column."
+        description=(
+            "Scalar numeric columns, in the order of encoder.mean, or Embedding columns (channels of Series "
+            "Samples, for example), concatenated in this order."
+        )
     )
     encoder: PcaParametersConfig = Field(description="The inline PCA parameters.")
 
@@ -1168,10 +1172,11 @@ class PcaEncoderConfig(_EncoderBase):
         owner = f"[{self.name}]"
         inputs = list(self.columns.input)
         width = len(self.encoder.mean)
-        if len(inputs) > 1 and len(inputs) != width:
+        if len(inputs) > width:
             raise ValueError(
                 f"{owner} encoder.mean has {width} values, but there are {len(inputs)} input columns {inputs}; "
-                "give one value per column, in the order of columns.input"
+                "give one value per input value (per scalar column, or per list value of each Embedding column), "
+                "in the order of columns.input"
             )
         _check_lengths(owner, self.encoder)
         _check_finite(owner, self.encoder)

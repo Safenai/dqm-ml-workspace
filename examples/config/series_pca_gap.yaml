@@ -1,0 +1,109 @@
+# yaml-language-server: $schema=../../docs/schema/config.json
+## PCA on time Series — project each climb, then measure the gap
+##
+## Reads climbs (time Series of two channels, `altitude` and `speed`) as
+## whole Series (`sample: series`), projects each climb on principal
+## components given inline, and measures the domain gap between the train
+## and test splits on the projection. The test climbs gain their altitude
+## earlier: the gap sees the change of shape.
+##
+## The climbs last 60 to 240 s. PCA needs one width, so the data was
+## prepared before DQM-ML, as examples/script/generate_data.py does: each
+## climb resampled to 8 points over its duration, each channel standardized
+## within the climb (minus its mean, divided by its standard deviation),
+## and the duration kept as a column (`duration_s`, one value per climb),
+## since the resampling removes it: a `distribution` histogram per split
+## compares it apart. Every Series has 8 steps, so
+## `read_window` 8 or more reads whole Series; 64 reads 8 climbs at a time.
+##
+## Each climb is read channel-major: the 8 points of `altitude`, then the 8
+## of `speed`, in the order of `columns.input` (16 values). The PCA must be
+## fitted on that order. Three components are kept: the gap only sees the
+## shifts inside them (see docs/metrics/pca.md).
+##
+## The `encoder` values come from scikit-learn, fitted on the training
+## climbs of series.parquet; redo it if examples/script/generate_data.py
+## changes:
+##
+##     import numpy as np
+##     import pyarrow.parquet as pq
+##     from sklearn.decomposition import PCA
+##     table = pq.read_table("examples/data/series.parquet").to_pandas()
+##     train = table[table.split == "train"].sort_values(["climb_id", "t"])
+##     X = np.hstack([train[c].to_numpy().reshape(-1, 8) for c in ["altitude", "speed"]])
+##     pca = PCA(n_components=3).fit(X)
+##     # mean = pca.mean_, components = pca.components_ (rounded to 4 decimals)
+##
+## Usage:
+##     dqm-ml process -p examples/config/series_pca_gap.yaml
+##
+## Requires dqm-ml-encoders (pip install "dqm-ml[encoders]").
+
+---
+
+dataloaders:
+  loaders:
+    - name: climbs
+      type: parquet
+      path: examples/data/series.parquet
+      split:
+        by: split
+        values: [train, test]
+      series:
+        series_id_column: climb_id
+        timestep_column: t
+        channels: [altitude, speed]
+        read_window: 64          # every Series has 8 steps: 8 or more reads whole Series
+        sample: series           # one Sample per climb
+
+features:
+  outputs:
+    path: examples/outputs/series_pca_gap_features_{}-{}.parquet
+    exclude: [altitude, speed]   # keep the climb id, its duration and its projection
+  processors:
+    - name: climb_shape
+      type: pca
+      columns:
+        input: [altitude, speed]   # channel-major: 8 altitude points, then 8 speed points
+      encoder:
+        mean: [-1.3188, -1.1843, -0.8329, -0.3147, 0.2759, 0.8184, 1.2062, 1.3503,
+               1.3059, 1.1883, 0.83, 0.3109, -0.2803, -0.8052, -1.2058, -1.3437]
+        components:
+          - [-0.3428, -0.1173, 0.165, 0.3276, 0.2774, 0.0752, -0.1385, -0.2465,
+             0.4061, 0.126, -0.1845, -0.3883, -0.2982, -0.1073, 0.1686, 0.2777]
+          - [-0.0417, -0.0568, 0.0417, 0.0548, 0.0328, 0.0314, -0.0229, -0.0394,
+             -0.6103, 0.6134, 0.1927, 0.0234, -0.4101, 0.0292, 0.1746, -0.0128]
+          - [0.0157, 0.0123, -0.0185, -0.0177, -0.0013, -0.0051, 0.0038, 0.0108,
+             0.1505, -0.0917, -0.1138, 0.0465, -0.0912, 0.0231, 0.7242, -0.6475]
+
+metrics:
+  outputs:
+    path: examples/outputs/series_pca_gap_metrics.parquet
+  processors:
+    - name: duration
+      type: distribution
+      columns:
+        input: [duration_s]
+      histogram:
+        bins: 6
+        ranges:
+          - column: duration_s
+            min: 60.0
+            max: 240.0
+
+gap:
+  outputs:
+    path: examples/outputs/series_pca_gap.parquet
+  processors:
+    - name: gap_mmd_linear
+      type: domain_gap
+      columns:
+        input: [climb_shape]
+      distance:
+        metric: mmd_linear
+    - name: gap_klmvn_diag
+      type: domain_gap
+      columns:
+        input: [climb_shape]
+      distance:
+        metric: klmvn_diag

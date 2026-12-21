@@ -41,6 +41,7 @@ This creates these files in `examples/data/`:
 | `embeddings.parquet` | 6,000 | A 16-wide embedding of six class clusters, split train/test/val; half of `val` is a seventh, unseen cluster (t-SNE examples) |
 | `tabular.parquet` | 100,000 | Null-free tabular scores, split train/test; `test` is brighter and more contrasted, blur and sharpness are unchanged (PCA and gap examples) |
 | `tsne_map.pkl` | — | An openTSNE map built on 1,000 training rows of `embeddings.parquet` (t-SNE example); written only when openTSNE is installed (`dqm-ml[encoders]`) |
+| `series.parquet` | 4,000 | 500 climbs (time Series of `altitude` and `speed`), split train/test, each resampled to 8 points and standardized per climb, with its duration; `test` climbs gain their altitude earlier (PCA on Series example) |
 
 ## Running a Config
 
@@ -69,6 +70,7 @@ the generated data:
 | `representativeness_custom.yaml` | Test and validation rows checked against reference histograms given inline | `large_test_2m.parquet` | — |
 | `pca_gap.yaml` | PCA projection with inline parameters, then `cmd` and `mmd_linear` gaps | `tabular.parquet` | `dqm-ml[encoders]` |
 | `tabular_gap.yaml` | Two PCA encoders, one gap each: a photometric shift found, no focus shift | `tabular.parquet` | `dqm-ml[encoders]` |
+| `series_pca_gap.yaml` | Time Series resampled to one length by the user, each read as one Sample, projected with PCA, then gaps | `series.parquet` | `dqm-ml[encoders]` |
 | `tsne_apply.yaml` | Every row placed on a t-SNE map built beforehand | `embeddings.parquet`, `tsne_map.pkl` | `dqm-ml[encoders]` |
 | `text_tokens.yaml` | Gap on the token shares of a built-in tokenizer | `texts.parquet` | `dqm-ml[encoders]` |
 | `text_hashing.yaml` | Gap on hashed words and word pairs | `texts.parquet` | `dqm-ml[encoders]` |

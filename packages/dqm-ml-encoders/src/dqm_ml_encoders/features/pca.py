@@ -6,8 +6,12 @@ Projects the rows of the input on principal components given inline under
 scikit-learn ``PCA`` the user fitted. dqm-ml fits nothing.
 
 The input is several scalar numeric columns, stacked in the order of
-``columns.input``, or one Embedding column; its width D must equal
-``len(mean)``. A null, NaN or infinite value stops the job.
+``columns.input``, or Embedding columns, concatenated in that order; its
+width D must equal ``len(mean)``. On a time Series loader, the channels of
+a Sample (Windows, or whole Series all of one length) are Embedding
+columns: the input is channel-major, all the steps of the first channel,
+then of the next, and the user's PCA must be fitted on that order. A null,
+NaN or infinite value stops the job.
 
 Output: one column named after the processor, a ``FixedSizeList<float32>``
 of width k (the rows of ``components``), computed in float64 as
@@ -16,7 +20,7 @@ of width k (the rows of ``components``), computed in float64 as
 row depends neither on the batch nor on the selection.
 """
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from dqm_ml_core.api.features_processor import FeaturesProcessor
 from dqm_ml_core.models.processors import PcaEncoderConfig
@@ -24,7 +28,10 @@ import numpy as np
 import pyarrow as pa
 from typing_extensions import override
 
-from dqm_ml_encoders.inputs import input_arrays, resolve_columns, stack_inputs
+from dqm_ml_encoders.inputs import LENGTH_HINT, input_arrays, resolve_columns, stack_inputs
+
+if TYPE_CHECKING:
+    from dqm_ml_core.models.dataloaders import SeriesConfig
 
 
 class PcaEncoderProcessor(FeaturesProcessor):
@@ -49,6 +56,16 @@ class PcaEncoderProcessor(FeaturesProcessor):
             weights = weights / np.sqrt(np.asarray(parameters.explained_variance, dtype=np.float64))[:, None]
         self._weights = np.ascontiguousarray(weights)
         self._columns: list[str] | None = None
+        self._series: SeriesConfig | None = None
+
+    @override
+    def use_series(self, series: "SeriesConfig | None") -> None:
+        """Keep the ``series`` block of the next selection, to name its Series in messages.
+
+        Args:
+            series: The loader's ``series`` block, or None on a row selection.
+        """
+        self._series = series
 
     @override
     def generated_features(self) -> list[str]:
@@ -73,12 +90,20 @@ class PcaEncoderProcessor(FeaturesProcessor):
         """
         if self._columns is None:
             self._columns = resolve_columns(self, batch, prev_features)
-        matrix = stack_inputs(input_arrays(self._columns, batch, prev_features), self.name)
+        names = None
+        if self._series is not None and self._series.series_id_column in batch.schema.names:
+            names = batch.column(self._series.series_id_column)
+        matrix = stack_inputs(input_arrays(self._columns, batch, prev_features), self.name, names)
         width = int(self._mean.shape[0])
         if matrix.shape[1] != width:
+            source = (
+                f"column '{self._columns[0]}' has"
+                if len(self._columns) == 1
+                else f"columns {self._columns} have together"
+            )
+            hint = f"; {LENGTH_HINT}" if self._series is not None else ""
             raise ValueError(
-                f"[{self.name}] column '{self._columns[0]}' has width {matrix.shape[1]}, but encoder.mean has "
-                f"{width} values"
+                f"[{self.name}] {source} width {matrix.shape[1]}, but encoder.mean has {width} values{hint}"
             )
         projected = ((matrix - self._mean) / self._scale) @ self._weights.T
         k = int(self._weights.shape[0])

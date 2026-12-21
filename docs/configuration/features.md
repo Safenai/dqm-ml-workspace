@@ -64,7 +64,7 @@ counts or model are given in the configuration.
 
 | Type | Input | Keys | Output width | Package |
 |------|-------|------|--------------|---------|
-| `pca` | Columns or one vector column, by name, in the order of the parameters | `encoder` (`mean`, `components`, `scale`, `whiten`, `explained_variance`) | The number of components | `dqm-ml-encoders` |
+| `pca` | Columns or vector columns (time Series channels, for example), by name, in the order of the parameters | `encoder` (`mean`, `components`, `scale`, `whiten`, `explained_variance`) | The number of components | `dqm-ml-encoders` |
 | `tsne` | Columns or one vector column, by name, in the map's order | `encoder.path`, `transform` | The map's (2 or 3) | `dqm-ml-encoders` |
 | `text_tokens` | One text column | `tokenizer`, `mode`, `norm`, `tf`, `document_frequencies` | The tokenizer's vocabulary | `dqm-ml-encoders` |
 | `text_hashing` | One text column | `n_features`, `analyzer`, `ngram_range`, `norm`, `alternate_sign`, `lowercase`, `binary` | `n_features` | `dqm-ml-encoders` |
@@ -84,7 +84,7 @@ features:
     - name: project_quality                     # also the output column
       type: pca
       columns:
-        input: [brightness, contrast, sharpness]   # several scalar columns in order, or one vector column
+        input: [brightness, contrast, sharpness]   # several scalar columns in order, or vector columns
       encoder:
         mean: [0.50, 0.29, 0.50]                  # required, one value per input value
         scale: [0.22, 0.16, 0.31]                 # optional

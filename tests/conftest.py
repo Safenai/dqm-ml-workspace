@@ -59,7 +59,7 @@ def ensure_example_data() -> None:
     The t-SNE map is expected only when openTSNE is installed: the generator
     skips it otherwise.
     """
-    expected = ["large_test_2m.parquet", "tabular.parquet"]
+    expected = ["large_test_2m.parquet", "tabular.parquet", "series.parquet"]
     if importlib.util.find_spec("openTSNE") is not None:
         expected.append("tsne_map.pkl")
     if any(not (Path("examples/data") / name).exists() for name in expected):

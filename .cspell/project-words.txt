@@ -27,6 +27,7 @@ huggingface
 IMAGENET
 inlinehilite
 inproceedings
+interp
 Khedher
 libhunspell
 libsodium

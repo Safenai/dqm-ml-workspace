@@ -34,6 +34,7 @@ BUILD_ONLY = {"config_v2"}
 
 REQUIRES = {
     "pca_gap": "dqm_ml_encoders",
+    "series_pca_gap": "dqm_ml_encoders",
     "tabular_gap": "dqm_ml_encoders",
     "text_hashing": "dqm_ml_encoders",
     "text_tokens": "dqm_ml_encoders",

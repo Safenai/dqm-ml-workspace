@@ -1,6 +1,6 @@
 """Generate synthetic parquet data for DQM-ML examples.
 
-Produces five datasets and a t-SNE map:
+Produces six datasets and a t-SNE map:
 
 1. ``large_test_2m.parquet``  (2M rows)
    Tabular metadata with quality scores, class labels, and NaN values.
@@ -31,6 +31,14 @@ Produces five datasets and a t-SNE map:
    An openTSNE map built on 1,000 training rows of ``embeddings.parquet``,
    for the t-SNE example. Skipped when openTSNE is not installed
    (``pip install "dqm-ml[encoders]"``).
+
+7. ``series.parquet``  (4,000 rows)
+   500 climbs (Series), split train/test, as a user prepares them for a
+   PCA: each climb, recorded every second for 60 to 240 s, is resampled to
+   8 points over its duration, and each channel (``altitude``, ``speed``)
+   standardized within the climb. One row per point (``climb_id``, ``t``
+   from 0 to 7), the duration in seconds (``duration_s``) on every row of
+   the climb. ``test`` climbs reach their altitude earlier (another shape).
 
 Usage::
 
@@ -326,6 +334,41 @@ def _generate_tsne_map() -> None:
     print(f"Wrote a t-SNE map of {len(rows):,} rows (width {width}) to {path}")
 
 
+# ── Series dataset (PCA on time Series example) ──────────────────────
+
+_SERIES_PER_SPLIT = {"train": 300, "test": 200}
+_SERIES_POINTS = 8
+
+
+def _generate_series_dataset() -> None:
+    path = _OUTPUT_DIR / "series.parquet"
+    rng = np.random.default_rng(_SEED + 5)
+    grid = np.linspace(0.0, 1.0, _SERIES_POINTS)
+    columns: dict[str, list] = {"climb_id": [], "t": [], "split": [], "duration_s": [], "altitude": [], "speed": []}
+    for split, count in _SERIES_PER_SPLIT.items():
+        for index in range(count):
+            duration = int(rng.integers(60, 241))
+            time = np.linspace(0.0, 1.0, duration)  # one step per second, as a share of the climb
+            # An S-shaped climb; test climbs gain their altitude earlier (lower exponent).
+            exponent = rng.uniform(0.8, 1.25) if split == "train" else rng.uniform(0.45, 0.7)
+            profile = (1.0 - np.cos(np.pi * time**exponent)) / 2.0
+            altitude = 3000.0 * profile + rng.normal(0.0, 30.0, duration)
+            speed = 160.0 - 40.0 * profile + rng.normal(0.0, 2.0, duration)  # slower as the aircraft climbs
+            # The user's preparation: resample to 8 points over the duration, then standardize each channel.
+            points = []
+            for channel in (altitude, speed):
+                resampled = np.interp(grid, time, channel)
+                points.append((resampled - resampled.mean()) / resampled.std())
+            columns["climb_id"] += [f"{split}-{index:03d}"] * _SERIES_POINTS
+            columns["t"] += list(range(_SERIES_POINTS))
+            columns["split"] += [split] * _SERIES_POINTS
+            columns["duration_s"] += [float(duration)] * _SERIES_POINTS
+            columns["altitude"] += list(points[0])
+            columns["speed"] += list(points[1])
+    pq.write_table(pa.table(columns), path)
+    print(f"Wrote {len(columns['t']):,} rows to {path}  ({path.stat().st_size / 1e3:.0f} KB)")
+
+
 # ── Entry point ──────────────────────────────────────────────────────
 
 
@@ -337,6 +380,7 @@ def main() -> None:
     _generate_embedding_dataset()
     _generate_null_free_tabular_dataset()
     _generate_tsne_map()
+    _generate_series_dataset()
 
 
 if __name__ == "__main__":

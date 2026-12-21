@@ -55,7 +55,7 @@ gap:
 
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
-| `columns.input` | list[string] | — (required) | Several scalar numeric columns, stacked in the order given, or one fixed-size vector column; by name (no wildcard) |
+| `columns.input` | list[string] | — (required) | Several scalar numeric columns, stacked in the order given, or vector columns, concatenated in the order given (the channels of time Series Samples, for example, see [Series](#series)); by name (no wildcard) |
 | `encoder.mean` | list[float] | — (required) | Subtracted first; one value per input value |
 | `encoder.scale` | list[float] | — (no scaling) | Divides each centred value; one value > 0 per input value |
 | `encoder.components` | list[list[float]] | — (required) | One row per output value; each row has one value per input value |
@@ -79,9 +79,11 @@ on how the data is split.
 - **Several scalar columns:** each row is the vector of their values, in the
   order of `columns.input`. The order must match the order of the columns
   the parameters were computed on; dqm-ml cannot check it.
-- **One vector column** (fixed-size list, for example an embedding): its
-  width is the number of input values. A vector column must be the only
-  input.
+- **Vector columns** (lists of numbers, for example an embedding, or the
+  channels of time Series Samples): the values of the first column, then
+  of the next, in the order of `columns.input`; the width is the sum of
+  their list sizes. A list column that is not fixed-size must hold lists of
+  one length on every row. Vector and scalar columns cannot be mixed.
 
 ## Nulls
 
@@ -96,11 +98,60 @@ imputation, as with scikit-learn's `PCA.transform`.
 |---------|------|
 | `mean`, `scale` and every row of `components` have the same length; `scale` > 0; every value finite | Startup |
 | `whiten: true` has `explained_variance`, one value > 0 per component; `explained_variance` without `whiten: true` is rejected | Startup |
-| With several input columns: one `mean` value per column | Startup |
+| At least one `mean` value per input column | Startup |
 | The input names columns (no wildcard), and they exist | Startup, then the first batch |
-| A vector input's width equals the length of `mean` | First batch |
+| The input's width (scalar columns, or the list sizes together) equals the length of `mean` | First batch |
+| The lists of a column have one length on every row (whole Series of one length) | Every batch |
 | No null, NaN or infinite value in the input | Every batch |
 | **Not checked**: that the columns are in the same order, units and normalization as when the parameters were computed | — |
+
+## Series
+
+On a loader with a `series` block (see
+[Time Series](../configuration/data_selection.md#36-time-series)), each row
+is a Sample and each channel a list of its values. Name the channels in
+`columns.input`: each Sample is flattened into one vector of steps ×
+channels, **channel-major**: all the steps of the first channel of
+`columns.input`, then all the steps of the next. The PCA must be fitted
+outside DQM-ML on vectors built in the same order, for example with numpy:
+
+```python
+# windows: shape (Samples, steps, channels), channels in the order of columns.input
+X = windows.transpose(0, 2, 1).reshape(len(windows), -1)   # channel-major
+pca = PCA(n_components=4).fit(X)
+```
+
+A channel written by [Angle](angle.md) (`<channel>_sin`, `<channel>_cos`)
+is read the same way.
+
+**One width.** The projection needs one width, the length of `mean`:
+
+- `sample: window`: every Window has `read_window` steps, so the width is
+  `read_window` × channels.
+- `sample: series`: whole Series must all have the same length. Series of
+  different lengths (between two events, for example) are time-normalised
+  by the user **before DQM-ML**: each resampled to the same N points over
+  its duration, a common practice before a PCA. The duration is then lost
+  from the shape: keep it as a column of the Series (one value per Series),
+  which the metrics read as any column. Choose `read_window` from the
+  lengths: N or more reads whole Series.
+
+Whole Series of different lengths in one batch stop the job, naming two
+Series and their lengths; a batch whose width differs from `mean` stops it
+too. Time-normalise the Series before DQM-ML, or read them with
+`sample: window`.
+
+**Standardization per Sample.** PCA on raw values is dominated by the
+level and the scale of each channel, which Features such as the mean and
+the standard deviation already show. To compare shapes, the user
+standardizes each channel of each Sample (minus its mean, divided by its
+standard deviation) before DQM-ML, with the time normalisation, and fits
+the PCA on the standardized Samples. This is not the dataset `mean` and
+`scale` of the encoder, which apply to every Sample alike.
+
+[`examples/config/series_pca_gap.yaml`](../../examples/config/series_pca_gap.yaml)
+reads climbs resampled to 8 points and standardized, with their duration,
+projects them, and measures the gap between two splits.
 
 ## From scikit-learn
 

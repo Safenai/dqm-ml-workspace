@@ -7,10 +7,12 @@ reads Windows of 32 steps, another the whole Series; ``angle`` writes the
 sine and the cosine of the heading, ``series_features`` summarizes every
 channel (the sine and the cosine included), and Completeness reads Series
 Features. Another job encodes the Windows with ``fourier`` and measures the
-Domain Gap between the splits on that Embedding.
+Domain Gap between the splits on that Embedding; a third projects the
+Windows with ``pca`` and measures the Domain Gap on the projection.
 """
 
 from pathlib import Path
+from typing import Any
 
 from dqm_ml_job.cli import execute
 import numpy as np
@@ -151,3 +153,74 @@ def test_fourier_and_domain_gap_on_windows(tmp_path: Path) -> None:
     same = scores[frozenset(("windows_train", "windows_val"))]
     assert same < scores[frozenset(("windows_train", "windows_test"))] / 5
     assert same < scores[frozenset(("windows_val", "windows_test"))] / 5
+
+
+def _train_windows(data: Path, channels: dict[str, Any]) -> np.ndarray:
+    """The train Windows read from the step rows, channel-major: the steps of each channel, one after the other."""
+    table = pq.read_table(data).to_pandas()
+    rows = []
+    for _, steps in table[table["split"] == "train"].groupby("trip", sort=False):
+        for start in range(0, len(steps) - WINDOW + 1, WINDOW):
+            window = steps.iloc[start : start + WINDOW]
+            rows.append(np.concatenate([channels[name](window) for name in channels]))
+    return np.asarray(rows)
+
+
+def test_pca_and_domain_gap_on_windows(tmp_path: Path) -> None:
+    """``pca`` on the Windows of two channels, fitted outside on the train Windows, then ``domain_gap`` on it.
+
+    Each Window is read channel-major, all the steps of the altitude, then of
+    the sine of the heading: the projection equals the external fit's. The sine is written by
+    ``angle``; the fit computes it the same way.
+    """
+    data = tmp_path / "recording.parquet"
+    _recording(data)
+    channels = ["altitude", "heading_sin"]
+    train = _train_windows(
+        data,
+        {
+            "altitude": lambda window: window["altitude"].to_numpy(),
+            "heading_sin": lambda window: np.sin(np.deg2rad(window["heading"].to_numpy())),
+        },
+    )
+    mean = train.mean(axis=0)
+    components = np.linalg.svd(train - mean, full_matrices=False)[2][:4]
+    config = {
+        "compute": {"progress_bar": False, "seed": 42},
+        "dataloaders": {"loaders": [_loader("windows", data, "window")]},
+        "features": {
+            "outputs": {"path": str(tmp_path / "features_{}-{}.parquet"), "exclude": ["speed", "altitude", "heading"]},
+            "processors": [
+                {"name": "heading_angle", "type": "angle", "columns": {"input": ["heading"]}, "unit": "degrees"},
+                {
+                    "name": "shape",
+                    "type": "pca",
+                    "columns": {"input": channels},
+                    "encoder": {"mean": mean.tolist(), "components": components.tolist()},
+                },
+            ],
+        },
+        "gap": {
+            "outputs": {"path": str(tmp_path / "gap.parquet")},
+            "processors": [
+                {
+                    "name": "shape_gap",
+                    "type": "domain_gap",
+                    "columns": {"input": ["shape"]},
+                    "distance": {"metric": "mmd_linear"},
+                }
+            ],
+        },
+    }
+    config_path = tmp_path / "pca.yaml"
+    config_path.write_text(yaml.safe_dump(config, sort_keys=False))
+
+    execute(["-p", str(config_path)])
+
+    windows = pa.concat_tables([pq.read_table(p) for p in sorted(tmp_path.glob("features_windows_train-*.parquet"))])
+    projected = np.asarray(windows.column("shape").combine_chunks().values.to_numpy()).reshape(windows.num_rows, 4)
+    np.testing.assert_allclose(projected, (train - mean) @ components.T, rtol=1e-4, atol=1e-3)
+    gap = pq.read_table(tmp_path / "gap.parquet").to_pylist()
+    pairs = {frozenset((row["selection_source"], row["selection_target"])) for row in gap}
+    assert len(pairs) == 3
+    assert all(np.isfinite(row["mmd_linear"]) for row in gap)

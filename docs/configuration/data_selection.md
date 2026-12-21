@@ -405,6 +405,12 @@ Completeness on the step rows in a separate job, with a loader without
 series loader, since a batch holds whole Series; use the default
 `from_all_data` or `user_provided`.
 
+**Embeddings.** [PCA](../metrics/pca.md#series) reads the channels of each
+Sample, flattened channel-major (all the steps of the first channel, then of
+the next), and needs Samples of one length: Windows, or whole Series
+time-normalised to one number of points before DQM-ML, with their duration
+as a column.
+
 **Checks.** The job stops, naming the loader and the Series, when:
 
 - a row has no Series id or no timestep;
