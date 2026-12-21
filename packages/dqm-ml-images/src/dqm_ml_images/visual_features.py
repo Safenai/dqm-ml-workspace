@@ -1,4 +1,4 @@
-"""Visual feature extraction processor for image quality assessment.
+"""Image feature extraction processor for image quality assessment.
 
 This module contains the VisualFeaturesProcessor class that extracts
 visual quality features from images including luminosity, contrast,

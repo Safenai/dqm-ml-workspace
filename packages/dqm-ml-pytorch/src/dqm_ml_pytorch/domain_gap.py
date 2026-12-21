@@ -312,7 +312,7 @@ class DomainGapProcessor(GapProcessor):
     def _configure_summary(self, cfg: DomainGapProcessorConfig) -> None:
         """Configure summary collection flags and histogram parameters.
 
-        The default histogram range (-3, 3) targets roughly normalised
+        The default histogram range (-3, 3) targets roughly normalized
         embeddings; embeddings on another scale should set
         ``summary.histogram.range`` — out-of-range values are clipped by
         the wasserstein_1d histograms into their edge bins, and a warning
@@ -515,8 +515,8 @@ class DomainGapProcessor(GapProcessor):
             f"[{self.name}] {share:.1%} of histogrammed embedding values fall outside "
             f"the configured range {self.hist_range} and are clipped into the edge bins, "
             f"so wasserstein_1d under-reads the gap; the default targets roughly "
-            f"normalised embeddings. Set summary.histogram.range to your embeddings' "
-            f"scale, or normalise them upstream, so wasserstein_1d remains meaningful."
+            f"normalized embeddings. Set summary.histogram.range to your embeddings' "
+            f"scale, or normalize them upstream, so wasserstein_1d remains meaningful."
         )
         self._hist_range_warned = True
 
@@ -652,7 +652,7 @@ class DomainGapProcessor(GapProcessor):
         logger.warning(
             f"[{self.name}] {share:.0%} of the values of embedding column '{col}' "
             f"have |x| > {_CMD_SATURATION_ABS}: cmd's sigmoid squashes them onto its "
-            f"0/1 plateaus, where the moments carry almost no information. Normalise "
+            f"0/1 plateaus, where the moments carry almost no information. Normalize "
             f"the embeddings upstream so cmd remains meaningful."
         )
         self._cmd_saturation_warned = True

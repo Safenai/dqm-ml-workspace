@@ -334,7 +334,7 @@ The polynomial kernel `(γ·⟨a,b⟩ + c)^d` has three knobs with distinct role
 
 - Keep `degree=3` (default) — changing it rarely helps for drift detection.
 - If you suspect the drift is a simple brightness/contrast shift (linear transformation), try `degree=1`: it acts like MMD-Linear but with an intercept term.
-- `coefficient0=0` removes the bias, making the kernel purely angle-based — useful when you want to ignore magnitude differences (e.g. comparing normalised vs unnormalised data).
+- `coefficient0=0` removes the bias, making the kernel purely angle-based — useful when you want to ignore magnitude differences (e.g. comparing normalized vs unnormalized data).
 
 **3. Comparing synthetic vs real data**
 
@@ -448,7 +448,7 @@ CMD can operate on multiple embedding columns simultaneously — any embeddings,
 The 1D Wasserstein distance (Earth Mover's Distance) measures how much probability mass must be moved to turn one distribution into another. For high-dimensional embeddings, it is computed per dimension and averaged — like slicing the embedding space into 1D projections and measuring each separately.
 
 1. For each of the first `histogram.dims` embedding dimensions, build a 1D histogram with `histogram.bins` equal-width bins spanning `histogram.range`.
-2. Normalise counts to probability distributions.
+2. Normalize counts to probability distributions.
 3. Compute cumulative distribution functions (CDFs).
 4. Per-dimension Wasserstein = `sum(|CDF_src - CDF_tgt|) · bin_width`.
 5. Final score: mean across all non-empty dimensions.
@@ -547,13 +547,13 @@ gap:
         metric: mmd_linear
 ```
 
-With more than one gap processor configured, delta output columns are prefixed with the processor name (`gap_photometric_mmd_linear`, `gap_focus_mmd_linear`) so each row stays attributable; a single gap processor keeps the bare metric names.
+With more than one gap processor configured, gap output columns are prefixed with the processor name (`gap_photometric_mmd_linear`, `gap_focus_mmd_linear`) so each row stays attributable; a single gap processor keeps the bare metric names.
 
 *Reading N marginal results is N separate tests* — with many columns, a few will look shifted by chance. Treat marginal results as a scan for interesting columns, not as independent confirmations.
 
 ### Joint (record-level): "did the joint distribution drift?"
 
-Concatenate the columns into one embedding column of the data, then run **one** gap processor on it. Normalise the columns upstream when their scales differ — otherwise the widest-scale block dominates the distance. `fid`, `mmd_*` and `pad` measure the vector jointly (see the [honesty table](#metric-honesty-for-vectors-of-several-columns) above).
+Concatenate the columns into one embedding column of the data, then run **one** gap processor on it. Normalize the columns upstream when their scales differ — otherwise the widest-scale block dominates the distance. `fid`, `mmd_*` and `pad` measure the vector jointly (see the [honesty table](#metric-honesty-for-vectors-of-several-columns) above).
 
 ### Dependence shift: "did the relationship between columns change?"
 
@@ -851,4 +851,4 @@ The processor returns the computed distance value:
 
 ### Multiple gap processors
 
-Batch and dataset statistics are accumulated **per processor** — two gap processors in one job never read each other's numbers. The delta table carries one row per (selection pair, processor); with more than one gap processor configured, metric columns are prefixed with the processor name (`{name}_{metric}`, e.g. `gap_focus_mmd_linear`). A single gap processor keeps the bare metric names (`mmd_linear`).
+Batch and dataset statistics are accumulated **per processor** — two gap processors in one job never read each other's numbers. The gap output carries one row per (selection pair, processor); with more than one gap processor configured, metric columns are prefixed with the processor name (`{name}_{metric}`, e.g. `gap_focus_mmd_linear`). A single gap processor keeps the bare metric names (`mmd_linear`).

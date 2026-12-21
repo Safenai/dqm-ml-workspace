@@ -11,10 +11,10 @@ You are assembling a 4-class animal image dataset (elephant, lion, giraffe, zebr
 Each environment has a distinct visual profile that the pipeline measures and compares. Each source contributes metadata (quality scores, class labels, source tags) and image data. You need to:
 
 1. [**Completeness**](scenario/completeness.md) — verify every sample has non-null quality scores
-2. [**Visual Features**](scenario/visual_features.md) — extract per-image luminosity, contrast, blur, entropy
+2. [**Image Features**](scenario/visual_features.md) — extract per-image luminosity, contrast, blur, entropy
 3. [**Embeddings**](scenario/embeddings.md) — compute deep feature vectors for distribution analysis
 4. [**Diversity**](scenario/diversity.md) — check class balance and category spread across sources
-5. [**Representativeness**](scenario/representativeness.md) — validate that visual features follow expected distributions
+5. [**Representativeness**](scenario/representativeness.md) — validate that image features follow expected distributions
 6. [**Domain Gap (Split)**](scenario/domain_gap_split.md) — measure distribution shift between zoo, safari, and reserve subsets
 7. [**Domain Gap (Filter)**](scenario/domain_gap_filter.md) — compare safari vs reserve images directly
 8. [**Domain Gap (Split + Filter)**](scenario/domain_gap_split_filter.md) — combine both strategies for per-class analysis

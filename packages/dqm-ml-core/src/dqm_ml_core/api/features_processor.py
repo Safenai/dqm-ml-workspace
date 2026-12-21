@@ -25,7 +25,7 @@ _BT709_MATRIX = (0.2126, 0.7152, 0.0722, 0.0)
 def apply_decoder_mode(image: Any, mode: str | None) -> Any:
     """Convert a decoded image to a decoder's ``mode``.
 
-    ``RGB`` gives 3 channels. ``L`` gives grey with BT.709 weights (the
+    ``RGB`` gives 3 channels. ``L`` gives gray with BT.709 weights (the
     image library's own ``convert("L")`` uses BT.601). No mode, or a value
     that is not an image object (a numpy array), is returned unchanged.
 

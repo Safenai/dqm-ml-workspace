@@ -60,7 +60,7 @@ Install individual packages based on your needs:
 |---------|-------------|------|
 | **dqm-ml-core** | Core API & **Metrics Processors** (Completeness, Representativeness, Diversity) | [![][pypi-core-badge]](https://pypi.org/project/dqm-ml-core/) |
 | **dqm-ml-job** | Orchestration, streaming data loaders, and output writers | [![][pypi-pipeline-badge]](https://pypi.org/project/dqm-ml-job/) |
-| **dqm-ml-images** | **Features Processors** (Visual feature extraction from images) | [![][pypi-images-badge]](https://pypi.org/project/dqm-ml-images/) |
+| **dqm-ml-images** | **Features Processors** (feature extraction from images) | [![][pypi-images-badge]](https://pypi.org/project/dqm-ml-images/) |
 | **dqm-ml-pytorch** | **Gap Processors** (Domain Gap) + **Features Processors** (Image Embeddings; text embedding, to compare the meaning of text columns) | [![][pypi-pytorch-badge]](https://pypi.org/project/dqm-ml-pytorch/) |
 | **dqm-ml-encoders** | **Features Processors** (PCA encoder, to reduce an embedding before the gap; text tokens and text hashing encoders, to compare the vocabulary of text columns; t-SNE encoder, to place data on a map you built, for viewing) | [![][pypi-encoders-badge]](https://pypi.org/project/dqm-ml-encoders/) |
 
@@ -125,7 +125,7 @@ In the current version, the available capabilities are grouped by interface:
 
 **Features** (per-**Sample** enrichment — adds columns that feed into **Metrics**):
 
-- **Visual Features** — Extract image quality indicators (luminosity, contrast, blur, entropy). These **Features** can feed into tabular **Metrics** (Completeness, Representativeness, Diversity) as input columns.
+- **Image Features** — Extract image quality indicators (luminosity, contrast, blur, entropy). These **Features** can feed into tabular **Metrics** (Completeness, Representativeness, Diversity) as input columns.
 - **Embedding Features** — Generate vector **Embeddings** from images (e.g., ResNet). These **Embeddings** feed into **Domain Gap**.
 
 **Metrics** (aggregated over a **Data Selection**):

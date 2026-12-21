@@ -228,7 +228,7 @@ The processor adds these columns to your data:
 
 ## Dependencies
 
-DQM-ML is modular. For visual features:
+DQM-ML is modular. For image features:
 
 ```bash
 # Minimal: use as library only
@@ -243,5 +243,5 @@ pip install dqm-ml-job dqm-ml-core dqm-ml-images dqm-ml-pytorch
 
 ## See Also
 
-- [Visual Features Documentation](https://safenai.github.io/dqm-ml-workspace/metrics/visual_features.html)
+- [Image Features Documentation](https://safenai.github.io/dqm-ml-workspace/metrics/visual_features.html)
 - [Configuration Guide](https://safenai.github.io/dqm-ml-workspace/configuration/overview.html)

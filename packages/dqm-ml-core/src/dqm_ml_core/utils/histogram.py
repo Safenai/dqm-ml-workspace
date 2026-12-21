@@ -107,7 +107,7 @@ class HistogramRecord:
     overflow: int = 0
 
     def __post_init__(self) -> None:
-        """Normalise dtypes and validate shapes."""
+        """Normalize dtypes and validate shapes."""
         edges = np.asarray(self.edges, dtype=np.float64)
         counts = np.asarray(self.counts, dtype=np.int64)
         if edges.ndim != 1 or edges.shape[0] < 2:

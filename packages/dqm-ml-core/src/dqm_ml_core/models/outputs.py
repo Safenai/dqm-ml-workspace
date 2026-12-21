@@ -60,4 +60,7 @@ class GapOutputsConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     path: str = Field(description="Destination path for domain-gap output.")
-    pairwise: bool = Field(default=True, description="Include pairwise (delta) results.")
+    pairwise: bool = Field(
+        default=True,
+        description="Add a source_target column (<source>_<target>) to each row of the gap output.",
+    )

@@ -100,7 +100,7 @@ imputation, as with scikit-learn's `PCA.transform`.
 | The input names columns (no wildcard), and they exist | Startup, then the first batch |
 | A vector input's width equals the length of `mean` | First batch |
 | No null, NaN or infinite value in the input | Every batch |
-| **Not checked**: that the columns are in the same order, units and normalisation as when the parameters were computed | — |
+| **Not checked**: that the columns are in the same order, units and normalization as when the parameters were computed | — |
 
 ## From scikit-learn
 

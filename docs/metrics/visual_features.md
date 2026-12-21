@@ -1,6 +1,6 @@
-# Visual Features Processor
+# Image Features Processor
 
-The Visual Features **Processor** extracts per-**Sample** image quality indicators (luminosity, contrast, blur, entropy) from image data. It is a **Feature Processor** — its outputs are columns consumed by downstream **Metrics** like Diversity and Representativeness.
+The Image Features **Processor** (`type: image_features`) extracts per-**Sample** image quality indicators (luminosity, contrast, blur, entropy) from image data. It is a **Feature Processor** — its outputs are columns consumed by downstream **Metrics** like Diversity and Representativeness.
 
 > **See also:** [Concepts](../formal_concepts.md) for definitions of **Sample**, **Feature**, **Metric**, **Processor**, and related terminology.
 
@@ -23,18 +23,18 @@ Four float-valued feature columns per image:
 
 Set thresholds to remove problematic samples from your dataset:
 
-| Condition | Visual Features rule |
+| Condition | Image Features rule |
 |-----------|---------------------|
 | Blurry images | `blur < threshold` — find the right threshold by plotting the blur histogram and looking for a natural cutoff |
 | Under/over-exposed | `luminosity < 0.1` or `luminosity > 0.95` |
 | Low information | `entropy < 3.0` — may indicate damaged or degenerate images |
 | Low contrast | `contrast < 0.05` — may indicate flat-field images |
 
-*Tip:* Don't hard-code thresholds. Compute visual features on your full dataset, plot histograms, and pick data-driven cutoffs based on percentiles (e.g. remove bottom 1% blurriest images).
+*Tip:* Don't hard-code thresholds. Compute image features on your full dataset, plot histograms, and pick data-driven cutoffs based on percentiles (e.g. remove bottom 1% blurriest images).
 
 **2. Check dataset balance across visual conditions**
 
-A training set where 80% of images are dark (low luminosity) will bias a model toward low-light performance. Visual features let you audit:
+A training set where 80% of images are dark (low luminosity) will bias a model toward low-light performance. Image features let you audit:
 
 - Is brightness balanced across classes? (e.g. "zebra" might be consistently bright, "bat" consistently dark)
 - Is blur evenly distributed, or does one source consistently produce soft images?
@@ -44,7 +44,7 @@ These imbalances signal a need for re-balancing, additional collection, or per-s
 
 **3. Validate augmentation and preprocessing**
 
-After applying augmentations (brightness jitter, random crop, blur, compression), run Visual Features on the output:
+After applying augmentations (brightness jitter, random crop, blur, compression), run Image Features on the output:
 
 - Does the brightness distribution still match the original? If not, augmentation may be too aggressive.
 - Does blur increase uniformly (good — simulates out-of-focus) or only on a subset (bad — pipeline artifact)?
@@ -52,7 +52,7 @@ After applying augmentations (brightness jitter, random crop, blur, compression)
 
 **4. Feed downstream metrics (Diversity, Representativeness)**
 
-Visual features are numeric columns that Diversity and Representativeness can analyze:
+Image features are numeric columns that Diversity and Representativeness can analyze:
 
 | Downstream metric | What it reveals |
 |------------------|-----------------|
@@ -60,7 +60,7 @@ Visual features are numeric columns that Diversity and Representativeness can an
 | **Diversity** on `blur` | Is there variety in sharpness, or are all images similarly blurry/sharp? |
 | **Representativeness** on `contrast` | Does contrast follow a normal distribution? Skewed or bimodal contrast may indicate multiple acquisition sources. |
 
-> **⚠️ Important:** Changing Visual Features parameters (`clip_percentiles`, `luminosity_weights`) changes the numerical values of all four output columns, and `normalize` changes the scale of blur. This means **Diversity and Representativeness results will also change** — even with identical image data and metric config. Always document your Visual Features settings alongside downstream metric results for reproducibility.
+> **⚠️ Important:** Changing Image Features parameters (`clip_percentiles`, `luminosity_weights`) changes the numerical values of all four output columns, and `normalize` changes the scale of blur. This means **Diversity and Representativeness results will also change** — even with identical image data and metric config. Always document your Image Features settings alongside downstream metric results for reproducibility.
 
 ## Processor Information
 
@@ -211,6 +211,6 @@ For each image, the processor generates one column per enabled feature:
 | `luminosity` | float | Mean gray level / 255, in [0, 1] |
 | `contrast` | float | Standard deviation of gray level / 255, in [0, 0.5] |
 | `blur` | float | Variance of Laplacian (higher = sharper), the border mirrored: 0 on a flat image |
-| `entropy` | float | Shannon entropy of the grey histogram, in bits (log base 2): from 0 to log₂(`histogram.bins`), 8 at 256 bins |
+| `entropy` | float | Shannon entropy of the gray histogram, in bits (log base 2): from 0 to log₂(`histogram.bins`), 8 at 256 bins |
 
 These columns can be used directly as inputs to Diversity (`columns.input: ["luminosity", "blur"]`) or Representativeness (`columns.input: ["contrast"]`).

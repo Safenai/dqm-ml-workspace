@@ -168,7 +168,7 @@ nav:
     - Domain gap : metrics/domain_gap.md
     - Representativeness : metrics/representativeness.md
   - Features and encoders:
-    - Visual features : metrics/visual_features.md
+    - Image features : metrics/visual_features.md
     - Image embeddings : metrics/features_embeddings.md
     - Encoders:
       - PCA : metrics/pca.md
@@ -183,7 +183,7 @@ nav:
         - Completeness: examples/scenario/completeness.md
         - Diversity: examples/scenario/diversity.md
         - Representativeness: examples/scenario/representativeness.md
-        - Visual Features: examples/scenario/visual_features.md
+        - Image Features: examples/scenario/visual_features.md
         - Embeddings: examples/scenario/embeddings.md
       - Domain Gap:
         - With Split: examples/scenario/domain_gap_split.md

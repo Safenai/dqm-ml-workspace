@@ -67,7 +67,7 @@ DQM-ML is modular — `dqm-ml-job` provides the orchestration, but you need addi
 # For Metrics (Completeness, Representativeness, Diversity)
 pip install dqm-ml-job dqm-ml-core
 
-# For Visual Features
+# For Image Features
 pip install dqm-ml-job dqm-ml-images
 
 # For Image Embeddings + Domain Gap

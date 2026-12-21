@@ -43,7 +43,7 @@ features:
         batch_size: 32        # images per forward pass
         width: 64            # images are resized to 64×64
         height: 64
-        norm_mean: [0.485, 0.456, 0.406]   # ImageNet normalisation
+        norm_mean: [0.485, 0.456, 0.406]   # ImageNet normalization
         norm_std: [0.229, 0.224, 0.225]
 ```
 

@@ -7,7 +7,7 @@ Measures how evenly samples are distributed across `class_name` and `source` usi
 ## Data Loader
 
 ```yaml
-# Reads the visual-features output from step 3.
+# Reads the image-features output from step 3.
 # The 1200-row dataset has 4 classes × 3 sources.
 dataloaders:
   loaders:

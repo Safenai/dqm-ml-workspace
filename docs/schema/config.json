@@ -597,7 +597,7 @@
         },
         "mode": {
           "title": "Mode",
-          "description": "Image mode applied for every processor reading the column; L is grey with BT.709 weights.",
+          "description": "Image mode applied for every processor reading the column; L is gray with BT.709 weights.",
           "default": null,
           "anyOf": [
             {
@@ -633,7 +633,7 @@
     },
     "DistanceConfig": {
       "title": "DistanceConfig",
-      "description": "Distance metric configuration for domain-gap computation. Attributes: metric: Distance metric name (e.g., \"mmd\", \"discriminative\", \"klmvn_diag\"). evaluator: Optional evaluator type for discriminative metrics. k: Number of nearest neighbors (for k-NN based metrics). feature_weights: Per-feature weights for weighted distance computation. kernel_params: Kernel parameters (RBF or Polynomial) for kernel-based metrics. epsilon: Regularization epsilon for numerical stability of covariance-based metrics. klmvn_var_eps: Variance regularization for KL divergence numerical stability.",
+      "description": "Distance metric configuration for domain-gap computation. Attributes: metric: Distance metric name (e.g., \"mmd_linear\", \"fid\", \"pad\"). evaluator: Error metric of the ``pad`` classifier (``mse`` or ``mae``). k: Number of nearest neighbors (for k-NN based metrics). feature_weights: Per-feature weights for weighted distance computation. kernel_params: Kernel parameters (RBF or Polynomial) for kernel-based metrics. epsilon: Regularization epsilon for numerical stability of covariance-based metrics. klmvn_var_eps: Variance regularization for KL divergence numerical stability.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -853,7 +853,7 @@
     },
     "DomainGapProcessorConfig": {
       "title": "DomainGapProcessorConfig",
-      "description": "Configuration for domain-gap (distribution shift) measurement. Measures distribution shift between dataselections from embeddings \u2014 numerical vectors produced by a features processor (e.g. ``features_embeddings``) or read from the data \u2014 using a configured distance metric. Attributes: type: Processor type discriminator (\"domain_gap\"). columns: Column input configuration (required). distance: Distance metric configuration. summary: Embedding summary configuration.",
+      "description": "Configuration for domain-gap (distribution shift) measurement. Measures distribution shift between selections from embeddings \u2014 numerical vectors produced by a features processor (e.g. ``features_embeddings``) or read from the data \u2014 using a configured distance metric. Attributes: type: Processor type discriminator (\"domain_gap\"). columns: Column input configuration (required). distance: Distance metric configuration. summary: Embedding summary configuration.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -1519,7 +1519,7 @@
       "properties": {
         "pairwise": {
           "title": "Pairwise",
-          "description": "Include pairwise (delta) results.",
+          "description": "Add a source_target column (<source>_<target>) to each row of the gap output.",
           "type": "boolean",
           "default": true
         },
@@ -1570,7 +1570,7 @@
     },
     "HistogramSummaryConfig": {
       "title": "HistogramSummaryConfig",
-      "description": "Histogram settings for embedding summary statistics. Attributes: dims: Number of dimensions to histogram. bins: Number of bins per dimension (must be positive). range: Histogram range [min, max] per dimension; the default (-3, 3) targets roughly normalised embeddings \u2014 set it to the embeddings' scale, as out-of-range values are clipped.",
+      "description": "Histogram settings for embedding summary statistics. Attributes: dims: Number of dimensions to histogram. bins: Number of bins per dimension (must be positive). range: Histogram range [min, max] per dimension; the default (-3, 3) targets roughly normalized embeddings \u2014 set it to the embeddings' scale, as out-of-range values are clipped.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -1590,7 +1590,7 @@
         },
         "range": {
           "title": "Range",
-          "description": "Histogram range [min, max]; the default (-3, 3) targets roughly normalised embeddings \u2014 set it to your embeddings' scale.",
+          "description": "Histogram range [min, max]; the default (-3, 3) targets roughly normalized embeddings \u2014 set it to your embeddings' scale.",
           "type": "array",
           "default": [
             -3.0,
@@ -1803,7 +1803,7 @@
     },
     "InferConfig": {
       "title": "InferConfig",
-      "description": "Inference pre-processing settings for image embeddings. Attributes: batch_size: Inference batch size. width: Resize width for input images. height: Resize height for input images. norm_mean: Per-channel mean used for normalisation (ImageNet defaults). norm_std: Per-channel std used for normalisation (ImageNet defaults).",
+      "description": "Inference pre-processing settings for image embeddings. Attributes: batch_size: Inference batch size. width: Resize width for input images. height: Resize height for input images. norm_mean: Per-channel mean used for normalization (ImageNet defaults). norm_std: Per-channel std used for normalization (ImageNet defaults).",
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -1823,7 +1823,7 @@
         },
         "norm_mean": {
           "title": "Norm Mean",
-          "description": "Per-channel mean used for normalisation.",
+          "description": "Per-channel mean used for normalization.",
           "type": "array",
           "default": [
             0.485,
@@ -1836,7 +1836,7 @@
         },
         "norm_std": {
           "title": "Norm Std",
-          "description": "Per-channel std used for normalisation.",
+          "description": "Per-channel std used for normalization.",
           "type": "array",
           "default": [
             0.229,
@@ -3048,7 +3048,7 @@
     },
     "TextHashingConfig": {
       "title": "TextHashingConfig",
-      "description": "Configuration of the ``text_hashing`` encoder (features). Applies scikit-learn's ``HashingVectorizer`` to one string column, with the keys below (scikit-learn's names and defaults) and scikit-learn's defaults for the rest. The output column is the processor's name. Attributes: type: Processor type discriminator (\"text_hashing\"). columns: Exactly one text input column. n_features: Number of columns of the output vector. analyzer: Whether the features are word n-grams or character n-grams. ngram_range: Lower and upper bound of the n-gram lengths. norm: Norm used to normalise each row, or None. alternate_sign: Whether a hash-dependent sign is applied to each feature. lowercase: Whether the texts are lowercased before tokenizing. binary: Whether every non-zero count is set to 1.",
+      "description": "Configuration of the ``text_hashing`` encoder (features). Applies scikit-learn's ``HashingVectorizer`` to one string column, with the keys below (scikit-learn's names and defaults) and scikit-learn's defaults for the rest. The output column is the processor's name. Attributes: type: Processor type discriminator (\"text_hashing\"). columns: Exactly one text input column. n_features: Number of columns of the output vector. analyzer: Whether the features are word n-grams or character n-grams. ngram_range: Lower and upper bound of the n-gram lengths. norm: Norm used to normalize each row, or None. alternate_sign: Whether a hash-dependent sign is applied to each feature. lowercase: Whether the texts are lowercased before tokenizing. binary: Whether every non-zero count is set to 1.",
       "type": "object",
       "additionalProperties": false,
       "properties": {

@@ -94,7 +94,7 @@ at startup, listing the built-in names.
 
 ### What the encoder does with the tokenizer
 
-- **Normalisation comes from the tokenizer.** Lowercasing, accent stripping
+- **Normalization comes from the tokenizer.** Lowercasing, accent stripping
   and splitting are part of the `tokenizer.json`. There is no `lowercase`
   option.
 - **Special tokens are never added.** dqm-ml switches off the truncation and

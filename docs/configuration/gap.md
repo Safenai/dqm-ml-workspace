@@ -97,7 +97,7 @@ gap:
 
 > See [Domain Gap](../metrics/domain_gap.md) for per-parameter practical effects and interpretation thresholds.
 
-Each gap processor computes from its own statistics, so several `domain_gap` processors can run in one job — one per embedding column. Their delta output columns are then prefixed with the processor name (`{name}_{metric}`, e.g. `mmd_linear_mmd_linear`); a single processor keeps the bare metric names. `feature_weights` only affects `cmd` and is ignored (with a config-time warning) for other metrics.
+Each gap processor computes from its own statistics, so several `domain_gap` processors can run in one job — one per embedding column. Their gap output columns are then prefixed with the processor name (`{name}_{metric}`, e.g. `mmd_linear_mmd_linear`); a single processor keeps the bare metric names. `feature_weights` only affects `cmd` and is ignored (with a config-time warning) for other metrics.
 
 #### Which pairs are compared
 

@@ -2,7 +2,7 @@
 
 Features processors take a **Sample Selection** and compute a **Feature** on each sample. The output is the original data enriched with new columns.
 
-#### Visual Features Processor
+#### Image Features Processor
 
 Computes image quality features (luminosity, contrast, blur, entropy) on image columns.
 
@@ -24,7 +24,7 @@ features:
         bins: 256
 ```
 
-> See [Visual Features](../metrics/visual_features.md) for detailed parameter documentation.
+> See [Image Features](../metrics/visual_features.md) for detailed parameter documentation.
 
 > **💡 Runnable example:** See [../../examples/scenario/visual_features.md](../../examples/scenario/visual_features.md) for this processor in a complete pipeline.
 

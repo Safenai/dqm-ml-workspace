@@ -95,7 +95,7 @@ DQM-ML uses pytest fixtures for reusable test data. Here's what's available:
 | `job_completeness` | function | Completeness job config | Pipeline tests |
 | `job_representativeness` | function | Representativeness job config | Pipeline tests |
 | `job_domain_gap` | function | Domain gap job config | Pipeline tests |
-| `job_visual_features` | function | Visual features job config | Pipeline tests |
+| `job_visual_features` | function | Image features job config | Pipeline tests |
 | `all_classes` | session | All available pipeline classes | CLI tests |
 | `coco_data_dir` | session | Path to COCO data directory | Benchmark tests |
 | `coco_parquet_path` | session | Path to COCO parquet file | Benchmark tests |

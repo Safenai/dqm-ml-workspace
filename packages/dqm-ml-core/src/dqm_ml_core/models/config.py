@@ -52,7 +52,7 @@ class JobConfig(BaseModel):
 
     @model_validator(mode="after")
     def _grey_decoder_keeps_bt709(self) -> "JobConfig":
-        """A column a decoder turns grey (BT.709) cannot be read with other ``luminosity_weights``."""
+        """A column a decoder turns gray (BT.709) cannot be read with other ``luminosity_weights``."""
         grey = [
             (loader.name, decoder.column)
             for loader in self.dataloaders.loaders
@@ -70,7 +70,7 @@ class JobConfig(BaseModel):
                     raise ValueError(
                         f"loader '{loader_name}' decodes column '{column}' with mode: L, read by "
                         f"image_features processor '{proc.name}' with luminosity_weights {proc.luminosity_weights}: "
-                        "the decoder already converted to grey with BT.709; remove `mode: L` or `luminosity_weights`"
+                        "the decoder already converted to gray with BT.709; remove `mode: L` or `luminosity_weights`"
                     )
         return self
 

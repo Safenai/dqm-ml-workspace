@@ -71,7 +71,7 @@ any positive integer works.
 
 | Column | Type | Description |
 |--------|------|-------------|
-| `<name>` (the processor name) | fixed-size list of float32, width `n_features` | The hashed n-gram counts, normalised by `norm` |
+| `<name>` (the processor name) | fixed-size list of float32, width `n_features` | The hashed n-gram counts, normalized by `norm` |
 
 A text without n-grams (empty, whitespace only, or only one-character words
 with `analyzer: word`) gives a **zero vector**. Texts are never null: a null

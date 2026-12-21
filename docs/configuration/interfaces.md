@@ -81,4 +81,4 @@ gap:
     pairwise: true                           # add a <source>_<target> column, source_target (default: true)
 ```
 
-> See [Metrics](metrics.md) for details on per-selection vs delta output formats.
+> See [Metrics](metrics.md) and [Gap](gap.md) for the per-selection and per-pair output formats.

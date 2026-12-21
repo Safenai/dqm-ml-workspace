@@ -5,7 +5,7 @@
 ## expected normal distribution. Anomalies here can signal preprocessing
 ## bugs or acquisition artifacts (e.g. a sensor clipping values).
 ##
-## Before running, first compute visual features:
+## Before running, first compute image features:
 ##     dqm-ml process -p examples/config/scenario/visual_features.yaml
 ##
 ## Usage:

@@ -11,7 +11,7 @@ DQM-ML is split into optional packages so users only install what they need:
 | Package | Purpose | Key dependencies |
 |---------|---------|-----------------|
 | `dqm-ml-core` | Metrics (completeness, representativeness, diversity) | pyarrow, numpy, scipy |
-| `dqm-ml-images` | Visual features (luminosity, contrast, blur, entropy) | pillow, scipy |
+| `dqm-ml-images` | Image features (luminosity, contrast, blur, entropy) | pillow, scipy |
 | `dqm-ml-pytorch` | Image and text embeddings + gap metrics (MMD, FID) | torch, torchvision, scikit-learn, sentence-transformers |
 | `dqm-ml-encoders` | PCA, t-SNE, text tokens and text hashing encoders | openTSNE, scikit-learn, tokenizers |
 | `dqm-ml-job` | CLI + YAML pipeline execution | pyyaml, tqdm |
@@ -62,7 +62,7 @@ All scripts:
 | 1 | Core only | dqm-ml-core | smoke_core.py | Completeness, representativeness via Python API |
 | 2 | Images | dqm-ml-core, dqm-ml-images | smoke_images.py | VisualFeaturesProcessor via ProcessorRunner |
 | 3 | Job | dqm-ml-core, dqm-ml-job | smoke_core_job.py | Completeness metrics through CLI with YAML config |
-| 4 | Images + Job | dqm-ml-core, dqm-ml-images, dqm-ml-job | smoke_images_job.py | Visual features through CLI with YAML config |
+| 4 | Images + Job | dqm-ml-core, dqm-ml-images, dqm-ml-job | smoke_images_job.py | Image features through CLI with YAML config |
 | 5 | Embeddings | dqm-ml-core, dqm-ml-pytorch | smoke_embeddings.py | ImageEmbeddingProcessor via ProcessorRunner |
 | 6 | Gap | dqm-ml-core, dqm-ml-pytorch | smoke_gap.py | DomainGapProcessor with pre-computed embeddings (MMD) |
 | 7 | PyTorch + Job | dqm-ml-core, dqm-ml-pytorch, dqm-ml-job | smoke_pytorch.py | The text embedding encoder imports (no model download); image embeddings and gap metrics through YAML config |

@@ -64,7 +64,7 @@ models.
 |--------|------|-------------|
 | `<name>` (the processor name) | fixed-size list of float32, width 384 | The sentence embedding, of length (norm) 1 |
 
-The vectors are float32 and normalised by the model (length 1), so their
+The vectors are float32 and normalized by the model (length 1), so their
 values are small: about ±0.05 on average, rarely beyond ±0.15. An empty text
 gets a vector (the embedding of the prompt alone). Texts are never null: a
 null stops the run at the first batch, naming the row.

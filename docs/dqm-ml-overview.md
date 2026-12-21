@@ -32,7 +32,7 @@ Here's how the packages relate to each other:
 ```mermaid
 flowchart TB
     job[dqm-ml-job\nOrchestration] --> core[dqm-ml-core\nCore API]
-    images[dqm-ml-images\nVisual Features] --> core
+    images[dqm-ml-images\nImage Features] --> core
     pytorch[dqm-ml-pytorch\nPyTorch Metrics] --> core
     cli[dqm-ml\nCLI Wrapper] --> job
     cli --> core
@@ -46,7 +46,7 @@ flowchart TB
 |---------|---------|
 | **dqm-ml-core** | Defines the base `Processor` class and three interfaces: `MetricsProcessor`, `FeaturesProcessor`, `GapProcessor`. Provides core metrics (Completeness, Representativeness, Diversity). |
 | **dqm-ml-job** | Handles the data pipeline: loading data, processing batches, and writing results. Think of it as the "engine room." |
-| **dqm-ml-images** | Extracts visual features from images (luminosity, contrast, blur, entropy) - useful for checking image dataset quality. |
+| **dqm-ml-images** | Extracts image features (luminosity, contrast, blur, entropy) - useful for checking image dataset quality. |
 | **dqm-ml-pytorch** | Provides `GapProcessor` (Domain Gap) and `FeaturesProcessor` (Image Embeddings) - metrics that need PyTorch. |
 | **dqm-ml** | The CLI entry point - what you use from the command line to run jobs. |
 
@@ -108,7 +108,7 @@ DQM-ML V2 defines three distinct processor interfaces, each with its own base cl
 | Interface | Base Class | Purpose |
 |-----------|------------|---------|
 | **Metrics** | `MetricsProcessor` | Compute aggregated metric scores from data (Completeness, Representativeness, Diversity) |
-| **Features** | `FeaturesProcessor` | Extract feature columns from data (Visual Features, Embeddings) |
+| **Features** | `FeaturesProcessor` | Extract feature columns from data (Image Features, Embeddings) |
 | **Gap** | `GapProcessor` | Compute pairwise distances between selections (Domain Gap) |
 
 All three inherit from a common `Processor` base class which provides:

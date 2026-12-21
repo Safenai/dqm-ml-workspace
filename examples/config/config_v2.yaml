@@ -109,7 +109,7 @@ metrics:
         # This processor will add these columns to the output, for each input column:
         # x_chi-square_p_value | x_kolmogorov-smirnov_p_value | x_grte_grte_value | ...
 
-# Track 3: Pairwise Delta Metrics
+# Track 3: Pairwise Gap Metrics
 gap:
   outputs:
     path: s3-key/gap.parquet # s3-key/gap_fid_crop_cat_and_dog.parquet

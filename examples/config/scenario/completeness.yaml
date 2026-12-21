@@ -1,11 +1,11 @@
 # yaml-language-server: $schema=../../../docs/schema/config.json
-## Completeness (Scenario) — check visual-feature columns for nulls
+## Completeness (Scenario) — check image-feature columns for nulls
 ##
-## Checks every sample for missing values in the visual-feature columns
-## computed by the Visual Features pipeline. Nulls here indicate an
+## Checks every sample for missing values in the image-feature columns
+## computed by the Image Features pipeline. Nulls here indicate an
 ## image-processing failure (corrupt bytes, load error, etc.).
 ##
-## Prerequisite: run the Visual Features pipeline first:
+## Prerequisite: run the Image Features pipeline first:
 ##     dqm-ml process -p examples/config/scenario/visual_features.yaml
 ##
 ## Usage:

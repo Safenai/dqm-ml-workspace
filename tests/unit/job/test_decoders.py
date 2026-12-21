@@ -69,7 +69,7 @@ REJECTED: dict[str, tuple[dict[str, Any], str]] = {
         _job(MISSING_DATA, "out.parquet", _grey(), "bt601"),
         (
             r"loader 'images' decodes column 'image_path' with mode: L, read by image_features processor 'visual' "
-            r"with luminosity_weights bt601: the decoder already converted to grey with BT\.709; "
+            r"with luminosity_weights bt601: the decoder already converted to gray with BT\.709; "
             r"remove `mode: L` or `luminosity_weights`"
         ),
     ),

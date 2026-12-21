@@ -1,5 +1,5 @@
 # yaml-language-server: $schema=../../../docs/schema/config.json
-## Visual Features — extract per-image quality indicators
+## Image Features — extract per-image quality indicators
 ##
 ## Computes luminosity, contrast, blur, and entropy for every image.
 ## The resulting columns can be consumed by Diversity or

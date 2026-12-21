@@ -2,7 +2,7 @@
 
 [📄 Config](../config/scenario/full_story.yaml) · [📖 Docs](../overview.md)
 
-End-to-end pipeline combining all metric types on the synthetic images dataset. Runs visual feature extraction, deep embeddings, completeness, diversity, representativeness, and three domain-gap metrics (FID, MMD-RBF, Wasserstein-1D) in a single `dqm-ml process` invocation.
+End-to-end pipeline combining all metric types on the synthetic images dataset. Runs image feature extraction, deep embeddings, completeness, diversity, representativeness, and three domain-gap metrics (FID, MMD-RBF, Wasserstein-1D) in a single `dqm-ml process` invocation.
 
 ## Data
 
@@ -94,7 +94,7 @@ features:
 
 ### Features Output
 
-Per-sample visual features and embeddings (605 rows — images that loaded successfully from the 6 selections):
+Per-sample image features and embeddings (605 rows — images that loaded successfully from the 6 selections):
 
 | Feature | Safari (n=185) | Reserve (n=219) | Zoo (n=201) |
 |---|---|---|---|
@@ -110,7 +110,7 @@ The three sources show the visual profiles of the generator parameters (pixel me
 
 ## Metrics Computation
 
-Three metric processors consume the extracted feature columns along with pre-existing metadata. Completeness checks both generated visual features and the pre-existing `quality_score` (which carries source-dependent nulls); representativeness validates visual feature distributions against a normal reference; diversity measures class balance within each selection.
+Three metric processors consume the extracted feature columns along with pre-existing metadata. Completeness checks both generated image features and the pre-existing `quality_score` (which carries source-dependent nulls); representativeness validates image feature distributions against a normal reference; diversity measures class balance within each selection.
 
 ```yaml
 metrics:
@@ -155,7 +155,7 @@ metrics:
 
 **Diversity** — Each selection is filtered to a single class (the split key), yielding trivial per-selection diversity (richness=1, Shannon entropy ≈ 0). Diversity becomes meaningful when comparing selections with mixed classes or examining cross-selection distributions.
 
-**Representativeness** — Analyzes all 4 visual feature columns (listed in `_metadata.columns_analyzed`); `_metadata.total_samples` (344–460 across selections) counts the values tested, rows × 4 columns. Each selection is one source and one class, a single population: chi-square (p-values 0.17–0.97), KS (0.34–0.995) and GRTE (0.76–0.95, "high_representativeness") all find every feature of every selection to follow the normal distribution, its mean and standard deviation estimated from all the rows of the selection. Tested on the whole dataset, where the three sources mix, the same features do not (see [Representativeness](representativeness.md)).
+**Representativeness** — Analyzes all 4 image feature columns (listed in `_metadata.columns_analyzed`); `_metadata.total_samples` (344–460 across selections) counts the values tested, rows × 4 columns. Each selection is one source and one class, a single population: chi-square (p-values 0.17–0.97), KS (0.34–0.995) and GRTE (0.76–0.95, "high_representativeness") all find every feature of every selection to follow the normal distribution, its mean and standard deviation estimated from all the rows of the selection. Tested on the whole dataset, where the three sources mix, the same features do not (see [Representativeness](representativeness.md)).
 
 ## Gap Computation
 
@@ -234,7 +234,7 @@ dqm-ml process -p examples/config/scenario/full_story.yaml
 
 | File | Rows | Description |
 |---|---|---|
-| `story_full_story_features.parquet` | 605 | Per-image visual features + embeddings |
+| `story_full_story_features.parquet` | 605 | Per-image features + embeddings |
 | `full_story_metrics.parquet` | 6 | Per-selection completeness, diversity, representativeness |
 | `full_story_gap.parquet` | 45 | Pairwise gap (3 processors × 15 pairs) |
 

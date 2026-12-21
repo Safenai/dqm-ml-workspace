@@ -15,7 +15,7 @@ Not sure which metric you need? Use this guide:
 | **Describe columns as histograms** | **Metrics** | [Distribution](metrics/distribution.md) | Low (CPU only) |
 | **Measure category diversity** | **Metrics** | [Diversity](metrics/diversity.md) | Low (CPU only) |
 | **Compare train/test distributions** | **Gap** | [Domain Gap](metrics/domain_gap.md) | High (requires PyTorch) |
-| **Check image quality** | **Features** | [Visual Features](metrics/visual_features.md) | Medium (CPU only) |
+| **Check image quality** | **Features** | [Image Features](metrics/visual_features.md) | Medium (CPU only) |
 | **Generate image embeddings** | **Features** | [Embedding Features](metrics/features_embeddings.md) | High (requires PyTorch) |
 | **Reduce columns or an embedding with a PCA computed elsewhere** | **Features** | [PCA Encoder](metrics/pca.md) | Low (CPU only) |
 | **Compare the vocabulary of text columns** | **Metrics** + **Features** + **Gap** | [Text Tokens Encoder](metrics/text_tokens.md) or [Text Hashing Encoder](metrics/text_hashing.md) + [Domain Gap](metrics/domain_gap.md) | Low (CPU only; the gap uses PyTorch) |
@@ -25,7 +25,7 @@ Not sure which metric you need? Use this guide:
 ### Complexity Guide
 
 - **Low (CPU only)**: Metrics (Completeness, Representativeness, Diversity) — runs on any machine
-- **Medium**: Features (Visual Features) — requires opencv, but no GPU needed
+- **Medium**: Features (Image Features) — requires opencv, but no GPU needed
 - **High (GPU recommended)**: Features (Embedding Features), Gap (Domain Gap) — use PyTorch, faster with GPU
 
 ### The Math behind the metrics
@@ -42,7 +42,7 @@ Each metric is based on established statistical methods:
 - **Domain Gap**: MMD (Linear, RBF, Poly), FID, Wasserstein, KLMVN, PAD, CMD
 
 **Features Interface:**
-- **Visual Features**: Laplacian variance, histogram entropy
+- **Image Features**: Laplacian variance, histogram entropy
 - **Embedding Features**: Pre-trained ResNet embeddings
 - **PCA Encoder**: Projection on PCA components given inline (mean, components, optional scale and whitening)
 - **Text Tokens Encoder**: Per-text token frequencies over the whole vocabulary of a Hugging Face tokenizer
@@ -67,7 +67,7 @@ Package: `dqm-ml-core` | Entry Point: `dqm_ml.metrics`
 
 For extracting feature columns from data:
 
-- **[Visual Features](metrics/visual_features.md)** - Extracts image quality indicators like brightness, contrast, sharpness, and entropy
+- **[Image Features](metrics/visual_features.md)** - Extracts image quality indicators like brightness, contrast, sharpness, and entropy
 - **[Embedding Features](metrics/features_embeddings.md)** - Generates vector embeddings from images (ResNet-18 by default) for downstream analysis
 - **[PCA Encoder](metrics/pca.md)** - Projects columns or an embedding on principal components given inline
 - **[Text Tokens Encoder](metrics/text_tokens.md)** - Turns texts into token frequencies over the vocabulary of a Hugging Face tokenizer
@@ -89,7 +89,7 @@ Package: `dqm-ml-pytorch` | Entry Point: `dqm_ml.gap`
 
 Each metric is configured under its corresponding interface in your YAML config:
 
-- `features:` — Visual Features, Embedding Features
+- `features:` — Image Features, Embedding Features
 - `metrics:` — Completeness, Representativeness, Diversity, Distribution
 - `gap:` — Domain Gap
 

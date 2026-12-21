@@ -5,7 +5,7 @@
 ## describe how evenly samples are distributed across categories.
 ## Useful for detecting class imbalance before training.
 ##
-## Before running, first compute visual features:
+## Before running, first compute image features:
 ##     dqm-ml process -p examples/config/scenario/visual_features.yaml
 ##
 ## Usage:

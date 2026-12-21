@@ -2,12 +2,12 @@
 
 [📄 Config](../config/scenario/completeness.yaml) · [📖 Docs](../../docs/metrics/completeness.md)
 
-Checks that every sample has non-null values for the visual-feature columns computed by the Visual Features pipeline. Nulls here indicate an image-processing failure (corrupt bytes, load error, etc.). The scenario uses 1200 rows × 4 visual-feature columns — a small dataset, so false alarms are a risk.
+Checks that every sample has non-null values for the image-feature columns computed by the Image Features pipeline. Nulls here indicate an image-processing failure (corrupt bytes, load error, etc.). The scenario uses 1200 rows × 4 image-feature columns — a small dataset, so false alarms are a risk.
 
 ## Data Loader
 
 ```yaml
-# Reads the visual-features output (1200 rows, 4 feature columns).
+# Reads the image-features output (1200 rows, 4 feature columns).
 dataloaders:
   loaders:
     - name: source_dataset
@@ -20,7 +20,7 @@ dataloaders:
 ## Processor
 
 ```yaml
-# Scan every row for null values in the visual-feature columns.
+# Scan every row for null values in the image-feature columns.
 metrics:
   outputs:
     path: examples/outputs/story_completeness.parquet
@@ -66,4 +66,4 @@ Each row corresponds to one dataset selection. `completeness_<column>` gives the
 |:---------------|-------------------------:|--------------------------------------:|------------------------------------:|--------------------------------:|-----------------------------------:|-----------------------:|
 | source_dataset |                        1 |                                     1 |                                   1 |                               1 |                                  1 |                      1 |
 
-`sample_id` is 100 % complete — expected for a row identifier. All four visual-feature columns are also 100 % complete, meaning the image-processing pipeline successfully extracted features from every sample in this synthetic dataset. The overall completeness of 100 % confirms there are no data-quality issues to address. In a real-world scenario, any column below 100 % would point to a processing failure that should be investigated and either fixed or imputed before training.
+`sample_id` is 100 % complete — expected for a row identifier. All four image-feature columns are also 100 % complete, meaning the image-processing pipeline successfully extracted features from every sample in this synthetic dataset. The overall completeness of 100 % confirms there are no data-quality issues to address. In a real-world scenario, any column below 100 % would point to a processing failure that should be investigated and either fixed or imputed before training.

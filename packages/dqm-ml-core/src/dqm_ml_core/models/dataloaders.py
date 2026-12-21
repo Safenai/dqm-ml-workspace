@@ -33,7 +33,7 @@ class DecoderConfig(BaseModel):
     type: Literal["image"] = Field(description="What the column holds.")
     mode: Literal["RGB", "L"] | None = Field(
         default=None,
-        description="Image mode applied for every processor reading the column; L is grey with BT.709 weights.",
+        description="Image mode applied for every processor reading the column; L is gray with BT.709 weights.",
     )
 
 

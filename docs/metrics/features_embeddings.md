@@ -139,7 +139,7 @@ Controls GPU memory usage and throughput. Does not change results.
 
 ### `infer.norm_mean` / `infer.norm_std`
 
-These are the ImageNet channel-wise normalisation statistics. The model was trained to expect input pixels normalized with these exact values.
+These are the ImageNet channel-wise normalization statistics. The model was trained to expect input pixels normalized with these exact values.
 
 **Keep the defaults unless you have a specific reason to change them.** Changing these shifts the distribution of every embedding and will change Domain Gap results.
 

@@ -120,7 +120,7 @@ dataloaders:
       path: data/target.parquet
 ```
 
-### Visual Features Example
+### Image Features Example
 
 ```yaml
 features:

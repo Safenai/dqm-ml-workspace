@@ -236,8 +236,8 @@ Each value of a decoder column is read this way:
 **`mode`**:
 
 - Omitted: each processor converts the image as it does by default.
-- Given: it applies to every processor reading the column. `RGB` converts to 3 colour channels. `L` converts to grey; an image embedding model then gets that grey value on its 3 input channels.
-- `L` converts to grey with the BT.709 weights, the same weights `image_features` uses by default (the image library's own grey conversion uses BT.601). An `image_features` processor reading that column cannot set other `luminosity_weights`: the job stops at startup and says to remove `mode: L` or `luminosity_weights`.
+- Given: it applies to every processor reading the column. `RGB` converts to 3 color channels. `L` converts to gray; an image embedding model then gets that gray value on its 3 input channels.
+- `L` converts to gray with the BT.709 weights, the same weights `image_features` uses by default (the image library's own gray conversion uses BT.601). An `image_features` processor reading that column cannot set other `luminosity_weights`: the job stops at startup and says to remove `mode: L` or `luminosity_weights`.
 
 A decoder whose column is not in the data stops the job when the loader opens its files, before any row is read. The error names the loader, the column and the file, and lists the columns the file has. For a folder of parquet files, every file is checked. A missing data file still follows `errors.tabular.on_file_not_found`.
 

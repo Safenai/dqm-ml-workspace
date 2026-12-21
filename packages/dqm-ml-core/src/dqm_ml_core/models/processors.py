@@ -203,8 +203,8 @@ class InferConfig(BaseModel):
         batch_size: Inference batch size.
         width: Resize width for input images.
         height: Resize height for input images.
-        norm_mean: Per-channel mean used for normalisation (ImageNet defaults).
-        norm_std: Per-channel std used for normalisation (ImageNet defaults).
+        norm_mean: Per-channel mean used for normalization (ImageNet defaults).
+        norm_std: Per-channel std used for normalization (ImageNet defaults).
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -214,11 +214,11 @@ class InferConfig(BaseModel):
     height: int = Field(default=224, gt=0, description="Resize height for input images.")
     norm_mean: list[float] = Field(
         default=[0.485, 0.456, 0.406],
-        description="Per-channel mean used for normalisation.",
+        description="Per-channel mean used for normalization.",
     )
     norm_std: list[float] = Field(
         default=[0.229, 0.224, 0.225],
-        description="Per-channel std used for normalisation.",
+        description="Per-channel std used for normalization.",
     )
 
 
@@ -623,8 +623,8 @@ class DistanceConfig(BaseModel):
     """Distance metric configuration for domain-gap computation.
 
     Attributes:
-        metric: Distance metric name (e.g., "mmd", "discriminative", "klmvn_diag").
-        evaluator: Optional evaluator type for discriminative metrics.
+        metric: Distance metric name (e.g., "mmd_linear", "fid", "pad").
+        evaluator: Error metric of the ``pad`` classifier (``mse`` or ``mae``).
         k: Number of nearest neighbors (for k-NN based metrics).
         feature_weights: Per-feature weights for weighted distance computation.
         kernel_params: Kernel parameters (RBF or Polynomial) for kernel-based metrics.
@@ -681,7 +681,7 @@ class HistogramSummaryConfig(BaseModel):
         dims: Number of dimensions to histogram.
         bins: Number of bins per dimension (must be positive).
         range: Histogram range [min, max] per dimension; the default
-            (-3, 3) targets roughly normalised embeddings — set it to
+            (-3, 3) targets roughly normalized embeddings — set it to
             the embeddings' scale, as out-of-range values are clipped.
     """
 
@@ -693,7 +693,7 @@ class HistogramSummaryConfig(BaseModel):
         default=[-3.0, 3.0],
         description=(
             "Histogram range [min, max]; the default (-3, 3) targets roughly "
-            "normalised embeddings — set it to your embeddings' scale."
+            "normalized embeddings — set it to your embeddings' scale."
         ),
     )
 
@@ -720,7 +720,7 @@ class SummaryConfig(BaseModel):
 class DomainGapProcessorConfig(_ProcessorBase):
     """Configuration for domain-gap (distribution shift) measurement.
 
-    Measures distribution shift between dataselections from embeddings —
+    Measures distribution shift between selections from embeddings —
     numerical vectors produced by a features processor (e.g.
     ``features_embeddings``) or read from the data — using a configured
     distance metric.
@@ -1238,7 +1238,7 @@ class TextHashingConfig(_EncoderBase):
         n_features: Number of columns of the output vector.
         analyzer: Whether the features are word n-grams or character n-grams.
         ngram_range: Lower and upper bound of the n-gram lengths.
-        norm: Norm used to normalise each row, or None.
+        norm: Norm used to normalize each row, or None.
         alternate_sign: Whether a hash-dependent sign is applied to each feature.
         lowercase: Whether the texts are lowercased before tokenizing.
         binary: Whether every non-zero count is set to 1.
@@ -1415,7 +1415,7 @@ ProcessorConfig = Annotated[
 
 
 def luminosity_weights_of(proc: ImageFeaturesProcessorConfig) -> tuple[float, float, float]:
-    """The RGB weights an ``image_features`` processor converts to grey with (BT.709 when unset)."""
+    """The RGB weights an ``image_features`` processor converts to gray with (BT.709 when unset)."""
     weights = proc.luminosity_weights
     if weights is None:
         return BT709_WEIGHTS

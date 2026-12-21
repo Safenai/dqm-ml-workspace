@@ -2,17 +2,7 @@
 
 Metrics processors take a **Sample Selection** and compute a **Metric** aggregated over all samples.
 
-Metrics are computed in two modes depending on the number of **Sample Selections**:
-
-- **Per-Selection**: when there is a single selection, metrics compute statistics on that data alone
-- **Delta (Pairwise)**: when there are 2+ selections, some metrics compute pairwise comparisons between all selection pairs
-
-| Metric | Per-Selection | Delta (Pairwise) |
-|--------|---------------|------------------|
-| Completeness | ✓ | |
-| Representativeness | ✓ | |
-| Diversity | ✓ | |
-| Distribution | ✓ | |
+Every metrics processor (Completeness, Representativeness, Diversity, Distribution) computes on each selection alone: the metrics output has one row per selection. Comparing two selections is the role of the [gap processors](gap.md).
 
 #### Completeness
 

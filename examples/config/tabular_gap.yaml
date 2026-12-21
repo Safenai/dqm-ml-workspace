@@ -17,7 +17,7 @@
 ## tabular.parquet, as shown in pca_gap.yaml; redo it if
 ## examples/script/generate_data.py changes.
 ##
-## With two gap processors configured, delta output columns are
+## With two gap processors configured, gap output columns are
 ## prefixed with the processor name (gap_photometric_mmd_linear,
 ## gap_focus_mmd_linear); a single processor would keep the bare
 ## metric names.

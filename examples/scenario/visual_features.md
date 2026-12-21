@@ -1,4 +1,4 @@
-# Visual Features
+# Image Features
 
 [📄 Config](../config/scenario/visual_features.yaml) · [📖 Docs](../../docs/metrics/visual_features.md)
 
@@ -22,7 +22,7 @@ dataloaders:
 
 ```yaml
 # Results are written to a separate parquet file, preserving select
-# metadata columns alongside the computed visual features.
+# metadata columns alongside the computed image features.
 features:
   outputs:
     path: examples/outputs/story_visual_features.parquet
@@ -64,7 +64,7 @@ df = pd.read_parquet("examples/outputs/story_visual_features.parquet")
 print(df.head(5).to_markdown(index=False))
 ```
 
-The output includes the metadata columns (from `include`), the per-image visual feature columns computed by the processor and the `selection` each row belongs to.
+The output includes the metadata columns (from `include`), the image feature columns computed by the processor and the `selection` each row belongs to.
 
 |   sample_id |   class_id | class_name   | source   |   image_bytes_luminosity |   image_bytes_contrast |   image_bytes_blur |   image_bytes_entropy | selection      |
 |------------:|-----------:|:-------------|:---------|-------------------------:|-----------------------:|-------------------:|----------------------:|:---------------|

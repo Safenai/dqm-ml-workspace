@@ -2,7 +2,7 @@
 ## Full Story — end-to-end DQM-ML pipeline
 ##
 ## Single pipeline running all metric types on images data:
-##   1. Extract visual features (luminosity, contrast, blur, entropy)
+##   1. Extract image features (luminosity, contrast, blur, entropy)
 ##   2. Compute deep embeddings (ResNet-18, 512-d)
 ##   3. Check completeness of extracted features
 ##   4. Measure class diversity

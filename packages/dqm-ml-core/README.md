@@ -176,7 +176,7 @@ DQM-ML V2 defines three distinct processor interfaces, each with its own base cl
 | Interface | Base Class | Purpose |
 |-----------|------------|---------|
 | **Metrics** | `MetricsProcessor` | Compute aggregated metric scores from data (Completeness, Representativeness, Diversity, Distribution) |
-| **Features** | `FeaturesProcessor` | Extract feature columns from data (Visual Features, Embeddings) |
+| **Features** | `FeaturesProcessor` | Extract feature columns from data (Image Features, Embeddings) |
 | **Gap** | `GapProcessor` | Compute pairwise distances between selections (Domain Gap) |
 
 All three inherit from a common `Processor` base class (`dqm_ml_core.api.processor:13`) which provides:
