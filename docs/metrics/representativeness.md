@@ -172,16 +172,16 @@ stops the job at the first batch.
 
 Omit to auto-estimate from data (default behaviour).
 
-### `mean_std_estimation` (optional, default: `"from_first_batch"`)
+### `mean_std_estimation` (optional, default: `"from_all_data"`)
 
 Controls how distribution parameters (mean/std for normal, min/max for uniform) are estimated for generating expected counts in the chi-square test. Expected counts are then computed using the method specified by [`expected_counts_method`](#expected_counts_method-optional-default-cdf).
 
 | Strategy | Behaviour | When to use |
 |----------|-----------|-------------|
-| `from_first_batch` | Estimate from the first batch's data and reuse for all batches of the same selection. Bin edges and expected distribution are always consistent. | **Default.** Safe for most workloads. Recommended when feature variance is stable across the dataset. |
+| `from_all_data` | Estimate from all the rows of the selection, in one pass. The bins are cut on the first batch; each batch also reports its row count, mean and sum of squared deviations (`normal`) or its row count, min and max (`uniform`), merged exactly at the end; the expected counts and the KS curve use the merged parameters. The result does not depend on the batch size. | **Default.** Any dataset. The first batch should still resemble the rest: it places the bins (sorted rows crowd them in one tail, which costs power, not false alarms). |
+| `from_first_batch` | Estimate from the first batch's data and reuse for all batches of the same selection. | Reproducing results computed before `from_all_data` became the default. On a dataset larger than one batch, the first batch's sampling error is read as a mismatch of the whole dataset: on rows of the target (1,000 rows, batches of 100, 10 bins), chi-square flags 54 % of shuffled datasets and all sorted ones at alpha 0.05; at 100,000 rows in the default batches of 10,000, 50 %. |
 | `per_batch` | Each batch is compared with the target around its own mean/std (min/max for `uniform`). The bins stay those of the first batch (with outer bins, so no value is lost); each batch adds its observed counts and its expected counts, and chi-square, GRTE and Shannon entropy use the sums. KS compares the samples with the mixture of the per-batch curves, each weighted by its row count. | Checking the *shape* of each batch when its location or spread legitimately changes between batches. A drift of the mean across batches is not detected, by design (the domain gap covers it). |
 | `user_provided` | Use the explicit per-column parameters from `distribution_params`. | Known reference distribution (e.g. standard-scaled Normal(0,1)). Eliminates data-dependent estimation entirely. See [`distribution_params`](#distribution_params-optional) for format. |
-| `from_all_data` | Estimate from the full dataset (requires two passes or materialized features). | ⏳ Not implemented yet — rejected at startup; use `user_provided`. |
 
 ## Practical Effect of Parameters
 
@@ -209,7 +209,7 @@ Controls the granularity of all histogram-based tests.
 
 *Heuristic:* `bins ≈ sqrt(n_samples) / 2` is a common starting point. For 1000 samples, `bins ≈ 16`. For 10000 samples, `bins ≈ 50`.
 
-**⚠️ Warning for large datasets.** At very large n (> 50k), the heuristic gives >100 bins, which produces many sparse bins. Cap bins at 50–100 for n > 100k. Conversely, too *few* bins at large n inflates chi-square sensitivity (see [`alpha`](#alpha) caveat).
+**⚠️ Warning for large datasets.** At very large n (> 50k), the heuristic gives >100 bins, which produces many sparse bins. Cap bins at 50–100 for n > 100k. At large n, chi-square detects deviations too small to matter whatever the number of bins (see [`alpha`](#alpha)).
 
 **Effect on specific metrics:**
 
@@ -227,20 +227,16 @@ The significance threshold for chi-square and KS p-values. Standard statistical 
 
 **1. Multiple-testing correction.** Testing many features increases false positives — with 100 features at alpha=0.05, expect ~5 false failures by chance.
 
-**2. Sample-size correction.** Chi-square power grows with sample size. At large n, the test detects *tiny* deviations (often noise, not signal) as statistically significant:
+**2. Sample size.** On data that follows the target, the share of false alarms stays near alpha at every sample size. Measured on N(0, 1) rows, normal target, 10 bins, alpha 0.05, 200 draws:
 
-| Sample size | Observed behavior with perfectly healthy N(0,1) | Recommended alpha |
-|---|---|---|
-| ≤ 1,000 | False positive rate ≈ alpha | 0.05 (default) |
-| 1,000 – 10,000 | Slightly inflated | 0.01 |
-| 10,000 – 100,000 | p ≈ 0.04 at alpha=0.05 (false positive) | 0.001 |
-| > 100,000 | Nearly always p < 0.05 | Fewer bins, or use statistic directly |
+| Sample size | Parameters given (`user_provided`) | Default (`from_all_data`), one batch | Default, batches of 10,000 |
+|---|---|---|---|
+| 10,000 | 0.060 | 0.030 | 0.030 |
+| 100,000 | 0.055 | 0.015 | 0.010 |
 
-At n=100k with 10 bins (~10k expected/bin), perfectly healthy N(0,1) data produces χ² ≈ 18 with p ≈ 0.036 — a false positive. This is not a bug; it is correct statistical behavior. The test is powerful enough to detect the tiny sampling noise that always exists. The issue is that at large n, *statistical significance* diverges from *practical significance*.
+(Estimated parameters give fewer false alarms than alpha: chi-square with parameters fitted on the data is conservative.)
 
-These two effects compound: with 100 features at 100k samples, expect far more false failures than the nominal alpha.
-
-**Recommendation:** when using `user_provided` distribution params (known reference), scale alpha inversely with √n. Or use fewer bins (see [`histogram.bins`](#histogrambins)). Or track the chi-square statistic directly for trend monitoring — it is less sample-size-dependent than the p-value.
+What large n changes is power: the test detects real deviations too small to matter. With the parameters given, a mean shift of 0.02 standard deviations is flagged in 99.9 % of draws at n = 100,000. A p-value below alpha then says the deviation is real, not that it is large. Judge its size too: the chi-square statistic divided by n, or GRTE, which do not grow with n. Lowering alpha with n makes the test blind to deviations that do matter.
 
 ### GRTE: `threshold` and `scaling_factor`
 
@@ -348,29 +344,19 @@ Only needs tuning if KS p-values are unstable across runs — increase `sample_s
 
 ## Caveats and Practical Limitations
 
-### 1. Chi-square over-power at large sample sizes
+### 1. Statistical and practical significance at large sample sizes
 
-As noted in the [`alpha` section](#alpha), chi-square power grows with sample size.
-At large n, *statistical significance* diverges from *practical significance* — a feature
-may fail the chi-square test even though it is perfectly healthy.
-
-**Example from controlled testing** (100k samples, 10 bins, normal target):
-
-| Dataset | χ² statistic | p-value | Interpretation at α=0.05 |
-|---------|-------------|---------|--------------------------|
-| `N(0, 1)` — perfectly healthy | 18.0 | 0.036 | ❌ does_not_follow_distribution |
-| `N(0.2, 1)` — slight mean shift | 3,935 | ≈ 0 | ❌ does_not_follow_distribution |
-| `N(0, 1.5)` — wrong variance | 23,940 | ≈ 0 | ❌ does_not_follow_distribution |
-
-The first row is a **false positive** — the data *is* N(0,1), but the test flags it anyway.
+As noted in the [`alpha` section](#alpha), chi-square power grows with sample size
+while the false-alarm rate on data that follows the target stays near alpha. At large n,
+*statistical significance* diverges from *practical significance*: a deviation too small
+to matter is flagged as reliably as a large one.
 
 **Recommendations:**
 
-- Scale alpha inversely with √n (see alpha recommendations table).
-- Or cap bins at a lower number (see [`histogram.bins`](#histogrambins)).
-- Or track the chi-square *statistic* as a trend metric — it is less affected by sample
-  size than the p-value. A sudden jump in the statistic between runs is more meaningful
-  than the absolute p-value at any single run.
+- Read the size of the deviation next to the p-value: the chi-square statistic divided
+  by n, or GRTE.
+- Track the chi-square statistic as a trend metric: a sudden jump between runs is more
+  meaningful than the p-value of a single run.
 - When possible, include a known-good control feature to calibrate what "passing" looks
   like at your dataset's sample size.
 

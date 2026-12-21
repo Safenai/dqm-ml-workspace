@@ -319,6 +319,8 @@ class RepresentativenessProcessor(MetricsProcessor):
                 - {col}_count: Total valid numeric samples.
                 - {col}_hist: Histogram counts.
                 - {col}_ks_sample: Random subset of data for KS test.
+                - {col}_moments: With ``from_all_data``, the batch's
+                  (count, mean, M2) for normal, (count, min, max) for uniform.
         """
         if self.distribution == "custom":
             return self._compute_custom_batch_metric(features)
@@ -353,6 +355,11 @@ class RepresentativenessProcessor(MetricsProcessor):
 
             if self.mean_std_estimation == "per_batch":
                 batch_metrics.update(self._per_batch_expected(col, numeric_values.to_numpy(dtype=np.float64)))
+            elif self.mean_std_estimation == "from_all_data":
+                moments = self.batch_moments(numeric_values.to_numpy(dtype=np.float64), self.distribution)
+                batch_metrics[f"{col}_moments"] = pa.FixedSizeListArray.from_arrays(
+                    pa.array(moments, type=pa.float64()), list_size=moments.shape[0]
+                )
 
         if not self._initialized and batch_metrics:
             self._initialized = True
@@ -420,6 +427,70 @@ class RepresentativenessProcessor(MetricsProcessor):
             f"{col}_loc": pa.array([loc], type=pa.float64()),
             f"{col}_scale": pa.array([scale], type=pa.float64()),
         }
+
+    @staticmethod
+    def batch_moments(values: np.ndarray, distribution: str) -> np.ndarray:
+        """Summarize one batch for ``from_all_data``, over its finite values.
+
+        Args:
+            values: The batch's numeric values.
+            distribution: ``normal`` or ``uniform``.
+
+        Returns:
+            ``[count, mean, M2]`` (M2: sum of squared deviations from the mean)
+            for ``normal``; ``[count, min, max]`` for ``uniform``. An empty
+            batch gives ``[0, 0, 0]`` and ``[0, inf, -inf]``.
+        """
+        values = values[np.isfinite(values)]
+        count = float(values.shape[0])
+        if distribution == "normal":
+            if count == 0:
+                return np.array([0.0, 0.0, 0.0])
+            mean = float(np.mean(values))
+            return np.array([count, mean, float(np.sum((values - mean) ** 2))])
+        if count == 0:
+            return np.array([0.0, np.inf, -np.inf])
+        return np.array([count, float(np.min(values)), float(np.max(values))])
+
+    @staticmethod
+    def merge_moments(moments: np.ndarray, distribution: str) -> np.ndarray:
+        """Merge the per-batch summaries of :meth:`batch_moments` into the summary of all the batches.
+
+        ``normal``: pairwise update of the count, mean and M2 (Chan et al.,
+        1983), exact up to rounding; ``uniform``: the sum of the
+        counts, the min of the mins and the max of the maxes.
+
+        Args:
+            moments: One row per batch, as returned by :meth:`batch_moments`.
+            distribution: ``normal`` or ``uniform``.
+
+        Returns:
+            The merged ``[count, mean, M2]`` or ``[count, min, max]``.
+        """
+        rows = np.asarray(moments, dtype=np.float64).reshape(-1, 3)
+        if distribution != "normal":
+            return np.array([rows[:, 0].sum(), rows[:, 1].min(), rows[:, 2].max()])
+        count, mean, m2 = 0.0, 0.0, 0.0
+        for n_b, mean_b, m2_b in rows:
+            if n_b == 0:
+                continue
+            total = count + n_b
+            delta = mean_b - mean
+            mean += delta * n_b / total
+            m2 += m2_b + delta * delta * count * n_b / total
+            count = total
+        return np.array([count, mean, m2])
+
+    def _all_data_loc_scale(self, col: str, batch_metrics: dict[str, pa.Array]) -> tuple[float, float]:
+        """Return the target's (loc, scale) from the merged summaries of every batch (``from_all_data``)."""
+        rows = np.asarray(batch_metrics[f"{col}_moments"].to_numpy(zero_copy_only=False))
+        count, first, second = self.merge_moments(np.stack(list(rows)), self.distribution)
+        if count == 0:
+            return 0.0, self.epsilon
+        if self.distribution == "normal":
+            std = float(np.sqrt(second / count))
+            return float(first), std if std > 0.0 else self.epsilon
+        return float(first), float(second - first) if second > first else self.epsilon
 
     def _check_params_columns(self) -> None:
         """Refuse a ``distribution_params`` row on a column the processor does not analyse (once)."""
@@ -558,6 +629,9 @@ class RepresentativenessProcessor(MetricsProcessor):
         if self.mean_std_estimation == "per_batch":
             per_batch = np.asarray(batch_metrics[f"{col}_expected"].to_numpy(zero_copy_only=False))
             return np.asarray(np.stack(list(per_batch)).sum(axis=0), dtype=np.float64)
+        if self.mean_std_estimation == "from_all_data":
+            loc, scale = self._all_data_loc_scale(col, batch_metrics)
+            return self._expected_counts(loc, scale, total_count, edges)
         loc, scale = self._dataset_loc_scale(col, edges)
         return self._expected_counts(loc, scale, total_count, edges)
 
@@ -566,7 +640,8 @@ class RepresentativenessProcessor(MetricsProcessor):
 
         ``per_batch``: the mixture of the per-batch curves, each batch
         weighted by its row count. Otherwise one curve: ``distribution_params``
-        with ``user_provided``, else the parameters of the KS samples.
+        with ``user_provided``, the parameters of all the data with
+        ``from_all_data``, else the parameters of the KS samples.
         """
         target = self._target()
         if self.mean_std_estimation == "per_batch":
@@ -581,6 +656,9 @@ class RepresentativenessProcessor(MetricsProcessor):
                 )
 
             return mixture
+        if self.mean_std_estimation == "from_all_data":
+            all_loc, all_scale = self._all_data_loc_scale(col, batch_metrics)
+            return lambda x: target.cdf(x, all_loc, all_scale)
         col_params = self.dist_params.get(col, {})
         if self.distribution == "normal":
             if self.mean_std_estimation == "user_provided":

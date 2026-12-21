@@ -444,14 +444,14 @@ class RepresentativenessProcessorConfig(_ProcessorBase):
         ),
     )
     mean_std_estimation: Literal["from_first_batch", "per_batch", "from_all_data", "user_provided"] = Field(
-        default="from_first_batch",
+        default="from_all_data",
         description=(
             "How distribution parameters (mean/std for normal, min/max for uniform) are estimated. "
-            "'from_first_batch' — estimate from the first batch and reuse (consistent with bin edges). "
+            "'from_all_data' — estimate from all the data, in one pass (bins from the first batch). "
+            "'from_first_batch' — estimate from the first batch and reuse for every batch. "
             "'per_batch' — each batch is compared with the target around its own parameters "
             "(shared bins; a drift of the mean across batches is not detected). "
-            "'user_provided' — use explicit parameters from distribution_params. "
-            "'from_all_data' — estimate from the full dataset (not implemented yet: rejected at startup)."
+            "'user_provided' — use explicit parameters from distribution_params."
         ),
     )
     expected_counts_method: Literal["cdf", "monte_carlo"] = Field(
@@ -493,11 +493,6 @@ class RepresentativenessProcessorConfig(_ProcessorBase):
         the dumped config).
         """
         if self.distribution != "custom":
-            if self.mean_std_estimation == "from_all_data":
-                raise ValueError(
-                    f"[{self.name}] mean_std_estimation: from_all_data is not implemented yet; "
-                    "use user_provided with distribution_params, or from_first_batch"
-                )
             if self.reference is not None:
                 raise ValueError(
                     f"[{self.name}] 'reference' is only allowed with distribution: custom "

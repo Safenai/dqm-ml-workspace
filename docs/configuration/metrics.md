@@ -57,7 +57,7 @@ metrics:
       alpha: 0.05                       # significance level for chi-square and KS
       epsilon: 1e-9                     # division-by-zero prevention
       distribution: normal              # target distribution: normal, uniform, or custom (see below)
-      mean_std_estimation: from_first_batch  # how mean/std are estimated: from_first_batch, per_batch, user_provided (from_all_data is not implemented yet)
+      mean_std_estimation: from_all_data  # how mean/std are estimated: from_all_data (default), from_first_batch, per_batch, user_provided
       expected_counts_method: cdf       # expected bin counts: cdf (exact) or monte_carlo (stochastic)
       distribution_params:              # per-column params for user_provided strategy
         - column: feature_x

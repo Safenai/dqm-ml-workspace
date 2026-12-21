@@ -92,7 +92,7 @@ processor = RepresentativenessProcessor(
         "columns": {"input": ["feature"]},
         "distribution": "normal",
         "metrics": ["chi-square", "kolmogorov-smirnov"],
-        "mean_std_estimation": "from_first_batch",
+        "mean_std_estimation": "from_all_data",
     },
 )
 
@@ -141,7 +141,7 @@ metrics:
         input: ["feature"]
       distribution: "normal"
       metrics: ["chi-square", "kolmogorov-smirnov"]
-      mean_std_estimation: "from_first_batch"
+      mean_std_estimation: "from_all_data"
 
     - name: diversity
       type: diversity

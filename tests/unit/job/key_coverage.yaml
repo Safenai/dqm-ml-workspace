@@ -859,6 +859,8 @@ metrics.processors[representativeness].ks.sample_size:
 - tests/e2e/test_representativeness_properties.py::test_repr_grte_ranges
 metrics.processors[representativeness].mean_std_estimation:
 - tests/e2e/test_batch_invariance.py::TestBatchInvariance::test_representativeness
+- tests/unit/job/test_representativeness_from_all_data.py::test_normal_follows_whatever_the_batch_size
+- tests/unit/job/test_representativeness_from_all_data.py::test_uniform_follows_whatever_the_batch_size
 metrics.processors[representativeness].metrics:
 - tests/unit/job/test_column_resolution.py::test_excluding_a_listed_column_warns
 - tests/unit/job/test_column_resolution.py::test_pattern_minus_exclude_equals_the_listed_columns

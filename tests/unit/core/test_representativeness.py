@@ -201,6 +201,7 @@ def test_ks_metric_degenerate_uniform():
     proc = RepresentativenessProcessor(name="test", config={"columns": {"input": ["col1"]}, "distribution": "uniform"})
     batch_metrics = {
         "col1_ks_sample": pa.array([1.0, 1.0, 1.0], type=pa.float64()),
+        "col1_moments": pa.FixedSizeListArray.from_arrays(pa.array([3.0, 1.0, 1.0]), list_size=3),
     }
     result = proc._compute_ks_metric("col1", batch_metrics)
     assert result["interpretation"] == "does_not_follow_distribution"
@@ -525,7 +526,7 @@ class TestExtremeDataValues:
 
 
 def test_mean_std_from_first_batch_caches_params():
-    """Verify from_first_batch (default) caches params from the first batch and reuses them."""
+    """Verify from_first_batch caches params from the first batch and reuses them."""
     proc = RepresentativenessProcessor(
         name="test",
         config={
@@ -540,6 +541,52 @@ def test_mean_std_from_first_batch_caches_params():
     assert "mean" in cached
     assert "std" in cached
     assert cached["mean"] == pytest.approx(np.mean([0.0, 1.0, 2.0, 3.0, 4.0, 5.0]))
+
+
+@pytest.mark.parametrize("splits", [[1000], [500, 500], [100] * 10, [1, 7, 992], [333, 0, 667]])
+def test_merge_moments_equals_the_concatenated_data(splits: list[int]) -> None:
+    """Merged per-batch summaries equal those of the concatenated rows, whatever the split."""
+    values = np.random.default_rng(get_test_seed()).normal(3.0, 2.0, sum(splits))
+    batches = np.split(values, np.cumsum(splits)[:-1])
+    normal = RepresentativenessProcessor.merge_moments(
+        np.stack([RepresentativenessProcessor.batch_moments(b, "normal") for b in batches]), "normal"
+    )
+    assert normal[0] == values.shape[0]
+    assert normal[1] == pytest.approx(np.mean(values), rel=1e-12)
+    assert normal[2] / normal[0] == pytest.approx(np.var(values), rel=1e-12)
+    uniform = RepresentativenessProcessor.merge_moments(
+        np.stack([RepresentativenessProcessor.batch_moments(b, "uniform") for b in batches]), "uniform"
+    )
+    assert list(uniform) == [values.shape[0], np.min(values), np.max(values)]
+
+
+def test_batch_moments_ignore_non_finite_values() -> None:
+    """NaN and infinite values are left out of the count and the moments."""
+    values = np.array([1.0, np.nan, 3.0, np.inf, -np.inf])
+    assert list(RepresentativenessProcessor.batch_moments(values, "normal")) == [2.0, 2.0, 2.0]
+    assert list(RepresentativenessProcessor.batch_moments(values, "uniform")) == [2.0, 1.0, 3.0]
+
+
+def _one_batch(distribution: str, estimation: str, values: np.ndarray) -> dict[str, Any]:
+    proc = RepresentativenessProcessor(
+        name="test",
+        config={"columns": {"input": ["x"]}, "distribution": distribution, "mean_std_estimation": estimation},
+    )
+    return proc.compute(proc.compute_batch_metric({"x": pa.array(values)}))
+
+
+@pytest.mark.parametrize("distribution", ["normal", "uniform"])
+def test_from_all_data_in_one_batch_equals_from_first_batch(distribution: str) -> None:
+    """In one batch, the parameters of all the data are those of the first batch: chi-square and GRTE agree.
+
+    KS is left out: ``from_first_batch`` fits its curve on the KS samples,
+    ``from_all_data`` on all the rows.
+    """
+    values = np.random.default_rng(get_test_seed()).normal(0.0, 1.0, 2000)
+    all_data = _one_batch(distribution, "from_all_data", values)
+    first_batch = _one_batch(distribution, "from_first_batch", values)
+    for key in ("x_chi-square_statistic", "x_grte_grte_value"):
+        assert all_data[key] == pytest.approx(first_batch[key], rel=1e-9)
 
 
 def test_mean_std_user_provided_normal():

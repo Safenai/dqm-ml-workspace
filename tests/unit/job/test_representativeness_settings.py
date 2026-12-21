@@ -128,7 +128,7 @@ def test_distribution_params_read_only_with_user_provided(
 ) -> None:
     """With ``from_first_batch``, ``distribution_params`` is not read: a warning names the mode, results unchanged."""
     plain = tmp_path / "plain.parquet"
-    run(_job(data, plain))
+    run(_job(data, plain, mean_std_estimation="from_first_batch"))
     params = [{"column": "normal", "mean": 5.0, "std": 3.0}, {"column": "skewed", "min": -10.0, "max": 10.0}]
     with_params = tmp_path / "with_params.parquet"
 
@@ -168,7 +168,11 @@ def _counts(monkeypatch: pytest.MonkeyPatch) -> list[tuple[np.ndarray, np.ndarra
 
 
 def test_uniform_counts_values_outside_the_first_batch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Uniform bins fixed on a first batch in [0, 1]: a second batch in (1, 2] is counted in the outer bin."""
+    """Uniform bins fixed on a first batch in [0, 1]: a second batch in (1, 2] is counted in the outer bin.
+
+    The target spans the min and max of all the rows: the outer bin above
+    the first batch expects its share of them.
+    """
     rng = np.random.default_rng(get_test_seed())
     path = tmp_path / "uniform.parquet"
     values = np.concatenate([rng.uniform(0.0, 1.0, 100), rng.uniform(1.0 + 1e-6, 2.0, 100)])
@@ -185,7 +189,9 @@ def test_uniform_counts_values_outside_the_first_batch(tmp_path: Path, monkeypat
     assert exp.sum() == pytest.approx(200)
     assert obs[0] == 0
     assert obs[-1] == 100
-    assert exp[0] == exp[-1] == 0
+    assert exp[0] == 0
+    first_max, low, high = values[:100].max(), values.min(), values.max()
+    assert exp[-1] == pytest.approx(200 * (high - first_max) / (high - low), rel=1e-9)
 
 
 def _row(out: Path) -> dict[str, Any]:

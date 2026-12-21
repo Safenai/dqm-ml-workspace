@@ -2545,7 +2545,7 @@
         },
         "mean_std_estimation": {
           "title": "Mean Std Estimation",
-          "description": "How distribution parameters (mean/std for normal, min/max for uniform) are estimated. 'from_first_batch' \u2014 estimate from the first batch and reuse (consistent with bin edges). 'per_batch' \u2014 each batch is compared with the target around its own parameters (shared bins; a drift of the mean across batches is not detected). 'user_provided' \u2014 use explicit parameters from distribution_params. 'from_all_data' \u2014 estimate from the full dataset (not implemented yet: rejected at startup).",
+          "description": "How distribution parameters (mean/std for normal, min/max for uniform) are estimated. 'from_all_data' \u2014 estimate from all the data, in one pass (bins from the first batch). 'from_first_batch' \u2014 estimate from the first batch and reuse for every batch. 'per_batch' \u2014 each batch is compared with the target around its own parameters (shared bins; a drift of the mean across batches is not detected). 'user_provided' \u2014 use explicit parameters from distribution_params.",
           "type": "string",
           "enum": [
             "from_first_batch",
@@ -2553,7 +2553,7 @@
             "from_all_data",
             "user_provided"
           ],
-          "default": "from_first_batch"
+          "default": "from_all_data"
         },
         "metrics": {
           "title": "Metrics",

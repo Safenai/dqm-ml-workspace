@@ -147,26 +147,6 @@ REJECTED: dict[str, tuple[str, dict[str, Any], str]] = {
         {**_custom([_ref()]), "histogram": {"bins": 5}},
         r"\[proc\] distribution: custom .*remove \['histogram'\]",
     ),
-    "from_all_data_normal": (
-        "metrics",
-        {
-            "type": "representativeness",
-            "columns": {"input": ["x"]},
-            "distribution": "normal",
-            "mean_std_estimation": "from_all_data",
-        },
-        r"\[proc\] .*from_all_data.*not implemented.*user_provided",
-    ),
-    "from_all_data_uniform": (
-        "metrics",
-        {
-            "type": "representativeness",
-            "columns": {"input": ["x"]},
-            "distribution": "uniform",
-            "mean_std_estimation": "from_all_data",
-        },
-        r"\[proc\] .*from_all_data.*not implemented.*user_provided",
-    ),
     "unknown_gap_metric": ("gap", _gap({"metric": "mmd"}), r"mmd_linear.*mmd_rbf"),
     "unknown_pad_evaluator": ("gap", _gap({"metric": "pad", "evaluator": "rmse"}), r"mse.*mae"),
     "store_embeddings_false_mmd_rbf": (
