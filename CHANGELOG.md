@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+* **Fixed:** `completeness` returns 0 for an all-null floating-point column; before, it stopped with a `TypeError`. A batch without rows no longer writes a null count.
+
 ## 2.1.0 — Encoders, domain gap on any embedding, configuration cleanup
 
 ### Issue ticket number and link

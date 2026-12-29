@@ -123,6 +123,37 @@ def test_compute_batch_metric_integer_column():
     assert metrics["col1_complete_count"][0].as_py() == 3
 
 
+@pytest.mark.parametrize("dtype", [pa.float64(), pa.float32(), pa.int64(), pa.string()])
+def test_compute_batch_metric_all_null_column(dtype: pa.DataType) -> None:
+    """Verify an all-null column counts no complete value, whatever its type.
+
+    Args:
+        dtype: Arrow type of the column.
+    """
+    proc = CompletenessProcessor(name="test", config={"columns": {"input": ["col1"]}})
+
+    metrics = proc.compute_batch_metric({"col1": pa.array([None, None, None], type=dtype)})
+
+    assert metrics["col1_total_count"][0].as_py() == 3
+    assert metrics["col1_complete_count"][0].as_py() == 0
+    assert proc.compute(batch_metrics=metrics)["completeness_col1"] == pytest.approx(0.0)
+
+
+@pytest.mark.parametrize("dtype", [pa.float64(), pa.int64()])
+def test_compute_batch_metric_empty_batch(dtype: pa.DataType) -> None:
+    """Verify a batch without rows counts zero, so that the sums over the batches stay valid.
+
+    Args:
+        dtype: Arrow type of the column.
+    """
+    proc = CompletenessProcessor(name="test", config={"columns": {"input": ["col1"]}})
+
+    metrics = proc.compute_batch_metric({"col1": pa.array([], type=dtype)})
+
+    assert metrics["col1_total_count"][0].as_py() == 0
+    assert metrics["col1_complete_count"][0].as_py() == 0
+
+
 class TestExtremeDataValues:
     """Tests for edge cases and extreme data values in completeness computation.
 
