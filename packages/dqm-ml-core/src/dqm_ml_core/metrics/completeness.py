@@ -102,9 +102,10 @@ class CompletenessProcessor(MetricsProcessor):
             # pa.compute.is_valid() returns True for non-null values, but
             # float NaN from numpy is preserved as a valid float in Arrow
             # (not as a null), so we subtract NaN positions for float cols.
-            valid_count = pa.compute.sum(pa.compute.is_valid(col_array)).as_py()
+            # min_count=0: the sum of an all-null or empty array is 0, not null.
+            valid_count = pa.compute.sum(pa.compute.is_valid(col_array), min_count=0).as_py()
             if pa.types.is_floating(col_array.type):
-                nan_count = pa.compute.sum(pa.compute.is_nan(col_array)).as_py()
+                nan_count = pa.compute.sum(pa.compute.is_nan(col_array), min_count=0).as_py()
                 complete_count = valid_count - nan_count
             else:
                 complete_count = valid_count

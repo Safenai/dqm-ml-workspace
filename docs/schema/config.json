@@ -2484,7 +2484,7 @@
         },
         "metrics": {
           "title": "Metrics",
-          "description": "Representativeness metrics to compute: chi-square, grte, kolmogorov-smirnov, shannon-entropy (default: all four; with custom, chi-square, grte and shannon-entropy).",
+          "description": "Representativeness metrics to compute: chi-square, grte, kolmogorov-smirnov, shannon-entropy, total-variation (default: the first four; with custom, chi-square, grte and shannon-entropy).",
           "type": "array",
           "default": [
             "chi-square",
@@ -2498,7 +2498,8 @@
               "chi-square",
               "grte",
               "kolmogorov-smirnov",
-              "shannon-entropy"
+              "shannon-entropy",
+              "total-variation"
             ]
           }
         },
