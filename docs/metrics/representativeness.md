@@ -18,6 +18,7 @@ Representativeness answers: *"Does this feature column follow the distribution I
 | **Kolmogorov-Smirnov (KS)** | Maximum distance between empirical and theoretical CDFs | p-value < alpha → feature **does not** follow the distribution (uses random sampling); `normal` / `uniform` only |
 | **Shannon Entropy** | Information diversity of the binned distribution | Higher values → more spread across bins; lower → concentrated in few bins |
 | **GRTE** | Granular Relative Theoretical Entropy — exponential gap between observed and theoretical entropy | Higher values → more representative; lower → poorly representative |
+| **Total variation** (on request) | Share of the values to move to another bin to match the reference | 0 → same shares; 1 → no bin in common |
 
 ### Use Cases
 
@@ -95,7 +96,7 @@ This helps decide whether to re-collect, re-normalize, or drop a source for spec
 |-----------|------|---------|-------------|
 | `distribution` | string | `"normal"` | Reference distribution: `"normal"`, `"uniform"`, or `"custom"` (reference histograms given under `reference`) |
 | `reference` | list[{column, edges, counts}] | `None` | The reference histograms of `"custom"`, one per compared column, copied from the Distribution output (see [below](#comparing-against-a-reference-histogram-custom)). Required with `"custom"`, not allowed otherwise |
-| `metrics` | list[string] | all four with `normal` / `uniform`; `chi-square`, `grte`, `shannon-entropy` with `custom` | Which tests to run: `chi-square`, `kolmogorov-smirnov`, `shannon-entropy`, `grte`; any other name is rejected at startup, and so is `kolmogorov-smirnov` with `custom` (see [Which Metrics can use a custom distribution](#which-metrics-can-use-a-custom-distribution)) |
+| `metrics` | list[string] | all four with `normal` / `uniform`; `chi-square`, `grte`, `shannon-entropy` with `custom` | Which tests to run: `chi-square`, `kolmogorov-smirnov`, `shannon-entropy`, `grte`, `total-variation`; any other name is rejected at startup, and so is `kolmogorov-smirnov` with `custom` (see [Which Metrics can use a custom distribution](#which-metrics-can-use-a-custom-distribution)) |
 | `alpha` | float | `0.05` | Significance threshold for chi-square and KS p-values |
 | `epsilon` | float | `1e-9` | Numerical stability constant (rarely needs tuning) |
 
@@ -440,7 +441,7 @@ With `distribution: custom`, the expected counts follow the reference histogram 
 and `shannon-entropy` the spread of the data alone.
 
 Neither metric sees *which* bin holds which share: swapping the counts of two bins
-keeps both values. Chi-square and KS detect it.
+keeps both values. Chi-square and KS detect it, and `total-variation` gives its size.
 
 **Recommendations:**
 
@@ -448,7 +449,27 @@ keeps both values. Chi-square and KS detect it.
 - Adjust `shannon.threshold` when you change `bins` (see
   [`shannon.threshold`](#shannonthreshold)).
 
-### 5. Chi-square blind spot: within-bin distribution changes
+### 5. How large is the difference: total variation
+
+A p-value answers "is there a difference?". With many rows the answer is nearly always
+yes (see [caveat 1](#1-chi-square-over-power-at-large-sample-sizes)). `total-variation`
+answers "how large is it?":
+
+```
+total variation = ½ Σ |p_obs − p_exp|
+```
+
+It is the share of the values that should be in another bin: 0.04 means that moving 4 %
+of the values gives the shares of the reference. It is not computed by default: list it
+in `metrics`.
+
+- It does not depend on the number of values, except by chance: on small samples, data
+  that follow the reference score above 0.
+- It has no threshold and no interpretation: which share matters depends on the use.
+- It compares bins, so more bins give a value that is equal or higher, and it does not
+  see a change inside a bin. It ignores how far apart two bins are.
+
+### 6. Chi-square blind spot: within-bin distribution changes
 
 Chi-square only counts values per bin — it cannot detect changes within a bin.
 This creates a blind spot for certain DQ issues:
@@ -559,7 +580,7 @@ Distribution processor if there are many.
 
 ### Which Metrics can use a custom distribution
 
-- **Chi-square, GRTE and Shannon entropy** need only the histogram: they run
+- **Chi-square, GRTE, Shannon entropy and total variation** need only the histogram: they run
   against a custom distribution, and are its default `metrics`.
 - **KS** compares the values themselves, so it needs the values of the
   reference, which a custom distribution does not hold. Writing
@@ -687,6 +708,7 @@ For each input column `X` and each enabled metric, the processor produces:
 | `X_shannon-entropy_interpretation` | string | "high_diversity" or "low_diversity" |
 | `X_grte_grte_value` | float | GRTE score |
 | `X_grte_interpretation` | string | "high_representativeness" or "low_representativeness" |
+| `X_total-variation_value` | float | Share of the values to move to another bin, from 0 to 1 |
 
 With `distribution: custom`, `_metadata` contains `"distribution": "custom"`,
 `reference` (`source: "configuration"` and the reference's `sample_count` per

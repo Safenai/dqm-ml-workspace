@@ -389,7 +389,7 @@ class ReferenceHistogramConfig(BaseModel):
 _CUSTOM_CONFLICTS = ("histogram", "distribution_params", "mean_std_estimation", "expected_counts_method", "ks")
 """Representativeness options that have no meaning with ``distribution: custom``."""
 
-_RepresentativenessMetric = Literal["chi-square", "grte", "kolmogorov-smirnov", "shannon-entropy"]
+_RepresentativenessMetric = Literal["chi-square", "grte", "kolmogorov-smirnov", "shannon-entropy", "total-variation"]
 _CUSTOM_DEFAULT_METRICS: list[_RepresentativenessMetric] = ["chi-square", "grte", "shannon-entropy"]
 """Default ``metrics`` with ``distribution: custom`` (KS needs the reference's values)."""
 
@@ -419,8 +419,8 @@ class RepresentativenessProcessorConfig(_ProcessorBase):
     metrics: list[_RepresentativenessMetric] = Field(
         default=["chi-square", "grte", "kolmogorov-smirnov", "shannon-entropy"],
         description=(
-            "Representativeness metrics to compute: chi-square, grte, kolmogorov-smirnov, shannon-entropy "
-            "(default: all four; with custom, chi-square, grte and shannon-entropy)."
+            "Representativeness metrics to compute: chi-square, grte, kolmogorov-smirnov, shannon-entropy, "
+            "total-variation (default: the first four; with custom, chi-square, grte and shannon-entropy)."
         ),
     )
     alpha: float = Field(default=0.05, description="Significance level for statistical tests.")
@@ -519,7 +519,7 @@ class RepresentativenessProcessorConfig(_ProcessorBase):
             raise ValueError(
                 f"[{self.name}] 'kolmogorov-smirnov' cannot be computed with distribution: custom: "
                 "KS compares the values themselves, so it needs the values of the reference, which a "
-                "custom distribution does not hold. Use chi-square, grte or shannon-entropy, or a "
+                "custom distribution does not hold. Use chi-square, grte, shannon-entropy or total-variation, or a "
                 "normal / uniform reference."
             )
         return self

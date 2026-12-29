@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+* **Added:** `representativeness` can compute `total-variation`, the share of the values to move to another bin to match the reference. It is a size, not a test, so it does not grow with the number of rows. It runs only when `metrics` lists it.
+
 ### Fixed
 
 * **Fixed:** `completeness` returns 0 for an all-null floating-point column; before, it stopped with a `TypeError`. A batch without rows no longer writes a null count.

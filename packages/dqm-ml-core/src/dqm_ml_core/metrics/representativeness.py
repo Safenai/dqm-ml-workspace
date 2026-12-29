@@ -42,6 +42,7 @@ class RepresentativenessProcessor(MetricsProcessor):
       - Shannon Entropy: Measures the information diversity of the binned data.
       - GRTE (Geometric Representativeness Trajectory Error): Measures the exponential gap
         between observed and theoretical entropy.
+      - Total variation: Share of the values to move to another bin to match the target (on request).
 
     The processor uses a streaming architecture:
     - Batch level: Computes partial calculus.
@@ -173,6 +174,8 @@ class RepresentativenessProcessor(MetricsProcessor):
                 metrics.extend((f"{col}_shannon-entropy_entropy", f"{col}_shannon-entropy_interpretation"))
             if "grte" in self.metrics:
                 metrics.extend((f"{col}_grte_grte_value", f"{col}_grte_interpretation"))
+            if "total-variation" in self.metrics:
+                metrics.append(f"{col}_total-variation_value")
 
         return metrics
 
@@ -721,6 +724,25 @@ class RepresentativenessProcessor(MetricsProcessor):
         }
 
     @staticmethod
+    def _compute_total_variation_metric(obs_counts: np.ndarray, exp_counts: np.ndarray) -> dict[str, Any]:
+        """Compute the total variation distance between the observed and expected shares per bin.
+
+        It is the share of the values to move to another bin to match the
+        target: 0 when the shares are equal, 1 when no bin is shared. Unlike a
+        p-value, it does not depend on the number of values.
+
+        Args:
+            obs_counts: Observed frequency counts per bin.
+            exp_counts: Expected frequency counts per bin.
+
+        Returns:
+            Dict with value.
+        """
+        p_obs = obs_counts / obs_counts.sum()
+        p_exp = exp_counts / exp_counts.sum()
+        return {"value": float(0.5 * np.abs(p_obs - p_exp).sum())}
+
+    @staticmethod
     def _build_compute_metadata(
         total_samples: int,
         batch_metrics: dict[str, pa.Array],
@@ -806,6 +828,9 @@ class RepresentativenessProcessor(MetricsProcessor):
 
         if "grte" in self.metrics:
             col_res["grte"] = self._compute_grte_metric(obs_counts, exp_counts)
+
+        if "total-variation" in self.metrics:
+            col_res["total-variation"] = self._compute_total_variation_metric(obs_counts, exp_counts)
 
         if col_res:
             self._flatten_col_results(col_res, col, results)
@@ -893,6 +918,8 @@ class RepresentativenessProcessor(MetricsProcessor):
             col_res["shannon-entropy"] = self._compute_shannon_entropy_metric(obs_counts)
         if "grte" in self.metrics:
             col_res["grte"] = self._compute_grte_metric(obs_counts, exp_counts)
+        if "total-variation" in self.metrics:
+            col_res["total-variation"] = self._compute_total_variation_metric(obs_counts, exp_counts)
         self._flatten_col_results(col_res, col, results)
         return total_count
 
